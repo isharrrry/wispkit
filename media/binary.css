@@ -19,10 +19,38 @@ body.wispkit-binary {
 	word-break: break-all;
 }
 
+.wispkit-binary-head-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 8px 12px;
+}
+
+.wispkit-binary-head-row .wispkit-binary-subtitle {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
 .wispkit-binary-subtitle {
 	margin: 0;
 	opacity: 0.75;
 	word-break: break-all;
+}
+
+.wispkit-binary-head-action {
+	flex: 0 0 auto;
+	font-family: inherit;
+	font-size: inherit;
+	color: var(--vscode-button-secondaryForeground);
+	background: var(--vscode-button-secondaryBackground);
+	border: none;
+	border-radius: 2px;
+	padding: 4px 10px;
+	cursor: pointer;
+}
+
+.wispkit-binary-head-action:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
 }
 
 .wispkit-binary-body {
@@ -30,6 +58,24 @@ body.wispkit-binary {
 	display: flex;
 	flex-direction: column;
 	gap: 20px;
+}
+
+.wispkit-binary-sections {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+	gap: 16px;
+	align-items: start;
+}
+
+.wispkit-binary-sections > .wispkit-binary-section {
+	min-width: 0;
+}
+
+@media (max-width: 719px) {
+	.wispkit-binary-sections {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
 }
 
 .wispkit-binary-section h2,

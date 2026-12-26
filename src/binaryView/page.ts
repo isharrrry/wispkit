@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 /**
  * `.lnk` / `.exe` 的属性页。宿主侧把解析结果整理成分区块的表，页面只负责显示
@@ -71,16 +73,19 @@ function renderField(field: BinaryFormField): string {
 
 function renderForm(form: BinaryEditForm, statusText: string, statusLevel: string): string {
 	return `<section class="wispkit-binary-edit">
-	<h2>编辑快捷方式</h2>
+	<h2>${escapeHtml(t('编辑快捷方式'))}</h2>
 	<p class="wispkit-binary-note">${escapeHtml(form.note)}</p>
 	<form id="wispkit-binary-form">${form.fields.map(renderField).join('')}
 		<div class="wispkit-binary-actions">
-			<button type="submit" id="wispkit-binary-save">保存</button>
-			<button type="button" id="wispkit-binary-open-system" data-wispkit-binary-action="openSystem">用系统方式打开</button>
+			<button type="submit" id="wispkit-binary-save">${escapeHtml(t('保存'))}</button>
 		</div>
 	</form>
 	<p class="wispkit-binary-status" id="wispkit-binary-status" data-level="${escapeAttribute(statusLevel)}" role="status">${escapeHtml(statusText)}</p>
 </section>`;
+}
+
+function renderOpenSystemButton(): string {
+	return `<button type="button" class="wispkit-binary-head-action" id="wispkit-binary-open-system" data-wispkit-binary-action="openSystem">${escapeHtml(t('用系统方式打开'))}</button>`;
 }
 
 export function renderBinaryPage(options: BinaryPageOptions): string {
@@ -88,25 +93,31 @@ export function renderBinaryPage(options: BinaryPageOptions): string {
 		? `<ul class="wispkit-binary-notices">${options.notices.map(note => `<li>${escapeHtml(note)}</li>`).join('')}</ul>`
 		: '';
 	const error = options.error
-		? `<div class="wispkit-binary-error" id="wispkit-binary-error"><p>${escapeHtml(options.error)}</p>
-			<div class="wispkit-binary-actions"><button type="button" id="wispkit-binary-open-system" data-wispkit-binary-action="openSystem">用系统方式打开</button></div></div>`
+		? `<div class="wispkit-binary-error" id="wispkit-binary-error"><p>${escapeHtml(options.error)}</p></div>`
+		: '';
+	const sections = options.sections.length > 0
+		? `<div class="wispkit-binary-sections">${options.sections.map(renderSection).join('')}</div>`
 		: '';
 	const body = options.error
 		? error
-		: `${notices}${options.sections.map(renderSection).join('')}${options.form ? renderForm(options.form, options.statusText ?? '', options.statusLevel ?? 'info') : ''}`;
+		: `${notices}${sections}${options.form ? renderForm(options.form, options.statusText ?? '', options.statusLevel ?? 'info') : ''}`;
 	return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-binary" data-kind="${escapeAttribute(options.kind)}" data-title="${escapeAttribute(options.title)}">
+	${i18nMetaTag()}
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
 </head>
 <body class="wispkit-binary" data-kind="${escapeAttribute(options.kind)}">
 	<header class="wispkit-binary-head">
 		<h1>${escapeHtml(options.title)}</h1>
-		<p class="wispkit-binary-subtitle">${escapeHtml(options.subtitle)}</p>
+		<div class="wispkit-binary-head-row">
+			<p class="wispkit-binary-subtitle">${escapeHtml(options.subtitle)}</p>
+			${renderOpenSystemButton()}
+		</div>
 	</header>
 	<main class="wispkit-binary-body">${body}</main>
 	<script src="${escapeAttribute(options.runtimeScript)}" nonce="${options.nonce}"></script>
