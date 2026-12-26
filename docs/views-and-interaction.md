@@ -214,7 +214,9 @@ Message contract: webview → host `wispkit.mmd.refresh` / `wispkit.mmd.openSour
 
 ## Shell shortcut view (`wispkit.shellLink`)
 
-A Windows `.lnk` file is a small binary that records what a shortcut points at. This view parses it and reports the target path, the working directory, the start-in arguments, the icon location, the volume label, the machine that created it and the flag bits — without launching anything. It is registered as an `option` editor, so double-clicking a shortcut still runs it; the property page is reached through *Reopen Editor With…* or `wispkit.openWith`.
+A Windows `.lnk` file is a small binary that records what a shortcut points at. This view parses it and reports the target path, the working directory, the start-in arguments, the icon location, the volume label, the machine that created it and the flag bits — without launching anything. It is registered as a **`default` editor**, so double-clicking a `.lnk` opens this property page directly; you can still switch back to the text editor through *Reopen Editor With…*.
+
+**How target paths are decoded.** Strings inside a `.lnk` come in two flavours: Unicode ones are read as UTF-16LE, while non-Unicode ones use the **system ANSI code page** (cp936 on a Simplified Chinese Windows), not latin1. Decoding tries UTF-8 first, then GBK, and only then falls back to latin1; no step ever throws. The failure this replaced showed Chinese paths as mojibake such as `03-Èí¼þÉè¼ÆËµÃ÷£¨SDD£©.pdf`.
 
 **What opening a `.lnk` does** is decided by `wispkit.shellLink.openBehavior`:
 
@@ -232,7 +234,7 @@ When the behaviour is `internal` and the target looks like a folder, `wispkit.sh
 
 ## Executable view (`wispkit.executable`)
 
-A `.exe` file opened here shows its PE structure: the format (`PE32` or `PE32+`), the architecture, the subsystem, whether the image is a DLL, whether it carries a .NET assembly, the entry-point RVA, the image base, the section table and the version resources. It is an `option` editor as well, so `.exe` files still launch on double-click.
+A `.exe` file opened here shows its PE structure: the format (`PE32` or `PE32+`), the architecture, the subsystem, whether the image is a DLL, whether it carries a .NET assembly, the entry-point RVA, the image base, the section table and the version resources. It is a **`default` editor** too, so double-clicking a `.exe` opens this property page instead of falling through to the text editor (VS Code cannot display a `.exe` as text anyway); actually running it is what the `system` branch of `openBehavior` below, or the button on the page, is for.
 
 `wispkit.executable.openBehavior` decides what "open" means:
 
@@ -314,6 +316,17 @@ Internal drags use a private MIME (`application/vnd.code.tree.wispkit.resourcetr
 - **External edits do not appear automatically**: the extension does not watch this file, so after editing the JSON click Refresh in the view title. Refresh preserves expansion / selection as far as possible.
 - Invalid JSON, a directory or a permission error: the refresh fails with a reason and both the current tree and the file stay unchanged; changing `wispkit.resourceTree.file` reloads the new file automatically.
 
+### Storage area (`wispkit.storage`)
+
+The **Storage** view sits under custom resource management and is **collapsed** by default (`visibility: "collapsed"`); the system devices are enumerated only when the title is expanded, so startup does not spawn PowerShell every time.
+
+| Level | Content | Notes |
+|---|---|---|
+| Device | physical disks, USB sticks, network locations, optical / other volumes | on Windows from `Win32_DiskDrive` / `Win32_LogicalDisk`; removable and USB-marked sticks use the `plug` icon; network drives are grouped under "network locations" |
+| Partition / mount point | `C: label`, `D: label`, `Z:\`, `/mnt/share` | a partition with a drive letter or a mount path is itself a mount point; an unmounted partition appears as an information row and never pretends to be a browsable directory |
+
+- Mount-point rows look and behave like the folder nodes of the resource tree above them: `folder` icon, a click opens the subtree panel, and the context menu offers browse folder / copy path / integrated terminal / system terminal / open in VS Code / open in the system file manager. Rename, move and delete make sense only for JSON nodes, so they never appear on a system volume.
+
 ## Subtree panel (`wispkit.subtree`)
 
 ### How it opens
@@ -350,7 +363,7 @@ Each **folder row** in the Explorer has two icons on its right: "Show" on the le
 | Kind | Source | Notes |
 |---|---|---|
 | File operations (native) | built into Wispkit | cut / copy / paste / rename / delete / new file / new folder / compare, plus **system terminal** and **open with the default application**. **It has to be in-house**: the built-in `filesExplorer.*` commands do not accept external URIs |
-| Extension-contributed commands | collected automatically | walks `contributes.menus['explorer/context']` of the installed extensions and checks the command exists before running it |
+| Extension-contributed commands | collected automatically | walks `contributes.menus['explorer/context']` of the installed extensions, **groups the result per extension**, and checks the command exists before running it |
 | Built-in whitelist | listed by hand | validated with `commands.getCommands(true)` before running; if missing it says so instead of staying silent |
 | Custom tools | `wispkit.subtree.tools` | supports `${file}` `${dir}` `${name}` `${workspaceFolder}`; four execution modes below |
 
@@ -363,9 +376,20 @@ Each **folder row** in the Explorer has two icons on its right: "Show" on the le
 
 **The target is the row selected in the panel, not the row selected in the Explorer** — every button in the action area acts on the row currently selected in the subtree panel.
 
-**Open in terminal** (`openInTerminal`) and **System terminal** look alike and are deliberately different: the first writes into a terminal the editor owns, the second starts a window of its own that keeps running after the editor closes. Its submenu only lists the terminal kinds the current platform actually provides — cmd and PowerShell, each with an elevated variant on Windows; Terminal.app on macOS; the desktop terminal on Linux — and the window starts in the selected folder, or in the selected file's own folder.
+**Contributed commands are grouped per extension, and their labels have to be readable.** The action area and the context menu show one group per installed extension rather than a single "provided by extensions" list, and each group is titled with that extension's own `displayName` (falling back to its `name`, then to its id, when the manifest names it through an unresolved `%key%`). A command's label comes from `contributes.commands`, resolved through `package.nls*.json` when the title is a placeholder. When a title cannot be resolved at all, the label is derived from the command id instead of being left as a key — the failure this replaced produced `Title` for one command and three indistinguishable `Open` entries for three others. Two commands of the same extension that would still collide are disambiguated by their full ids.
 
-**Open with the default application** (`vscode.open`) hands the selection to the application the operating system registered for it, which is what double-clicking does. It stays greyed out whenever the selection contains a folder: opening a folder that way would produce another window, and "Open folder in new window" already covers that.
+**The whole "open" group is implemented in-house instead of borrowing built-in commands with similar names.** All three resolve the target folder the same way first: a selected folder is used as-is, a selected file contributes its own directory.
+
+- **Open in integrated terminal** (`wispkit.subtree.openInTerminal`) — `createTerminal({ cwd })`, a terminal the editor owns. It deliberately does **not** reuse `openInTerminal`: that is not a VS Code built-in command but one contributed by the "Open in Terminal" extension, so it silently disappears from the menu when that extension is missing.
+- **Open in VS Code** (`wispkit.subtree.openInVSCode`) — `vscode.openFolder` **with an explicit `{ forceNewWindow: true }`**. Without the second argument VS Code asks whether to open in a new window, so a label that says "Open" would really be a question.
+- **Open in system file explorer** (`wispkit.subtree.openInSystemExplorer`) — hands the **folder path** to the operating system's shell launcher (`Start-Process` on Windows, the same path Explorer's double-click takes). It sits alongside **Reveal in file explorer** (the built-in `revealFileInOS`) on purpose: the latter selects the file inside its parent directory, which is the opposite meaning. It deliberately does **not** use `env.openExternal`: that takes a URI, and on Windows a folder URI fails with "The system cannot find the file specified (0x2)" even though the path plainly exists.
+- **Open with the default application** (`wispkit.subtree.openDefault`) — hands the file path to the same shell launcher, which is what double-clicking does. It stays greyed out whenever the selection contains a folder: opening a folder that way would produce another window, and "Open in VS Code" already covers that. It deliberately does **not** reuse the built-in `vscode.open`: built-in commands have to pass a `getCommands(true)` check first and vanish silently when absent, whereas an in-house implementation can report a failure in the status bar.
+
+**The command groups follow Explorer's order**: open → path → clipboard → edit → compare. Explorer's habit is "open first, destructive actions last", so Delete moved from the second group to the end of the edit group. Inside the edit group the order is **new file / new folder → rename → move to… → delete**, again matching Explorer.
+
+**System terminal** (`wispkit.subtree.systemTerminal`) differs from the four above by running in a window of its own that keeps running after the editor closes. Its submenu only lists the terminal kinds the current platform actually provides — cmd and PowerShell, each with an elevated variant on Windows; Terminal.app on macOS; the desktop terminal on Linux — and the window starts in the selected folder, or in the selected file's own folder.
+
+**Move to…** (`wispkit.subtree.moveTo`) opens the system folder picker and then moves the entries one by one: within a single volume it uses `workspace.fs.rename`, and across volumes (C: → D: on Windows is exactly that) rename fails, so it degrades to copy + delete instead of refusing and making the user move files by hand. Moving an entry into itself or into one of its own subfolders is rejected with a reason.
 
 ### Message contract
 
@@ -374,7 +398,7 @@ Each **folder row** in the Explorer has two icons on its right: "Show" on the le
 | `wispkit.subtree.read` | read one directory level (lazy loading) |
 | `wispkit.subtree.sort` | sort by column |
 | `wispkit.subtree.command` | run an extension or built-in command |
-| `wispkit.subtree.fileAction` | file operation, branches `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` |
+| `wispkit.subtree.fileAction` | file operation, branches `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` / `moveTo` / `openDefault` / `openInVSCode` / `openInSystemExplorer` / `openInTerminal` / `systemTerminal` |
 | `wispkit.subtree.systemTerminal` | start a system terminal: `kind` names the platform terminal (e.g. `windows-powershell-admin`), `paths` carries the selection |
 | `wispkit.subtree.tool` | run a custom tool |
 | `wispkit.subtree.open` | open or reveal an entry |

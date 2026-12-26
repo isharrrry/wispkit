@@ -17,8 +17,8 @@ Wispkit 是标准的 VS Code 扩展两段式结构，多出来的一段是**宿�
 
 ```text
 ┌─────────────────────────── 扩展宿主（Node，可访问 vscode API）───────────────────────────┐
-│ src/extension.ts        激活入口：注册 7 个编辑器 + 只读拦截器 + 子树 / 3D 面板 + 2 个命令  │
-│ src/*Provider.ts        7 个 CustomEditorProvider + 2 个 webviewPanel + 资源树 + 命令提供者 │
+│ src/extension.ts        激活入口：注册 9 个编辑器 + 只读拦截器 + 子树 / 3D 面板 + 2 个命令  │
+│ src/*Provider.ts        8 个 CustomEditorProvider + 2 个 webviewPanel + 资源树 + 命令提供者 │
 │ src/config.ts           把所有 wispkit.* 设置读成强类型对象                               │
 │ src/mediaActions.ts     媒体右键菜单的宿主侧处理（另存为 / 复制路径 / 复制源码）            │
 │ src/graph3dProvider.ts  3D 面板：读 Markdown / Mermaid、抽取图元素、把 payload 交给 webview │
@@ -149,7 +149,7 @@ Wispkit 是标准的 VS Code 扩展两段式结构，多出来的一段是**宿�
 
 `extractGraphElements` 与 `layoutGraph` 都不 import `vscode` / three / DOM，因此宿主和 webview 能共用同一份代码，也能在 mocha 里直接单测。图种解析、ASCII 树解析、同名节点合并、布局策略全部在这一层，前端只负责选择、相机和绘制。
 
-**three.js 的打包**：`media/graph3d.js` 直接 `import * as THREE from 'three'` 与 `OrbitControls`，esbuild 把 three.js、OrbitControls、`src/graph3d/*` 一起打进 `media/dist/graph3d.js`。这是唯一开启 `minify: true` 的 bundle（three.js 这个较大的依赖 + 手写代码），当前约 **603 KB**；其余 5 个 webview bundle 保持未压缩便于排查。运行时没有任何 CDN 或网络请求。
+**three.js 的打包**：`media/graph3d.js` 直接 `import * as THREE from 'three'` 与 `OrbitControls`，esbuild 把 three.js、OrbitControls、`src/graph3d/*` 一起打进 `media/dist/graph3d.js`。这是唯一开启 `minify: true` 的 bundle（three.js 这个较大的依赖 + 手写代码），当前约 **835 KB**；其余 8 个 webview bundle 保持未压缩便于排查。运行时没有任何 CDN 或网络请求。
 
 **CSP / nonce**：页面沿用内置 Markdown 预览的 strict 策略（与 `src/util/csp.ts` 同一份）：`default-src 'none'`；`script-src 'nonce-<random>'`（无 `unsafe-inline`）；`style-src` / `img-src` / `font-src` 放行 `cspSource`、`https:` 与 `data:`（样式另放行 `'unsafe-inline'`）。`<script>` 标签带同一个 nonce；图元素数据只放在转义过的 `data-*` 属性里，不生成内联脚本。样式通过 `media/graph3d.css` 的 webview URI 加载。
 
@@ -205,6 +205,18 @@ Wispkit 是标准的 VS Code 扩展两段式结构，多出来的一段是**宿�
 
 **为什么不用 `workspaceState`？** 需求要求「外部可改、可导出、可导入、点刷新重载」。`workspaceState` 是扩展私有存储，用户看不见也改不了；改成工作区里的普通 JSON 后，这些能力都变成普通文件操作，同时保留 drawcode 那套树交互。代价是必须自己处理并发编辑、损坏文件与原子写（见[已知限制](limitations.zh-CN.md#19-虚拟组不对应磁盘)）。
 
+## 本地化层
+
+三个性质让这里的本地化很便宜，一个让它容易出错。
+
+**消息键就是简体中文原文。** `src/i18n/messages/` 下八个领域文件（`common`、`subtree`、`subtreeHost`、`compare`、`graph3d`、`media`、`resources`、`binary`），各导出一个 `EN` 与一个 `ES` 表（`as const` 标注）。`src/i18n/index.ts` 合并它们并导出 `t(key, params)`，宿主侧与 web 视图共用；中文根本不需要词表，因为键本身就是中文。回报是：缺译会退化成可读的中文，而不是空标签或裸键 —— 这正是本扩展此前真实出现过的失效形态（`AC-R18.5`）。
+
+**宿主注入，前端不携带。** `src/i18n/webview.ts` 把当前语言的词表序列化进每个 `getHtml()` 的 `<meta id="wispkit-i18n">`；`media/shared/i18n.js` 加载时读一次，并把 `t()` 暴露给前端 bundle。于是没有任何 bundle 自带词表，一个 bundle 服务三种语言，切换语言不需要重新构建 —— 只需要重载窗口，因为语言本身来自宿主。
+
+**清单面是另一套机制。** 命令标题与设置描述走 `package.nls.json` / `package.nls.zh-cn.json` / `package.nls.es.json`，这是宿主在激活前读取的唯一面。两套机制无法互相替代，所以新增一条命令要同时动两边。
+
+**容易出错的地方在于两套机制都是静默失败的。** 一条从未被提取的字符串，或者提取了却没翻译的字符串，照常编译、照常过 lint、照常通过所有既有测试；缺口只在用户屏幕上出现。所以 `src/test/localizationCoverage.test.ts` 扫描源码里的 `t(` 调用点，任一侧词表缺键即失败，同一个文件还比对三个清单词表的键集合。`src/test/explorerCommandsLabels.test.ts` 以同样精神守住了相邻的失效：一条标题解析不出来的扩展命令，不得退化成裸键，也不得好几条都读作 `Open`。
+
 ## 设计理由
 
 **为什么用 `CustomEditorProvider` 而不是 `webviewPanel`？** 因为要**接管打开方式** —— 双击 `.md` 就该进这个视图。`webviewPanel` 只能由命令创建，抢不到打开方式（Simple Browser 就是这种形态，所以它无法被接管）。
@@ -215,7 +227,7 @@ Wispkit 是标准的 VS Code 扩展两段式结构，多出来的一段是**宿�
 
 **为什么只读模式不创建 `TextDocument`？** 目标就是"省加载开销"。走 `CustomEditorProvider` + 直读文件头，才能做到不整份进内存；代价是拿不到官方语法着色，所以 `readonly/highlight.ts` 自研了一套通用着色。
 
-**为什么纯逻辑要独立成不 import `vscode` 的文件？** 为了可测。`src` 共 39,534 行 TypeScript（其中测试 16,202 行）、70 个测试文件、1149 个用例，其中大量用例跑在 Node 里、不启动 VS Code —— 只有把解析/格式化/排序/高亮/布局这类逻辑与 `vscode` 解耦才做得到。
+**为什么纯逻辑要独立成不 import `vscode` 的文件？** 为了可测。`src` 共 44,215 行 TypeScript（其中测试 17,245 行）、75 个测试文件、1225 个用例，其中大量用例跑在 Node 里、不启动 VS Code —— 只有把解析/格式化/排序/高亮/布局这类逻辑与 `vscode` 解耦才做得到。
 
 **为什么 3D 不复用 Mermaid 的渲染器？** Mermaid 输出的是 2D SVG，无法直接变成可旋转的 3D 场景；而 3D 需要的是拓扑（谁连谁），不是样式。Wispkit 只解析拓扑、自己布局，换来离线、零 CDN 与可单测的布局，代价是视觉不与 Mermaid 主题一致（见[已知限制](limitations.zh-CN.md#15-3d-可视化只解析拓扑不还原-mermaid-原图)）。
 
@@ -223,7 +235,7 @@ Wispkit 是标准的 VS Code 扩展两段式结构，多出来的一段是**宿�
 
 | 项 | 值 |
 |---|---|
-| 扩展宿主与纯逻辑 | `src` 共 22,816 行 TypeScript（不含测试 13,093 行） |
-| 前端 | `media` 22 个手写文件（含 `shared/` 6 个复用组件）+ 7 个 esbuild 产物 |
-| 测试 | 70 个测试文件 / 1149 用例 |
+| 扩展宿主与纯逻辑 | `src` 共 44,215 行 TypeScript（不含测试 26,970 行） |
+| 前端 | `media` 21 个手写文件（含 `shared/` 10 个复用组件）+ 9 个 esbuild 产物 |
+| 测试 | 75 个测试文件 / 1225 用例 |
 | 随扩展分发的原生工具 | `tools/xaml-render`（.NET，framework-dependent） |

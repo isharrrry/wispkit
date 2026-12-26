@@ -2,7 +2,7 @@
 	"name": "wispkit",
 	"displayName": "Wispkit",
 	"description": "Browsing enhancements for Markdown, images, videos, HTML and XAML: preview-script injection with nonce/CSP, table of contents, default wheel zoom, right-drag pan, media context menu (save as / copy path / copy source), drawio block editing, and in-editor link navigation (relative paths, vscode://file, line numbers).",
-	"version": "0.2.15",
+	"version": "0.2.20",
 	"publisher": "harrrry",
 	"author": "None",
 	"license": "MIT",
@@ -180,7 +180,7 @@
 						"filenamePattern": "*.lnk"
 					}
 				],
-				"priority": "option"
+				"priority": "default"
 			},
 			{
 				"viewType": "wispkit.executable",
@@ -190,7 +190,7 @@
 						"filenamePattern": "*.exe"
 					}
 				],
-				"priority": "option"
+				"priority": "default"
 			}
 		],
 		"commands": [
@@ -755,6 +755,11 @@
 						"middle",
 						"left"
 					],
+					"enumDescriptions": [
+						"%config.image.dragButton.right%",
+						"%config.image.dragButton.middle%",
+						"%config.image.dragButton.left%"
+					],
 					"default": "right",
 					"description": "%config.image.dragButton.description%"
 				},
@@ -878,6 +883,17 @@
 							"owner",
 							"mode",
 							"type"
+						],
+						"enumDescriptions": [
+							"%config.subtree.columns.name%",
+							"%config.subtree.columns.ext%",
+							"%config.subtree.columns.size%",
+							"%config.subtree.columns.mtime%",
+							"%config.subtree.columns.ctime%",
+							"%config.subtree.columns.atime%",
+							"%config.subtree.columns.owner%",
+							"%config.subtree.columns.mode%",
+							"%config.subtree.columns.type%"
 						]
 					},
 					"description": "%config.subtree.columns.description%"
@@ -911,6 +927,12 @@
 									"currentTerminal",
 									"newTerminal",
 									"external"
+								],
+								"enumDescriptions": [
+									"%config.subtree.tools.shell.silent%",
+									"%config.subtree.tools.shell.currentTerminal%",
+									"%config.subtree.tools.shell.newTerminal%",
+									"%config.subtree.tools.shell.external%"
 								]
 							}
 						}
@@ -934,6 +956,11 @@
 						"internal",
 						"ask"
 					],
+					"enumDescriptions": [
+						"%config.shellLink.openBehavior.system%",
+						"%config.shellLink.openBehavior.internal%",
+						"%config.shellLink.openBehavior.ask%"
+					],
 					"default": "system",
 					"description": "%config.shellLink.openBehavior.description%"
 				},
@@ -942,6 +969,10 @@
 					"enum": [
 						"subtree",
 						"system"
+					],
+					"enumDescriptions": [
+						"%config.shellLink.folderTarget.subtree%",
+						"%config.shellLink.folderTarget.system%"
 					],
 					"default": "subtree",
 					"description": "%config.shellLink.folderTarget.description%"
@@ -957,6 +988,11 @@
 						"system",
 						"viewer",
 						"ask"
+					],
+					"enumDescriptions": [
+						"%config.executable.openBehavior.system%",
+						"%config.executable.openBehavior.viewer%",
+						"%config.executable.openBehavior.ask%"
 					],
 					"default": "system",
 					"description": "%config.executable.openBehavior.description%"

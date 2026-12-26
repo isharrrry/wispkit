@@ -17,8 +17,8 @@ Wispkit is the standard two-part structure of a VS Code extension, plus a third 
 
 ```text
 ┌─────────────────── extension host (Node, can reach the vscode API) ─────────────────────────────┐
-│ src/extension.ts        activation entry: 7 editors + read-only interceptor + panels + 2 commands │
-│ src/*Provider.ts        7 CustomEditorProviders + 2 webviewPanels + resource tree + command provider │
+│ src/extension.ts        activation entry: 9 editors + read-only interceptor + panels + 2 commands │
+│ src/*Provider.ts        8 CustomEditorProviders + 2 webviewPanels + resource tree + command provider │
 │ src/config.ts           reads every wispkit.* setting into a strongly typed object              │
 │ src/mediaActions.ts     host side of the media context menu (save as / copy path / copy source) │
 │ src/graph3dProvider.ts  3D panel: reads Markdown / Mermaid, extracts elements, sends the payload │
@@ -55,7 +55,7 @@ The third part is the point: these modules **deliberately do not import `vscode`
 
 | File | Responsibility |
 |---|---|
-| `src/extension.ts` | Activation entry. `activate()` pushes **14 disposables** at once: the `register()` of 7 custom editors, the read-only interceptor, the subtree panel, the 3D panel, the resource tree, the storage view, the `wispkitView` command and the `wispkit.openWith` command. Also exports `viewTypeFor(uri)` — decides which view handles a file by extension, shared by `openWith` and the tests |
+| `src/extension.ts` | Activation entry. `activate()` pushes **17 disposables** at once: the `register()` of 9 custom editors (two of them share one implementation class and are registered once per view type), the read-only interceptor, the subtree panel, the 3D panel, the resource tree, the storage view, the `wispkitView` command, the shortcut-and-executable command group and the `wispkit.openWith` command. Also exports `viewTypeFor(uri)` — decides which view handles a file by extension, shared by `openWith` and the tests |
 | `src/config.ts` | Reads and normalises every `wispkit.*` setting. The fields the front end needs (font size, line height, zoom step…) are cut out separately — the **whole configuration object is never handed to the webview** |
 | `src/markdownProvider.ts` | The `CustomEditorProvider` of the Markdown view. Aggregates third-party `markdown.previewScripts` / `previewStyles`, feeds nonce/CSP, handles `render` / `save` / media actions / drawio messages |
 | `src/mermaidProvider.ts` | The `CustomTextEditorProvider` of the Mermaid file view (`.mmd` / `.mermaid`): hands the whole source to the built-in Mermaid preview script and handles refresh / open source / 3D; degrades to source mode without a preview script |
@@ -149,7 +149,7 @@ The 3D panel is deliberately built as "the host only provides data, the front en
 
 `extractGraphElements` and `layoutGraph` import neither `vscode` nor three nor the DOM, so the host and the webview share the same code and it can be unit-tested directly in mocha. Diagram parsing, ASCII tree parsing, same-name merging and layout strategy all live in that layer; the front end only handles selection, the camera and drawing.
 
-**Bundling three.js**: `media/graph3d.js` imports `* as THREE` and `OrbitControls` directly; esbuild bundles three.js, OrbitControls and `src/graph3d/*` into `media/dist/graph3d.js`. It is the only bundle with `minify: true` (a large dependency plus hand-written code) and currently weighs about **603 KB**; the other 6 webview bundles stay unminified for easier debugging. There is no CDN or network request at runtime.
+**Bundling three.js**: `media/graph3d.js` imports `* as THREE` and `OrbitControls` directly; esbuild bundles three.js, OrbitControls and `src/graph3d/*` into `media/dist/graph3d.js`. It is the only bundle with `minify: true` (a large dependency plus hand-written code) and currently weighs about **835 KB**; the other 8 webview bundles stay unminified for easier debugging. There is no CDN or network request at runtime.
 
 **CSP / nonce**: the page reuses the strict policy of the built-in Markdown preview (the same `src/util/csp.ts`): `default-src 'none'`; `script-src 'nonce-<random>'` (no `unsafe-inline`); `style-src` / `img-src` / `font-src` allow `cspSource`, `https:` and `data:` (styles also allow `'unsafe-inline'`). The `<script>` tag carries the same nonce, and the graph-element data lives only in an escaped `data-*` attribute — no inline script is generated. Styles arrive through the webview URI of `media/graph3d.css`.
 
@@ -205,6 +205,18 @@ Resource management follows the same interaction model as drawcode's assembly tr
 
 **Why not `workspaceState`?** The requirement is "externally editable, exportable, importable, reloadable with Refresh". `workspaceState` is private extension storage that users cannot see or edit; a plain JSON file in the workspace turns all of that into ordinary file operations while keeping drawcode's tree interaction. The price is having to handle concurrent edits, broken files and atomic writes ourselves (see [known limitations](limitations.md#19-virtual-groups-have-no-disk-counterpart)).
 
+## The localisation layer
+
+Three properties make localisation cheap here, and one makes it easy to get wrong.
+
+**The message key is the Simplified Chinese source string.** `src/i18n/messages/` holds eight domain files (`common`, `subtree`, `subtreeHost`, `compare`, `graph3d`, `media`, `resources`, `binary`), each exporting an `EN` and an `ES` table typed `as const`. `src/i18n/index.ts` merges them and exposes `t(key, params)`, used by the host side and the web views alike; Chinese needs no table at all, because the key already is the Chinese text. The payoff is that a missing translation degrades to readable Chinese instead of a blank label or a raw key — the failure mode this extension actually had before (`AC-R18.5`).
+
+**The host injects, the front end carries nothing.** `src/i18n/webview.ts` serialises the active language's table into a `<meta id="wispkit-i18n">` tag in every `getHtml()`; `media/shared/i18n.js` reads it once at load and exposes `t()` to the front-end bundles. So no bundle carries a table of its own, one bundle serves all three languages, and switching languages needs no rebuild — only a window reload, because the language itself comes from the host.
+
+**The manifest surface is a separate mechanism.** Command titles and setting descriptions go through `package.nls.json` / `package.nls.zh-cn.json` / `package.nls.es.json`, the only surface the host reads before activation. Neither mechanism can replace the other, so a new command touches both.
+
+**What makes it easy to get wrong** is that both mechanisms fail silently. A string that was never extracted, or extracted but never translated, compiles, lints and passes every existing test; the gap only appears on a user's screen. That is why `src/test/localizationCoverage.test.ts` scans the source for `t(` call sites and fails when a key is missing from either table, and why the same file compares the key sets of the three manifest bundles. `src/test/explorerCommandsLabels.test.ts` guards the adjacent failure in the same spirit: a contributed command whose title cannot be resolved must not degrade into a bare key, or into several entries that all read `Open`.
+
 ## Design reasons
 
 **Why `CustomEditorProvider` instead of a `webviewPanel`?** Because the extension has to **take over the open handler** — double-clicking `.md` must land in this view. A `webviewPanel` can only be created by a command and cannot win the open handler (Simple Browser is exactly that shape, which is why it cannot be taken over).
@@ -215,7 +227,7 @@ Resource management follows the same interaction model as drawcode's assembly tr
 
 **Why does read-only mode not create a `TextDocument`?** The goal is precisely "save the load cost". Only `CustomEditorProvider` + reading the file head directly can avoid pulling the whole file into memory; the price is losing the official syntax colouring, which is why `readonly/highlight.ts` implements a generic highlighter instead.
 
-**Why keep pure logic in files that do not import `vscode`?** To make it testable. `src` holds 39,534 lines of TypeScript (16,202 of them tests), 70 test files and 1149 cases; a large share of those cases run in plain Node without starting VS Code — which is only possible when parsing, formatting, sorting, highlighting and layout are decoupled from `vscode`.
+**Why keep pure logic in files that do not import `vscode`?** To make it testable. `src` holds 44,215 lines of TypeScript (17,245 of them tests), 75 test files and 1225 cases; a large share of those cases run in plain Node without starting VS Code — which is only possible when parsing, formatting, sorting, highlighting and layout are decoupled from `vscode`.
 
 **Why does 3D not reuse Mermaid's renderer?** Mermaid outputs 2D SVG, which cannot be turned directly into a rotatable 3D scene; 3D needs the topology (who connects to whom), not the styling. Wispkit parses only the topology and lays it out itself, trading visual parity with Mermaid themes for offline operation, zero CDN and a unit-testable layout (see [known limitations](limitations.md#15-3d-visualization-parses-topology-not-the-mermaid-rendering)).
 
@@ -223,7 +235,7 @@ Resource management follows the same interaction model as drawcode's assembly tr
 
 | Item | Value |
 |---|---|
-| Extension host and pure logic | `src` totals 22,816 lines of TypeScript (13,093 excluding tests) |
-| Front end | 22 hand-written files under `media` (including 6 reused components in `shared/`) + 7 esbuild outputs |
-| Tests | 70 test files / 1149 cases |
+| Extension host and pure logic | `src` totals 44,215 lines of TypeScript (26,970 excluding tests) |
+| Front end | 21 hand-written files under `media` (including 10 reused components in `shared/`) + 9 esbuild outputs |
+| Tests | 75 test files / 1225 cases |
 | Native tool shipped with the extension | `tools/xaml-render` (.NET, framework-dependent) |

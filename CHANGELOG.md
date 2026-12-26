@@ -9,11 +9,42 @@ ID. Earlier builds were local only, so there is no released history to reconstru
 entries below describe what the extension contains, not what changed since an earlier
 public release.
 
-## [Unreleased]
+## [0.2.20] - 2026-11-09
 
 ### Added
 
-- **Windows shortcut (`.lnk`) and executable (`.exe`) property pages** — two `option`-priority
+- **`tools/hover-probe`** — a real-browser probe for the submenu pointer path. It starts headless
+  Edge, drives `Input.dispatchMouseEvent` along an interpolated trajectory and asserts that the
+  submenu survives the crossing from row to submenu and closes after the pointer leaves. jsdom
+  cannot cover this (it has no layout, so hit-testing differs), which is exactly why the defect
+  below shipped with green tests.
+- **The subtree context menu now carries the same "open" commands as the Explorer row** — open with
+  the default application, open in VS Code, open in the system file explorer, open in the
+  integrated terminal and the system-terminal submenu. Three of them cannot borrow a built-in
+  command: `openInTerminal` belongs to an extension (it disappears when that extension is missing),
+  `vscode.openFolder` asks a question without an explicit `forceNewWindow`, and `vscode.open` has to
+  pass a `getCommands` check first and vanishes silently when absent.
+- **"Move to…" in the subtree panel** — picks a destination folder and moves the selected entries
+  one by one, using `rename` within a volume and degrading to copy + delete across volumes. Moving
+  an entry into itself or into one of its own subfolders is refused with a reason.
+- **The subtree menu groups now follow Explorer's order** — open → path → clipboard → edit →
+  compare, with new file / new folder ahead of rename and delete last, so the first thing under the
+  cursor is never a destructive action.
+- **`.lnk` and `.exe` are now `default`-priority editors** — double-clicking either opens the
+  Wispkit property page instead of falling through to the text editor. A user
+  `workbench.editorAssociations` entry still wins.
+- **Interface localization (English / Simplified Chinese / Spanish)** — the extension now picks
+  its language from the VS Code display language (`zh-cn` and `zh-hans*` → Simplified Chinese,
+  `es*` → Spanish, everything else → English, which is also the fallback). Command titles,
+  settings descriptions and the webview UI all follow it. Message keys are the Simplified Chinese
+  source strings, so a missing translation degrades to Chinese rather than to a blank label, and
+  two tests keep that honest: every `t()` key used in `src/` or `media/` must exist in both the
+  English and Spanish tables, and `package.nls.<locale>.json` must have exactly the same keys as
+  the English master.
+- **Extension-provided commands are grouped per extension** in the subtree actions panel and
+  context menu, titled with the extension's display name, instead of everything sitting under a
+  single "Provided by extensions" heading.
+- **Windows shortcut (`.lnk`) and executable (`.exe`) property pages** — two `default`-priority
   custom editors that inspect a file instead of launching it. The shortcut page reports the
   target, working directory, arguments, icon location, volume label, creation machine and flags,
   and on Windows lets the target, working directory, arguments and comment be edited — only the
@@ -26,6 +57,11 @@ public release.
   commands on the Explorer row of the two file types.
 - Starting an executable from Wispkit pins the working directory to the executable's own
   directory; starting a shortcut leaves the start-in directory recorded inside it untouched.
+- **The property pages put the actions where they are reachable** — "Open with the system" moved from
+  the bottom of the edit form up to the header, next to the path line, and the page is available on
+  `.exe` pages too (previously only pages with an edit form had the button). The shortcut and
+  header-field sections now sit side by side in a grid on wide windows and collapse to one column
+  below 720 px.
 - **Real file icons in the subtree list** — `.lnk` and `.exe` rows show the icon embedded in the
   file itself (on Windows through the shell association Explorer uses, so a shortcut shows the
   program it points at); other file kinds and other platforms keep falling back to the icon theme.
@@ -39,7 +75,71 @@ public release.
   independent of the editor.
 - **Open with the default application** — a subtree action that hands the selected files to the
   application registered with the operating system, the same thing double-clicking does. It is
-  offered for files only; folders keep using "Open folder in new window".
+  offered for files only; folders keep using "Open in VS Code".
+- **Three more open targets and a move command in the subtree panel**, all implemented in-house
+  rather than reusing built-in commands whose meaning only looks similar:
+  "Open in integrated terminal" creates a terminal the editor owns (the previously reused
+  `openInTerminal` is not a VS Code built-in but a command contributed by the "Open in Terminal"
+  extension, so it vanished from the menu when that extension was missing);
+  "Open in VS Code" calls `vscode.openFolder` with an explicit `{ forceNewWindow: true }` instead
+  of letting VS Code pop a question;
+  "Open in system file explorer" uses `env.openExternal` on the folder itself, and deliberately
+  coexists with "Reveal in file explorer", which selects the file inside its parent instead.
+  "Move to…" opens the system folder picker, uses `workspace.fs.rename` within one volume and
+  degrades to copy + delete across volumes, and refuses to move an entry into itself or into one
+  of its own subfolders.
+- **Localized descriptions for every enum-valued setting** — the Settings UI renders the literals
+  from `enum` itself, which `package.nls*.json` cannot touch, so all six enums
+  (`wispkit.image.dragButton`, the `wispkit.subtree.columns` and `wispkit.subtree.tools` item
+  enums, `wispkit.shellLink.openBehavior`, `wispkit.shellLink.folderTarget`,
+  `wispkit.executable.openBehavior`) now carry `enumDescriptions` resolved through the same
+  three-language table.
+
+### Fixed
+
+- **The system-terminal submenu vanished the moment the pointer reached it** — the submenu is a
+  sibling of the row, not its child, so moving the pointer from "Open in system terminal" onto the
+  submenu always fires the row's `pointerleave` first. That handler removed the submenu
+  synchronously, so the pointer landed on nothing and none of the entries (cmd, PowerShell and the
+  two elevated variants on Windows) could ever be clicked. Closing is now deferred by 220 ms and
+  cancelled by the submenu's own `pointerenter`, and hovering the same row again reuses the
+  existing submenu instead of rebuilding it. The host was always sending all four entries; only
+  the pointer path was broken.
+- **Every "open with the system" entry point did nothing on Windows** — the shell launcher started
+  its `powershell.exe` helper with `detached: true`, which on Windows gives the helper no console at
+  all; `Start-Process` run that way exits 0 with an empty stderr and **never launches the target**.
+  The subtree double-click, the context menu's "Open with the default application" and the button on
+  the `.lnk` / `.exe` property page all funnel through it, so a `.exe` simply would not run. Dropping
+  `detached` fixes all three at once; a real `notepad.exe` launch and a source assertion that the
+  option never comes back are now test cases. Isolated measurements of the four option combinations
+  are in the test's comment.
+- **The compare view could sit on "Opening…" forever** — a level message whose `path` was empty
+  returned before the status was cleared, and a host that never answered left the pane waiting
+  with no way out. The status is now cleared first, the host replies with an error even when
+  reading the directory throws, and each request arms a 15-second watchdog that turns a silent
+  hang into a diagnosable message.
+- **"Open in system file explorer" failed with `0x2`** — both the resource tree and the subtree
+  panel passed a `file://` folder URI to `env.openExternal`, which on Windows reports "The system
+  cannot find the file specified (0x2)" for a path that plainly exists. Both now hand the plain
+  path to the shell launcher (`Start-Process` on Windows, `open` on macOS, `xdg-open` on Linux),
+  and a failure becomes a visible status message instead of a silent no-op.
+- **The compare view reported "unknown action" for the open commands** — the two panels share one
+  command table, but the compare host only knew the original set, so "Open in VS Code", "Open in
+  integrated terminal", "Open with the default app", "Move to…" and the system-terminal submenu all
+  ended as `Unknown action: wispkit.subtree.…`. Every native command now has a branch in both
+  hosts, a source-contract test keeps the two lists aligned, and the compare view renders the
+  system-terminal submenu instead of posting the child entry as its parent.
+- **Chinese paths in `.lnk` property pages rendered as mojibake** — non-Unicode strings inside a
+  Windows shortcut use the system ANSI code page (cp936 on a Simplified Chinese Windows), not
+  latin1, so `软件设计说明（SDD）.pdf` showed up as `Èí¼þÉè¼ÆËµÃ÷£¨SDD£©.pdf`. Decoding now tries
+  UTF-8, then GBK, and only then falls back to latin1, without ever throwing.
+- **Contributed commands showed placeholder names** — commands whose `contributes.commands` title
+  could not be resolved were labelled either with a raw manifest key (rendering as `Title`) or with
+  a short derivation of the command id, which made three different commands read `Open`. Titles are
+  now resolved through `package.nls*` with a six-shape key lookup, an unresolvable title falls back
+  to the command id rather than to a key, and two commands of one extension that would still
+  collide are disambiguated by their ids. The subtree panel and its context menu no longer present
+  an entry whose label cannot be read.
 
 ## [0.2.15] - 2026-11-06
 

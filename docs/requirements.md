@@ -266,8 +266,12 @@ Three numbering facts are load-bearing and must survive any later edit:
 - **AC-R11.11** — **WHEN** a visible row is a Windows shortcut or executable, **THEN** the row shows the icon embedded in the file wherever the platform provides one, and falls back to the icon theme otherwise.
 - **AC-R11.12** — **WHEN** the system terminal entry is chosen for the selection, **THEN** a terminal independent of the editor starts in the selected folder (in the selected file's own folder when a file is selected), and the terminal kinds offered are exactly those the current platform provides.
 - **AC-R11.13** — **WHEN** the default-application entry is chosen, **THEN** the selection is handed to the application the operating system has registered for it, and that entry is unavailable whenever the selection contains a folder.
+- **AC-R11.14** — **WHEN** commands contributed by more than one installed extension are offered, **THEN** they are grouped per extension and each group is titled with that extension's own display name.
+- **AC-R11.15** — **WHEN** a contributed command's label cannot be resolved to readable text, **THEN** the entry shows a distinguishable name; a raw manifest key, a placeholder such as `Title`, or several entries sharing one indistinguishable label MUST NOT be shown.
+- **AC-R11.16** — **WHEN** "Open in integrated terminal", "Open in VS Code" or "Open in system file explorer" is chosen, **THEN** each is implemented by Wispkit itself rather than delegating to a same-named command from another extension; a selected file lands in its own directory and a selected folder is used as-is. "Open in VS Code" opens a new window without asking, and "Open in system file explorer" opens the folder itself, unlike the select-the-file semantics of "Reveal in file explorer".
+- **AC-R11.17** — **WHEN** "Move to…" is chosen, **THEN** the selection is moved into the picked directory; within one volume it renames first, degrades to copy-then-delete when a cross-volume rename fails, and refuses to move an entry into itself or into one of its own subfolders with a stated reason.
 
-**Evidence.** [Views and interaction → Subtree panel](views-and-interaction.md#subtree-panel-wispkitsubtree); fixtures in `demo/R11-subtree/`; probe results in [Build and verify](build-and-verify.md).
+**Evidence.** [Views and interaction → Subtree panel](views-and-interaction.md#subtree-panel-wispkitsubtree); fixtures in `demo/R11-subtree/`; `src/test/explorerCommandsLabels.test.ts` covers AC-R11.15, and `src/test/subtreeHostActionsContract.test.ts` covers the host implementations behind AC-R11.16 and AC-R11.17; probe results in [Build and verify](build-and-verify.md).
 
 ### R13  Standalone Mermaid file view
 
@@ -355,17 +359,20 @@ Three numbering facts are load-bearing and must survive any later edit:
 
 ### R18  The extension's own surface is localised
 
-**Requirement.** Every user-visible string the extension itself owns — command titles, view names, setting descriptions — SHALL be supplied through the host's localisation mechanism, and the extension SHALL ship at least the same language set that its documentation ships. A string without a translation SHALL fall back to the default language rather than display a key.
+**Requirement.** Every user-visible string the extension itself owns — command titles, view names, setting descriptions — SHALL be supplied through the host's localisation mechanism, and the extension SHALL ship at least the same language set that its documentation ships. The same language set SHALL cover the text drawn inside the extension's own web views — toolbar buttons, column headers, empty states, prompts and confirmations — not only the manifest surface. The extension SHALL select its language from the host's display language, falling back to the default language when nothing matches. A string without a translation SHALL fall back to the default language rather than display a key, an identifier or an empty label.
 
-**Rationale.** The extension's own commands and settings appear in the host's palette and settings page, next to fully localised built-in features. Shipping only one language there makes the product look unfinished regardless of how well its views behave.
+**Rationale.** The extension's own commands and settings appear in the host's palette and settings page, next to fully localised built-in features. Shipping only one language there makes the product look unfinished regardless of how well its views behave. In this extension the manifest surface is the smaller half: most of the text a user actually reads — roughly a thousand strings — is drawn by the web views, so leaving those in one language would localise the shell and not the product.
 
 **Acceptance criteria.**
 
 - **AC-R18.1** — **WHEN** the host runs with a UI language the extension ships, **THEN** its command titles, view names and setting descriptions appear in that language.
 - **AC-R18.2** — **WHEN** the host runs with a language the extension does not ship, **THEN** the default-language strings appear and no untranslated key is shown.
 - **AC-R18.3** — **WHEN** a new command, view or setting is added, **THEN** it is added to every shipped language bundle in the same change.
+- **AC-R18.4** — **WHEN** the host runs with a UI language the extension ships, **THEN** the web views open with their toolbars, column headers, empty states, prompts and confirmations in that language as well.
+- **AC-R18.5** — **WHEN** the active language has no translation for a string the page asks for, **THEN** the default-language text appears; a message key, a command identifier or an empty label MUST NOT be rendered in its place.
+- **AC-R18.6** — **WHEN** a user-visible string is added to the source without being added to every shipped bundle, **THEN** the automated check fails instead of letting the gap reach a release.
 
-**Evidence.** [Configuration](configuration.md); the measurement gap is [Known limitations](limitations.md) unverified item 5.
+**Evidence.** [Views and interaction → The three kinds of actions in the action area](views-and-interaction.md#the-three-kinds-of-actions-in-the-action-area); [Architecture → The localisation layer](architecture.md#the-localisation-layer); `src/test/localizationCoverage.test.ts` enforces AC-R18.6 over both the source trees and the manifest bundles; [Configuration](configuration.md); the residual measurement gap is [Known limitations](limitations.md) unverified item 19.
 
 ### R19  Windows shortcuts and executables get property pages instead of a blind launch
 
@@ -458,10 +465,10 @@ These apply to every requirement above and are not repeated under each one.
 | Paragraph editing | `R15` | unit cases + real-machine probe | [Build and verify](build-and-verify.md#test-layout); [README measurement table](../README.md#measured-behaviour) |
 | In-document find | `R16` | CDP probe | [README measurement table](../README.md#measured-behaviour) |
 | Body zoom | `R17` | CDP probe | [README measurement table](../README.md#measured-behaviour) |
-| Localisation | `R18` | manifest inspection | [Configuration](configuration.md); unverified item 5 in [Known limitations](limitations.md) |
+| Localisation | `R18` | manifest inspection + coverage checks | [Configuration](configuration.md); `src/test/localizationCoverage.test.ts`, `src/test/i18n.test.ts`; unverified item 19 in [Known limitations](limitations.md) |
 | Shortcut and executable property pages | `R19` | unit cases + manifest inspection | [Views and interaction → Shell shortcut view](views-and-interaction.md#shell-shortcut-view-wispkitshelllink) and [Executable view](views-and-interaction.md#executable-view-wispkitexecutable); settings in [Configuration → Windows shortcut and executable](configuration.md#windows-shortcut-and-executable); `src/test/shellLink*.test.ts`, `src/test/peParse.test.ts` |
 
-**Measured directly while writing this document:** 70 test files / **1149** passing cases (`npm test`), 8 web-view bundles, one 3D bundle of about 603 KB, 19 settings, 9 custom editors, 2 contributed views, 61 default read-only glob patterns, **173** packaged content entries (`vsce ls`; `wispkit-0.2.15.vsix` holds 175 archive entries at about 1.73 MB).
+**Measured directly while writing this document:** 75 test files / **1225** passing cases (`npm test`), 9 web-view bundles, one 3D bundle of about 835 KB, 19 settings, 9 custom editors, 2 contributed views, 61 default read-only glob patterns, **956** interface message keys shipped in each of three languages, **196** packaged content entries (`vsce ls`; `wispkit-0.2.20.vsix` holds 198 archive entries at about 1.92 MB).
 
 **The documents that carry these figures were brought to them in the same change that added this file.** [README](../README.md#build-and-measured-environment), [Build and verify](build-and-verify.md#test-layout), [Architecture](architecture.md#scale) and the [index](index.md) now state the same totals. The baseline is recorded here once so that the requirement contract says what "measured" means; the other documents are not allowed to disagree with it.
 
@@ -542,3 +549,4 @@ These are defects in the existing set, listed so that they are not silently norm
 - **Deferred rows** were reconciled against all 27 limitations items and the 16 unverified rows at the time of writing; three documentation inconsistencies found during that reconciliation are listed in [§6](#documentation-inconsistencies-found-while-writing-this-file).
 - **The number discrepancies** recorded in [§5](#5-verification-map) are stated rather than corrected, because correcting them belongs to the documents that own those numbers.
 - **`R19` was allocated in this change** for the Windows shortcut and executable property pages, which had been delivered without a requirement number. It reuses the existing `option`-priority shape of `R10` rather than claiming a default open handler, and its fixture set is still empty, which is recorded in its evidence line instead of being implied.
+- **`R18` was extended in this change** from the manifest surface to the web views, because the extension had shipped a localised command palette while every page it draws stayed in one language. The three criteria added with that extension (`AC-R18.4`–`AC-R18.6`) are the observable form of "the product, not just its shell"; `AC-R18.6` is the reason a coverage check exists rather than a review convention. `R11` gained `AC-R11.14` and `AC-R11.15` for grouping contributed commands per extension and for never showing an unresolvable label.

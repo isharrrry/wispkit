@@ -9,7 +9,7 @@
 
 > VS Code 的浏览增强扩展。**不修改 VS Code 任何文件、不依赖补丁**，用 9 个自定义编辑器承载 Markdown / Mermaid / 图片 / 视频 / HTML / XAML / 只读文本 / Windows 快捷方式 / 可执行文件，另加一个活动栏的自定义资源管理视图、一个资源管理器子树面板，以及 Markdown / Mermaid 的 3D 图浏览面板。
 
-扩展宿主是纯 TypeScript（`engines.vscode: ^1.71.0`），在 Windows 上开发与验证。XAML 视图附带一个 framework-dependent 的 .NET 渲染器，需要 .NET 10 的 Windows Desktop 运行时；其余 6 个视图零原生依赖。
+扩展宿主是纯 TypeScript（`engines.vscode: ^1.71.0`），在 Windows 上开发与验证。XAML 视图附带一个 framework-dependent 的 .NET 渲染器，需要 .NET 10 的 Windows Desktop 运行时；其余 8 个视图零原生依赖。
 
 ## 它解决什么问题
 
@@ -25,12 +25,13 @@
 | 只想读一读，不想改动也不想要完整加载 | 全局只读模式：只读文件头若干字节、**不创建 TextDocument** |
 | 资源管理器只能一列名称看目录 | 子树面板：列可配置（大小/时间/类型/用户…）、右侧操作区、自定义工具 |
 | 常用文件夹分散在各处，每次都要一层层点 | **自定义资源管理**：活动栏里用虚拟组 + 文件夹自由组织（任意层级），支持拖拽、导入导出与直接编辑 JSON；下方可收纳的「存储器」区域直接列出硬盘 / U 盘 / 网络位置的挂载点 |
+| 命令面板翻译了，但扩展自己画的页面还是单语 | **三套界面语言**（英文 / 简体中文 / 西班牙文）同时覆盖页面与清单：工具栏、列头、提示与确认框都跟随宿主显示语言；缺译时回退成可读文本，而不是把词条 key 显示出来 |
 
 ## 快速开始
 
 ```bash
 npm install
-npm run compile     # tsc + esbuild（8 个 webview bundle）
+npm run compile     # tsc + esbuild（9 个 webview bundle）
 npm test            # mocha，纯逻辑，不启动 VS Code
 npm run package     # 产出 wispkit-<version>.vsix
 ```
@@ -46,7 +47,7 @@ code --install-extension harrrry.wispkit
 也可以自行打包安装到本机 VS Code：
 
 ```powershell
-code --install-extension .\wispkit-0.2.15.vsix --force
+code --install-extension .\wispkit-0.2.20.vsix --force
 ```
 
 XAML 视图的渲染器以预编译二进制随扩展分发：`tools/xaml-render/bin/Release/net10.0-windows/` 已入库并会打进 VSIX，**属于运行时依赖，不是构建产物**；发版时不要删除或重新生成，只有改了渲染器源码才需要重建：
@@ -108,11 +109,12 @@ dotnet build -c Release
 |---|---|
 | Node / npm | **^22.22.2 / ^24.15.0 / >=26**（jsdom 30 接受的范围）；CI 固定 22.22.2，在 Windows 上按 `npm ci` → lint → compile → test 执行 |
 | TypeScript | 5.7 |
-| esbuild | 0.24（8 个 webview bundle，`graph3d` 单独压缩） |
-| 测试 | mocha + jsdom，**1149 passing**，70 个测试文件 |
-| 3D bundle | `media/dist/graph3d.js` 约 603 KB（含 three.js，minified） |
+| esbuild | 0.24（9 个 webview bundle，`graph3d` 单独压缩） |
+| 测试 | mocha + jsdom，**1225 passing**，75 个测试文件 |
+| 3D bundle | `media/dist/graph3d.js` 约 835 KB（含 three.js，minified） |
+| 界面语言 | 英文 / 简体中文 / 西班牙文，各非中文词表 **956 条消息键** |
 | lint | eslint 9，**0 error** |
-| VSIX | 172 条目 / 约 1.71 MB（含 docs、三语 README 与界面截图） |
+| VSIX | 198 归档条目 / 约 1.92 MB（含 docs、三语 README 与界面截图） |
 | 实测 VS Code | **1.137.0**（Windows） |
 
 ## 界面截图

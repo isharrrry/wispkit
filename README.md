@@ -9,7 +9,7 @@
 
 > Browsing enhancements for VS Code. It **never patches VS Code or modifies a single file of it** — nine custom editors carry Markdown / Mermaid / images / videos / HTML / XAML / read-only text / Windows shortcuts / executables, plus a custom resource management view in the Activity Bar, an Explorer subtree panel and a 3D graph browser for Markdown and Mermaid.
 
-The extension host is plain TypeScript (`engines.vscode: ^1.71.0`), developed and verified on Windows. The XAML view ships a framework-dependent .NET renderer and needs the .NET 10 Windows Desktop runtime; the other six views have no native dependency.
+The extension host is plain TypeScript (`engines.vscode: ^1.71.0`), developed and verified on Windows. The XAML view ships a framework-dependent .NET renderer and needs the .NET 10 Windows Desktop runtime; the other eight views have no native dependency.
 
 ## What problem it solves
 
@@ -25,12 +25,13 @@ The extension host is plain TypeScript (`engines.vscode: ^1.71.0`), developed an
 | You only want to read, without loading the whole document | Global read-only mode: reads the first N bytes, **creates no `TextDocument`** |
 | The Explorer shows you one column of names | Subtree panel: configurable columns (size/time/type/owner…), an action area, custom tools |
 | Frequently used folders are scattered and need a click path every time | **Custom resource management**: organise them with virtual groups + folders (arbitrary depth) in the Activity Bar, with drag and drop, import/export and direct JSON editing |
+| The command palette is translated but every page the extension draws is not | **Three interface languages** — English, Simplified Chinese and Spanish — covering the pages as well as the manifest: toolbars, column headers, prompts and confirmations all follow the host's display language, and a missing translation falls back to readable text instead of showing a key |
 
 ## Quick start
 
 ```bash
 npm install
-npm run compile     # tsc + esbuild (8 webview bundles)
+npm run compile     # tsc + esbuild (9 webview bundles)
 npm test            # mocha, pure logic, no VS Code instance
 npm run package     # produces wispkit-<version>.vsix
 ```
@@ -46,7 +47,7 @@ code --install-extension harrrry.wispkit
 Or build the VSIX locally and install it:
 
 ```powershell
-code --install-extension .\wispkit-0.2.15.vsix --force
+code --install-extension .\wispkit-0.2.20.vsix --force
 ```
 
 The XAML view ships its renderer as prebuilt binaries: `tools/xaml-render/bin/Release/net10.0-windows/` is committed and packaged into the VSIX as a **runtime dependency, not a build artifact**. Do not delete or regenerate it for a release; rebuild only after changing the renderer source:
@@ -108,11 +109,12 @@ The topic table above and the one in the [documentation index](docs/index.md) mu
 |---|---|
 | Node / npm | **^22.22.2 / ^24.15.0 / >=26** (what jsdom 30 accepts); CI pins 22.22.2 and runs `npm ci` → lint → compile → test on Windows |
 | TypeScript | 5.7 |
-| esbuild | 0.24 (8 webview bundles; `graph3d` is minified separately) |
-| Tests | mocha + jsdom, **1149 passing**, 70 test files |
-| 3D bundle | `media/dist/graph3d.js`, about 603 KB (three.js included, minified) |
+| esbuild | 0.24 (9 webview bundles; `graph3d` is minified separately) |
+| Tests | mocha + jsdom, **1225 passing**, 75 test files |
+| 3D bundle | `media/dist/graph3d.js`, about 835 KB (three.js included, minified) |
+| Interface languages | English / Simplified Chinese / Spanish, **956 message keys** in each non-Chinese table |
 | Lint | eslint 9, **0 errors** |
-| VSIX | 172 entries / ~1.71 MB (docs, the three READMEs and the screenshots included) |
+| VSIX | 198 archive entries / ~1.92 MB (docs, the three READMEs and the screenshots included) |
 | Measured VS Code | **1.137.0** (Windows) |
 
 ## Screenshots

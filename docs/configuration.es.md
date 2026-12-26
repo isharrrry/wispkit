@@ -73,6 +73,8 @@ Todos los ajustes se definen en `contributes.configuration` dentro de `package.j
 - Qué botón desplaza la imagen mientras se mantiene pulsado.
 - Ponerlo en `left` entra en conflicto con el comportamiento de arrastre del sistema; no se recomienda.
 
+> **Cómo se muestran los valores de enum**: `package.nls*.json` por sí solo **no** puede localizar un enum — la interfaz de ajustes muestra los literales de `enum` (`right`, `system`, `ask`…), que la localización del manifiesto nunca toca. Por eso cada enum lleva además `enumDescriptions` apuntando a marcadores `%config.*.enum.*%` en la misma tabla de tres idiomas; al cambiar un valor hay que cambiar los tres sitios a la vez (`enum`, `enumDescriptions` y los tres archivos nls), o la interfaz de ajustes acabará con una descripción vacía o con el valor en inglés sin traducir.
+
 ## Vista XAML
 
 ### `wispkit.xaml.codeVisible`

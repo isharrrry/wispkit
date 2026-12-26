@@ -73,6 +73,8 @@ Every setting is defined under `contributes.configuration` in `package.json`; th
 - Which button pans the image while held down.
 - Setting it to `left` conflicts with the system drag behaviour; not recommended.
 
+> **How enum values are shown**: `package.nls*.json` alone **cannot** localize an enum — the Settings UI renders the literals from `enum` (`right`, `system`, `ask`…), which manifest localization never touches. Every enum therefore also carries `enumDescriptions` pointing at `%config.*.enum.*%` placeholders in the same three-language table; when a value changes, all three places (`enum`, `enumDescriptions`, the three nls files) must change together, or the Settings UI ends up with an empty description or a bare English value.
+
 ## XAML view
 
 ### `wispkit.xaml.codeVisible`

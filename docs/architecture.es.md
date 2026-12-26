@@ -17,8 +17,8 @@ Wispkit usa la estructura estándar en dos partes de una extensión de VS Code, 
 
 ```text
 ┌─────────────────── host de la extensión (Node, puede acceder a la API de vscode) ───────────────────┐
-│ src/extension.ts        entrada de activación: 7 editores + interceptor de solo lectura + paneles + 2 comandos │
-│ src/*Provider.ts        7 CustomEditorProviders + 2 webviewPanels + árbol de recursos + proveedor de comandos │
+│ src/extension.ts        entrada de activación: 9 editores + interceptor de solo lectura + paneles + 2 comandos │
+│ src/*Provider.ts        8 CustomEditorProviders + 2 webviewPanels + árbol de recursos + proveedor de comandos │
 │ src/config.ts           lee cada ajuste wispkit.* en un objeto fuertemente tipado                    │
 │ src/mediaActions.ts     lado del host del menú contextual de medios (guardar como / copiar ruta / copiar fuente) │
 │ src/graph3dProvider.ts  panel 3D: lee Markdown / Mermaid, extrae elementos y envía el payload        │
@@ -55,7 +55,7 @@ La tercera parte es el punto clave: estos módulos **deliberadamente no importan
 
 | Archivo | Responsabilidad |
 |---|---|
-| `src/extension.ts` | Entrada de activación. `activate()` empuja **14 disposables** de una vez: el `register()` de 7 editores personalizados, el interceptor de solo lectura, el panel de subárbol, el panel 3D, el árbol de recursos, la vista de almacenamiento, el comando `wispkitView` y el comando `wispkit.openWith`. También exporta `viewTypeFor(uri)` — decide qué vista maneja un archivo según su extensión, compartido por `openWith` y las pruebas |
+| `src/extension.ts` | Entrada de activación. `activate()` empuja **17 disposables** de una vez: el `register()` de 9 editores personalizados (dos de ellos comparten una clase de implementación y se registran una vez por tipo de vista), el interceptor de solo lectura, el panel de subárbol, el panel 3D, el árbol de recursos, la vista de almacenamiento, el comando `wispkitView`, el grupo de comandos de accesos directos y ejecutables y el comando `wispkit.openWith`. También exporta `viewTypeFor(uri)` — decide qué vista maneja un archivo según su extensión, compartido por `openWith` y las pruebas |
 | `src/config.ts` | Lee y normaliza todos los ajustes `wispkit.*`. Los campos que necesita el front-end (tamaño de fuente, altura de línea, paso de zoom…) se recortan aparte — **el objeto de configuración completo nunca se entrega al webview** |
 | `src/markdownProvider.ts` | El `CustomEditorProvider` de la vista Markdown. Agrega los `markdown.previewScripts` / `previewStyles` de terceros, alimenta el nonce/CSP y maneja los mensajes `render` / `save` / acciones de medios / drawio |
 | `src/mermaidProvider.ts` | El `CustomTextEditorProvider` de la vista de archivo Mermaid (`.mmd` / `.mermaid`): entrega todo el código al script de vista previa integrado y maneja actualizar / abrir fuente / 3D; sin script de vista previa degrada a modo fuente |
@@ -149,7 +149,7 @@ El panel 3D está construido deliberadamente como «el host solo aporta datos, e
 
 `extractGraphElements` y `layoutGraph` no importan `vscode`, ni three, ni el DOM, así que el host y el webview comparten el mismo código y se pueden probar directamente con mocha. El análisis de diagramas, de árboles ASCII, la fusión por nombre y la estrategia de diseño viven en esa capa; el front-end solo gestiona la selección, la cámara y el dibujo.
 
-**Empaquetado de three.js**: `media/graph3d.js` importa `* as THREE` y `OrbitControls` directamente; esbuild empaqueta three.js, OrbitControls y `src/graph3d/*` en `media/dist/graph3d.js`. Es el único bundle con `minify: true` (una dependencia grande + código escrito a mano) y pesa actualmente unos **603 KB**; los otros 6 bundles de webview siguen sin minificar para facilitar la depuración. No hay CDN ni peticiones de red en tiempo de ejecución.
+**Empaquetado de three.js**: `media/graph3d.js` importa `* as THREE` y `OrbitControls` directamente; esbuild empaqueta three.js, OrbitControls y `src/graph3d/*` en `media/dist/graph3d.js`. Es el único bundle con `minify: true` (una dependencia grande + código escrito a mano) y pesa actualmente unos **835 KB**; los otros 8 bundles de webview siguen sin minificar para facilitar la depuración. No hay CDN ni peticiones de red en tiempo de ejecución.
 
 **CSP / nonce**: la página reutiliza la política estricta de la vista previa Markdown incorporada (el mismo `src/util/csp.ts`): `default-src 'none'`; `script-src 'nonce-<random>'` (sin `unsafe-inline`); `style-src` / `img-src` / `font-src` permiten `cspSource`, `https:` y `data:` (los estilos además permiten `'unsafe-inline'`). La etiqueta `<script>` lleva el mismo nonce y los datos de los elementos viven solo en un atributo `data-*` escapado — no se genera ningún script en línea. Los estilos llegan por el URI de webview de `media/graph3d.css`.
 
@@ -205,6 +205,18 @@ La gestión de recursos sigue el mismo modelo de interacción que el árbol de e
 
 **¿Por qué no `workspaceState`?** El requisito es «editable desde fuera, exportable, importable y recargable con Actualizar». `workspaceState` es almacenamiento privado de la extensión que el usuario no puede ver ni editar; un JSON normal en el espacio de trabajo convierte todo eso en operaciones de archivo corrientes y mantiene la interacción de árbol de drawcode. El precio es tener que gestionar nosotros mismos ediciones concurrentes, archivos corruptos y escrituras atómicas (véase [limitaciones conocidas](limitations.es.md#19-los-grupos-virtuales-no-corresponden-a-ninguna-carpeta-del-disco)).
 
+## La capa de localización
+
+Tres propiedades abaratan mucho la localización aquí, y una la hace fácil de estropear.
+
+**La clave del mensaje es la cadena fuente en chino simplificado.** `src/i18n/messages/` contiene ocho archivos de dominio (`common`, `subtree`, `subtreeHost`, `compare`, `graph3d`, `media`, `resources`, `binary`), cada uno exporta una tabla `EN` y una `ES` tipadas con `as const`. `src/i18n/index.ts` las fusiona y expone `t(key, params)`, que usan tanto el host como las vistas web; el chino no necesita tabla alguna, porque la clave ya es el texto chino. La ganancia es que una traducción ausente degrada a chino legible en lugar de a una etiqueta vacía o a una clave en crudo — el modo de fallo que esta extensión tuvo realmente antes (`AC-R18.5`).
+
+**El host inyecta, el front-end no lleva nada.** `src/i18n/webview.ts` serializa la tabla del idioma activo en una etiqueta `<meta id="wispkit-i18n">` dentro de cada `getHtml()`; `media/shared/i18n.js` la lee una vez al cargar y expone `t()` a los bundles del front-end. Así ningún bundle lleva su propia tabla, un solo bundle sirve a los tres idiomas y cambiar de idioma no exige recompilar — solo recargar la ventana, porque el idioma lo aporta el host.
+
+**La superficie del manifiesto es un mecanismo aparte.** Los títulos de comando y las descripciones de ajustes pasan por `package.nls.json` / `package.nls.zh-cn.json` / `package.nls.es.json`, la única superficie que el host lee antes de activar. Ningún mecanismo sustituye al otro, así que un comando nuevo toca ambos.
+
+**Lo que la hace fácil de estropear** es que los dos mecanismos fallan en silencio. Una cadena que nunca se extrajo, o que se extrajo pero nunca se tradujo, compila, pasa el lint y supera todas las pruebas existentes; el hueco solo aparece en la pantalla del usuario. Por eso `src/test/localizationCoverage.test.ts` recorre los puntos de llamada a `t(` en las fuentes y falla cuando falta una clave en cualquiera de las dos tablas, y por eso el mismo archivo compara los conjuntos de claves de los tres paquetes del manifiesto. `src/test/explorerCommandsLabels.test.ts` protege con el mismo criterio el fallo vecino: un comando aportado cuyo título no se puede resolver no debe degradarse a una clave en crudo, ni a varias entradas que todas digan `Open`.
+
 ## Razones de diseño
 
 **¿Por qué `CustomEditorProvider` y no un `webviewPanel`?** Porque la extensión tiene que **hacerse cargo del manejador de apertura** — hacer doble clic en `.md` debe terminar en esta vista. Un `webviewPanel` solo se puede crear con un comando y no puede ganar el manejador de apertura (Simple Browser es exactamente esa forma, por eso no se puede tomar el control de él).
@@ -215,7 +227,7 @@ La gestión de recursos sigue el mismo modelo de interacción que el árbol de e
 
 **¿Por qué el modo de solo lectura no crea un `TextDocument`?** El objetivo es precisamente «ahorrar el coste de carga». Solo `CustomEditorProvider` + leer la cabecera del archivo directamente evita cargar todo el archivo en memoria; el precio es perder el coloreado de sintaxis oficial, por eso `readonly/highlight.ts` implementa un resaltador genérico propio.
 
-**¿Por qué mantener la lógica pura en archivos que no importan `vscode`?** Para poder probarla. `src` tiene 30.345 líneas de TypeScript (12.635 de ellas pruebas), 70 archivos de prueba y 1149 casos; una buena parte de esos casos se ejecuta en Node sin arrancar VS Code — lo que solo es posible cuando el análisis, el formato, la ordenación, el resaltado y el diseño están desacoplados de `vscode`.
+**¿Por qué mantener la lógica pura en archivos que no importan `vscode`?** Para poder probarla. `src` tiene 44.215 líneas de TypeScript (17.245 de ellas pruebas), 75 archivos de prueba y 1225 casos; una buena parte de esos casos se ejecuta en Node sin arrancar VS Code — lo que solo es posible cuando el análisis, el formato, la ordenación, el resaltado y el diseño están desacoplados de `vscode`.
 
 **¿Por qué la vista 3D no reutiliza el renderizador de Mermaid?** Mermaid produce SVG en 2D, que no se puede convertir directamente en una escena 3D rotable; la vista 3D necesita la topología (quién se conecta con quién), no el estilo. Wispkit analiza solo la topología y la distribuye por su cuenta, cambiando la paridad visual con los temas de Mermaid por funcionamiento sin conexión, cero CDN y un diseño testeable (véase [limitaciones conocidas](limitations.es.md#15-la-visualización-3d-analiza-la-topología-no-reproduce-el-render-de-mermaid)).
 
@@ -223,7 +235,7 @@ La gestión de recursos sigue el mismo modelo de interacción que el árbol de e
 
 | Elemento | Valor |
 |---|---|
-| Host de la extensión y lógica pura | `src` suma 22.816 líneas de TypeScript (13.093 sin contar las pruebas) |
-| Front-end | 22 archivos escritos a mano en `media` (incluidos 6 componentes reutilizados en `shared/`) + 7 salidas de esbuild |
-| Pruebas | 70 archivos de prueba / 1149 casos |
+| Host de la extensión y lógica pura | `src` suma 44.215 líneas de TypeScript (23.348 sin contar las pruebas) |
+| Front-end | 21 archivos escritos a mano en `media` (incluidos 10 componentes reutilizados en `shared/`) + 9 salidas de esbuild |
+| Pruebas | 75 archivos de prueba / 1225 casos |
 | Herramienta nativa que viaja con la extensión | `tools/xaml-render` (.NET, dependiente del framework) |

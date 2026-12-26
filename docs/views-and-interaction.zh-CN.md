@@ -212,7 +212,9 @@ drawio 扩展 1.17.0 已把编辑交给新版 Markdown 编辑器（`markdown.cod
 
 ## 快捷方式属性页（`wispkit.shellLink`）
 
-Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这个视图把它解析出来，报告目标路径、工作目录、启动参数、图标位置、卷标、创建机器与标志位，全程不启动任何程序。它注册为 `option` 编辑器，所以双击快捷方式仍然是运行它；属性页通过 *Reopen Editor With…* 或 `wispkit.openWith` 进入。
+Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这个视图把它解析出来，报告目标路径、工作目录、启动参数、图标位置、卷标、创建机器与标志位，全程不启动任何程序。它注册为 **`default` 编辑器**，所以双击 `.lnk` 直接进这个属性页；仍可通过 *Reopen Editor With…* 切回文本编辑器。
+
+**目标路径的编码。** `.lnk` 里的字符串分两种：Unicode 时按 UTF-16LE 读，非 Unicode 时用的是**系统 ANSI 代码页**（简体中文 Windows 是 GBK/cp936），不是 latin1。解码顺序是「先试 UTF-8 → 再试 GBK → 最后才降级 latin1」，任何一步失败都不会抛异常。被替换掉的失效形态是：路径里中文显示成 `03-Èí¼þÉè¼ÆËµÃ÷£¨SDD£©.pdf` 这样的乱码。
 
 **打开一个 `.lnk` 会发生什么**由 `wispkit.shellLink.openBehavior` 决定：
 
@@ -230,7 +232,7 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 
 ## 可执行文件属性页（`wispkit.executable`）
 
-在这里打开一个 `.exe` 会显示它的 PE 结构：格式（`PE32` 或 `PE32+`）、架构、子系统、是否为 DLL、是否带 .NET 程序集、入口点 RVA、映像基址、节表与版本资源。它同样是 `option` 编辑器，所以 `.exe` 双击仍然是运行。
+在这里打开一个 `.exe` 会显示它的 PE 结构：格式（`PE32` 或 `PE32+`）、架构、子系统、是否为 DLL、是否带 .NET 程序集、入口点 RVA、映像基址、节表与版本资源。它同样是 **`default` 编辑器**，所以双击 `.exe` 进这个属性页而不是交给文本编辑器（VS Code 本来也无法以文本形式打开 `.exe`）；「运行它」由下面 `openBehavior` 的 `system` 分支或页面上的按钮负责。
 
 `wispkit.executable.openBehavior` 决定「打开」是什么意思：
 
@@ -358,8 +360,8 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 
 | 类别 | 来源 | 说明 |
 |---|---|---|
-| 文件操作（native） | Wispkit 自研 | 剪切 / 复制 / 粘贴 / 重命名 / 删除 / 新建文件 / 新建文件夹 / 比较，另有**系统终端**与**用默认应用打开**。**不自研就用不了**：内置 `filesExplorer.*` 命令不接受外部 URI 参数 |
-| 扩展贡献命令 | 自动收集 | 遍历已装扩展的 `contributes.menus['explorer/context']`，执行前校验命令存在 |
+| 文件操作（native） | Wispkit 自研 | 剪切 / 复制 / 粘贴 / 新建文件 / 新建文件夹 / 重命名 / 移动到… / 删除 / 比较，以及**打开类**：用默认应用打开、在 VS Code 中打开、在系统资源管理器中打开、在内置终端打开、系统终端打开。**不自研就用不了**：内置 `filesExplorer.*` 命令不接受外部 URI 参数 |
+| 扩展贡献命令 | 自动收集 | 遍历已装扩展的 `contributes.menus['explorer/context']`，**按扩展分组**，执行前校验命令存在 |
 | 内置白名单 | 手工列 | 执行前用 `commands.getCommands(true)` 校验；不存在就明说，不静默 |
 | 自定义工具 | `wispkit.subtree.tools` | 支持 `${file}` `${dir}` `${name}` `${workspaceFolder}`；四种执行方式见下表 |
 
@@ -372,9 +374,20 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 
 **对象是「表格选中条目」而不是资源管理器选中条目** —— 右侧所有按钮都作用于子树面板里当前选中的那一行。
 
-**在终端中打开**（`openInTerminal`）与**系统终端打开**看着像，实际刻意分开：前者写进编辑器自己管的终端，后者启动一个独立窗口、编辑器关掉它也还在。它的子菜单只列当前平台真有的终端 —— Windows 是 cmd 与 PowerShell（各带一个管理员变体），macOS 是 Terminal.app，Linux 是桌面终端 —— 并且终端落在选中的文件夹里，选中的是文件时落在它所在的文件夹。
+**贡献命令按扩展分组，且标签必须可读。** 动作区与右键菜单按每个已装扩展各列一组，而不是并成一条「扩展提供」清单；每组以该扩展自己的 `displayName` 作标题（当清单用未解析的 `%key%` 命名时，退回它的 `name`，再退回它的 id）。命令标签取自 `contributes.commands`，标题是占位符时经 `package.nls*.json` 解析。标题完全解析不出来时，标签由命令 id 派生，而不是留成一个键 —— 被替换掉的失效形态是：一条命令显示成 `Title`，另外三条都显示成彼此不分的 `Open`。同一扩展里仍会撞名的两条命令，用其完整 id 区分。
 
-**用默认应用打开**（`vscode.open`）把选中项交给操作系统为它注册的程序，效果等同双击。选中项里只要有文件夹就置灰：那样会再开一个窗口，而那已经由「在新窗口打开文件夹」负责。
+**「打开」这一组全是自己实现的，不借用内置同名命令。** 三条命令都先按同一口径定目标目录：选中的是文件夹就用它本身，是文件就用它所在的目录。
+
+- **在内置终端打开**（`wispkit.subtree.openInTerminal`）—— 用 `createTerminal({ cwd })` 建一个编辑器自己管的终端。**没有复用 `openInTerminal`**：那不是 VS Code 内置命令，而是「Open in Terminal」扩展贡献的；没装那个扩展时它会从菜单里静默消失。
+- **在 VS Code 中打开**（`wispkit.subtree.openInVSCode`）—— 用 `vscode.openFolder` **并显式传 `{ forceNewWindow: true }`**。不传第二参时 VS Code 会弹窗问「是否在新窗口打开」，标签写「打开」而实际在问，是行为与文案不符。
+- **在系统资源管理器中打开**（`wispkit.subtree.openInSystemExplorer`）—— 把**目录路径**交给操作系统的 shell 启动器（Windows 上是 `Start-Process`，即资源管理器双击那套）。它与**在系统文件管理器中显示**（内置 `revealFileInOS`）刻意并存：后者是在父目录里定位选中那个文件，语义正好相反。**不用 `env.openExternal`**：它收的是 URI，Windows 上对目录 URI 会报「系统找不到指定的文件 (0x2)」，而该路径明明存在。
+- **用默认应用打开**（`wispkit.subtree.openDefault`）—— 把文件路径交给同一个 shell 启动器，效果等同双击。选中项里只要有文件夹就置灰：那样会再开一个窗口，而那已经由「在 VS Code 中打开」负责。**没有复用内置 `vscode.open`**：内置命令要先过 `getCommands(true)` 校验，缺失时整条静默消失；自己实现还能把失败报成一条看得见的状态。
+
+**命令组的先后顺序对齐资源管理器**：打开类 → 路径 → 剪贴板 → 编辑 → 比较。资源管理器的右键习惯是「第一眼就能打开、破坏性操作永远在最下面」，所以「删除」从原来的第二组挪到了编辑组末尾。编辑组内部的顺序也是**新建文件 / 新建文件夹 → 重命名 → 移动到… → 删除**，与资源管理器一致。
+
+**系统终端打开**（`wispkit.subtree.systemTerminal`）与上面三个的区别是它跑在独立窗口里，编辑器关掉它也还在。它的子菜单只列当前平台真有的终端 —— Windows 是 cmd 与 PowerShell（各带一个管理员变体），macOS 是 Terminal.app，Linux 是桌面终端 —— 并且终端落在选中的文件夹里，选中的是文件时落在它所在的文件夹。
+
+**移动到…**（`wispkit.subtree.moveTo`）先弹系统目录选择器，再逐个搬过去：同在单卷内走 `workspace.fs.rename`，跨卷（Windows 上 C: → D: 就是这样）rename 会失败，于是退化成「复制 + 删除」，而不是直接报错让用户手动搬。搬进自己的子目录和搬到自己身上都会被拒，并说明原因。
 
 ### 拖放
 
@@ -393,7 +406,7 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 | `wispkit.subtree.read` | 读取某一层目录（懒加载） |
 | `wispkit.subtree.sort` | 按列排序 |
 | `wispkit.subtree.command` | 执行扩展/内置命令 |
-| `wispkit.subtree.fileAction` | 文件操作，具体分支 `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` |
+| `wispkit.subtree.fileAction` | 文件操作，具体分支 `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` / `moveTo` / `openDefault` / `openInVSCode` / `openInSystemExplorer` / `openInTerminal` / `systemTerminal` |
 | `wispkit.subtree.systemTerminal` | 启动系统终端：`kind` 指定平台终端（如 `windows-powershell-admin`），`paths` 带选中项 |
 | `wispkit.subtree.tool` | 执行自定义工具 |
 | `wispkit.subtree.open` | 打开/定位条目 |

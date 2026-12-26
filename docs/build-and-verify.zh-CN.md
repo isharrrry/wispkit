@@ -28,12 +28,12 @@ npm install
 npm run compile     # tsc + esbuild
 npm run lint        # eslint src
 npm test            # 先 compile，再 mocha
-npm run package     # vsce package → wispkit-0.2.15.vsix
+npm run package     # vsce package → wispkit-0.2.20.vsix
 ```
 
 | 命令 | 实际做了什么 |
 |---|---|
-| `compile` | 两段：`tsc -p ./` 把 `src` 编到 `out`；`node esbuild.mjs` 打 **8 个 webview bundle**（`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `graph3d`），格式 `iife`、`platform: browser`、`target: es2020`、无 sourcemap；只有 `graph3d` 开 `minify`（three.js 体积大） |
+| `compile` | 两段：`tsc -p ./` 把 `src` 编到 `out`；`node esbuild.mjs` 打 **9 个 webview bundle**（`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `binary` / `graph3d`），格式 `iife`、`platform: browser`、`target: es2020`、无 sourcemap；只有 `graph3d` 开 `minify`（three.js 体积大） |
 | `lint` | `eslint src`，配置在 `eslint.config.mjs`（typescript-eslint 9） |
 | `test` | 先跑 `compile`（测试跑在 `out/`），再 `mocha "out/test/**/*.test.js"`。**纯 Node 环境，不启动 VS Code** |
 | `package` | `vsce package`，产物 `wispkit-<version>.vsix` |
@@ -64,7 +64,7 @@ runner 特意选 Windows：测试里有若干路径契约断言 Windows 语义�
 - 框架：**mocha** + **jsdom**（`@types/jsdom`、`jsdom` 均在 devDependencies）。
 - 位置：`src/test/*.test.ts` → 编译成 `out/test/*.test.js`。
 - 特点：**纯逻辑测试，不启动 VS Code 实例**。凡是涉及 `vscode` API 的部分都被隔离在 `*Provider.ts` 里，纯逻辑放独立文件（不 import `vscode`），因此可以直接单测。
-- 当前：**70 个测试文件 / 1149 个用例**（`npm test` 输出 `1149 passing`）。
+- 当前：**75 个测试文件 / 1225 个用例**（`npm test` 输出 `1225 passing`）。
 
 ### 用例分布
 
@@ -84,7 +84,7 @@ npm test && npx mocha "out/test/**/*.test.js" --reporter json
 | 产物 | `media/dist/graph3d.js` |
 | 源入口 | `media/graph3d.js`（`import * as THREE`、`OrbitControls` 与 `src/graph3d/*`） |
 | 压缩 | esbuild `minify: true`，是唯一压缩的 webview bundle |
-| 当前体积 | **约 603 KB**（617,043 B；three.js 占大部分，随代码变化） |
+| 当前体积 | **约 835 KB**（855,335 B；three.js 占大部分，随代码变化） |
 | 打包检查 | VSIX 中应同时存在 `extension/media/dist/graph3d.js`、`extension/media/graph3d.css`、`extension/out/graph3dProvider.js`、`extension/out/graph3d/*.js`；可用 `npx vsce ls \| Select-String graph3d` 核对 |
 
 **3D 真机端到端探针**位于 `.selftest/e2e-graph3d/`（`.gitignore` 已忽略，不进 VSIX，也不进 npm 包）。它用独立 `--user-data-dir` / `--extensions-dir` 启动 VS Code 1.137.0，通过 CDP 驱动真实右键、点击与拖动：
@@ -96,7 +96,7 @@ npm test && npx mocha "out/test/**/*.test.js" --reporter json
 
 ### 资源管理测试与打包检查
 
-资源管理相关的 9 个测试文件共 **94 个用例**（已包含在总数 1149 内）：
+资源管理相关的 9 个测试文件共 **94 个用例**（已包含在总数 1225 内）：
 
 | 测试文件 | 用例 | 覆盖 |
 |---|---:|---|
@@ -168,18 +168,18 @@ npm run package
 | `demo/**` | 演示数据（约 5 MB）不进包 |
 | `panzoom.bak`、`contrib.bak` | 历史备份 |
 
-当前产物：**173 个内容条目 / 175 个归档条目，约 1.73 MB**（`docs/` 共 25 篇 Markdown，再加三语 README；文档增加会同步变）。
+当前产物：**196 个内容条目 / 198 个归档条目，约 1.92 MB**（`docs/` 共 25 篇 Markdown，再加三语 README；文档增加会同步变）。
 
 安装到本机：
 
 ```powershell
-code --install-extension .\wispkit-0.2.15.vsix --force
+code --install-extension .\wispkit-0.2.20.vsix --force
 ```
 
 安装后**需要重载窗口**（或重开 VS Code）才会生效。验证安装是否真的更新了，不要只看时间戳 —— 直接读安装目录里的文件确认改动在里面：
 
 ```powershell
-$ext = "$env:USERPROFILE\.vscode\extensions\harrrry.wispkit-0.2.15"
+$ext = "$env:USERPROFILE\.vscode\extensions\harrrry.wispkit-0.2.20"
 Select-String -Path "$ext\media\markdown.css" -Pattern 'overflow: clip' -Quiet
 ```
 

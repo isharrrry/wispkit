@@ -213,7 +213,9 @@ Contrato de mensajes: webview → host `wispkit.mmd.refresh` / `wispkit.mmd.open
 
 ## Vista de acceso directo (`wispkit.shellLink`)
 
-Un archivo `.lnk` de Windows es un binario pequeño que registra «a qué apunta» un acceso directo. Esta vista lo analiza y muestra la ruta de destino, el directorio de trabajo, los argumentos de inicio, la ubicación del icono, la etiqueta del volumen, la máquina que lo creó y los bits de banderas, sin lanzar nada. Está registrada como editor `option`, así que un doble clic en un acceso directo sigue ejecutándolo; la página de propiedades se alcanza con *Reabrir editor con…* o `wispkit.openWith`.
+Un archivo `.lnk` de Windows es un binario pequeño que registra «a qué apunta» un acceso directo. Esta vista lo analiza y muestra la ruta de destino, el directorio de trabajo, los argumentos de inicio, la ubicación del icono, la etiqueta del volumen, la máquina que lo creó y los bits de banderas, sin lanzar nada. Está registrada como **editor `default`**, así que un doble clic en un `.lnk` abre directamente esta página de propiedades; se puede volver al editor de texto con *Reabrir editor con…*.
+
+**Cómo se decodifican las rutas.** Las cadenas dentro de un `.lnk` son de dos tipos: las Unicode se leen como UTF-16LE y las no Unicode usan la **página de códigos ANSI del sistema** (cp936 en un Windows en chino simplificado), no latin1. La decodificación prueba primero UTF-8, luego GBK y solo después recurre a latin1; ningún paso lanza excepciones. El fallo que esto reemplaza mostraba las rutas chinas como texto ilegible, por ejemplo `03-Èí¼þÉè¼ÆËµÃ÷£¨SDD£©.pdf`.
 
 **Qué ocurre al abrir un `.lnk`** lo decide `wispkit.shellLink.openBehavior`:
 
@@ -231,7 +233,7 @@ Cuando el comportamiento es `internal` y el destino parece una carpeta, `wispkit
 
 ## Vista de ejecutable (`wispkit.executable`)
 
-Un archivo `.exe` abierto aquí muestra su estructura PE: el formato (`PE32` o `PE32+`), la arquitectura, el subsistema, si la imagen es una DLL, si lleva un ensamblado .NET, el RVA del punto de entrada, la base de imagen, la tabla de secciones y los recursos de versión. También es un editor `option`, así que los `.exe` siguen lanzándose con doble clic.
+Un archivo `.exe` abierto aquí muestra su estructura PE: el formato (`PE32` o `PE32+`), la arquitectura, el subsistema, si la imagen es una DLL, si lleva un ensamblado .NET, el RVA del punto de entrada, la base de imagen, la tabla de secciones y los recursos de versión. También es un **editor `default`**, así que un doble clic en un `.exe` abre esta página de propiedades en vez de caer al editor de texto (VS Code no puede mostrar un `.exe` como texto de todos modos); ejecutarlo de verdad es lo que hacen la rama `system` de `openBehavior` y el botón de la página.
 
 `wispkit.executable.openBehavior` decide qué significa «abrir»:
 
@@ -313,6 +315,17 @@ Los arrastres internos usan un MIME privado (`application/vnd.code.tree.wispkit.
 - **Las ediciones externas no aparecen solas**: la extensión no vigila este archivo, así que tras editar el JSON hay que pulsar Actualizar en el título de la vista. La actualización conserva en lo posible la expansión / selección.
 - JSON inválido, un directorio o un error de permisos: la actualización falla con el motivo y tanto el árbol actual como el archivo quedan intactos; al cambiar `wispkit.resourceTree.file` se recarga el nuevo archivo automáticamente.
 
+### Área de almacenamiento (`wispkit.storage`)
+
+La vista **Almacenamiento** está bajo la gestión de recursos personalizada y aparece **plegada** por defecto (`visibility: "collapsed"`); los dispositivos del sistema se enumeran solo al desplegar el título, de modo que el arranque no lanza PowerShell cada vez.
+
+| Nivel | Contenido | Notas |
+|---|---|---|
+| Dispositivo | discos físicos, memorias USB, ubicaciones de red, volúmenes ópticos / otros | en Windows desde `Win32_DiskDrive` / `Win32_LogicalDisk`; las memorias extraíbles y marcadas como USB usan el icono `plug`; las unidades de red se agrupan en «ubicaciones de red» |
+| Partición / punto de montaje | `C: etiqueta`, `D: etiqueta`, `Z:\`, `/mnt/share` | una partición con letra de unidad o ruta de montaje es ella misma un punto de montaje; una partición sin montar aparece como fila informativa y nunca finge ser un directorio navegable |
+
+- Las filas de punto de montaje se ven y se comportan como los nodos de carpeta del árbol de recursos de arriba: icono `folder`, un clic abre el panel de subárbol y el menú contextual ofrece examinar carpeta / copiar ruta / terminal integrada / terminal del sistema / abrir en VS Code / abrir en el explorador de archivos. Renombrar, mover y borrar solo tienen sentido para nodos del JSON, así que nunca aparecen sobre un volumen del sistema.
+
 ## Panel de subárbol (`wispkit.subtree`)
 
 ### Cómo se abre
@@ -348,7 +361,7 @@ Cada **fila de carpeta** del Explorador tiene dos iconos a su derecha: «Mostrar
 | Tipo | Origen | Notas |
 |---|---|---|
 | Operaciones de archivo (nativas) | integradas en Wispkit | cortar / copiar / pegar / renombrar / eliminar / nuevo archivo / nueva carpeta / comparar, más **terminal del sistema** y **abrir con la aplicación predeterminada**. **Tienen que ser propias**: los comandos incorporados `filesExplorer.*` no aceptan URI externos |
-| Comandos aportados por extensiones | recogidos automáticamente | recorre `contributes.menus['explorer/context']` de las extensiones instaladas y comprueba que el comando existe antes de ejecutarlo |
+| Comandos aportados por extensiones | recogidos automáticamente | recorre `contributes.menus['explorer/context']` de las extensiones instaladas, **agrupa el resultado por extensión** y comprueba que el comando existe antes de ejecutarlo |
 | Lista de permitidos incorporada | enumerada a mano | validada con `commands.getCommands(true)` antes de ejecutar; si falta lo dice en lugar de quedarse en silencio |
 | Herramientas propias | `wispkit.subtree.tools` | admite `${file}` `${dir}` `${name}` `${workspaceFolder}`; cuatro modos de ejecución abajo |
 
@@ -361,9 +374,20 @@ Cada **fila de carpeta** del Explorador tiene dos iconos a su derecha: «Mostrar
 
 **El destino es la fila seleccionada en el panel, no la fila seleccionada en el Explorador** — todos los botones del área de acciones actúan sobre la fila actualmente seleccionada en el panel de subárbol.
 
-**Abrir en el terminal** (`openInTerminal`) y **Terminal del sistema** se parecen y son deliberadamente distintos: el primero escribe en un terminal que gestiona el editor, el segundo abre una ventana propia que sigue viva cuando el editor se cierra. Su submenú solo lista los terminales que la plataforma actual realmente ofrece —cmd y PowerShell, cada uno con variante elevada en Windows; Terminal.app en macOS; el terminal de escritorio en Linux— y la ventana arranca en la carpeta seleccionada, o en la carpeta del archivo seleccionado.
+**Los comandos aportados se agrupan por extensión y sus etiquetas tienen que ser legibles.** El área de acciones y el menú contextual muestran un grupo por extensión instalada en lugar de una sola lista «aportado por extensiones», y cada grupo lleva como título el `displayName` de esa extensión (recurriendo a su `name` y luego a su id cuando el manifiesto la nombra mediante un `%key%` sin resolver). La etiqueta de un comando sale de `contributes.commands`, resuelta a través de `package.nls*.json` cuando el título es un marcador. Cuando un título no se puede resolver en absoluto, la etiqueta se deriva del id del comando en lugar de dejarse como una clave — el fallo al que esto sustituye producía `Title` para un comando y tres entradas `Open` indistinguibles para otros tres. Dos comandos de la misma extensión que aun así colisionarían se distinguen por sus id completos.
 
-**Abrir con la aplicación predeterminada** (`vscode.open`) entrega la selección a la aplicación que el sistema operativo tiene registrada, que es lo mismo que hace el doble clic. Permanece deshabilitada cuando la selección contiene una carpeta: abrirla así produciría otra ventana, y «Abrir carpeta en ventana nueva» ya cubre ese caso.
+**Todo el grupo «abrir» está implementado en casa, sin tomar prestados comandos integrados con nombres parecidos.** Los tres resuelven primero la carpeta destino del mismo modo: una carpeta seleccionada se usa tal cual, y un archivo seleccionado aporta su propio directorio.
+
+- **Abrir en la terminal integrada** (`wispkit.subtree.openInTerminal`) — `createTerminal({ cwd })`, una terminal que gestiona el editor. **No** reutiliza `openInTerminal`: ese no es un comando integrado de VS Code sino uno aportado por la extensión «Open in Terminal», así que desaparece del menú sin avisar cuando esa extensión no está instalada.
+- **Abrir en VS Code** (`wispkit.subtree.openInVSCode`) — `vscode.openFolder` **con `{ forceNewWindow: true }` explícito**. Sin el segundo argumento VS Code pregunta si abrir en una ventana nueva, de modo que una etiqueta que dice «Abrir» sería en realidad una pregunta.
+- **Abrir en el explorador de archivos del sistema** (`wispkit.subtree.openInSystemExplorer`) — entrega la **ruta de la carpeta** al lanzador del sistema (`Start-Process` en Windows, la misma ruta que toma el doble clic del Explorador). Convive a propósito con **Mostrar en el explorador de archivos** (el integrado `revealFileInOS`): este último selecciona el archivo dentro de su carpeta padre, que es justo lo contrario. **No** usa `env.openExternal`: ese recibe un URI y en Windows un URI de carpeta falla con «El sistema no puede encontrar el archivo especificado (0x2)» aunque la ruta exista.
+- **Abrir con la aplicación predeterminada** (`wispkit.subtree.openDefault`) — entrega la ruta del archivo al mismo lanzador, que es lo mismo que hace el doble clic. Permanece deshabilitada cuando la selección contiene una carpeta: abrirla así produciría otra ventana, y «Abrir en VS Code» ya cubre ese caso. **No** reutiliza el integrado `vscode.open`: los comandos integrados pasan antes por una comprobación `getCommands(true)` y desaparecen en silencio si no existen, mientras que una implementación propia puede informar del fallo en la barra de estado.
+
+**El orden de los grupos sigue al del Explorador**: abrir → ruta → portapapeles → editar → comparar. La costumbre del Explorador es «abrir primero, lo destructivo al final», así que Eliminar pasó del segundo grupo al final del grupo de edición. Dentro de ese grupo el orden es **nuevo archivo / nueva carpeta → renombrar → mover a… → eliminar**, igual que en el Explorador.
+
+**Terminal del sistema** (`wispkit.subtree.systemTerminal`) se diferencia de los cuatro anteriores en que se ejecuta en una ventana propia que sigue viva cuando el editor se cierra. Su submenú solo lista los terminales que la plataforma actual realmente ofrece —cmd y PowerShell, cada uno con variante elevada en Windows; Terminal.app en macOS; el terminal de escritorio en Linux— y la ventana arranca en la carpeta seleccionada, o en la carpeta del archivo seleccionado.
+
+**Mover a…** (`wispkit.subtree.moveTo`) abre el selector de carpetas del sistema y luego mueve las entradas una a una: dentro de un mismo volumen usa `workspace.fs.rename`, y entre volúmenes (C: → D: en Windows es exactamente eso) rename falla, así que degrada a copiar + borrar en lugar de negarse y obligar al usuario a mover los archivos a mano. Mover una entrada dentro de sí misma o de una de sus subcarpetas se rechaza con el motivo.
 
 ### Contrato de mensajes
 
@@ -372,7 +396,7 @@ Cada **fila de carpeta** del Explorador tiene dos iconos a su derecha: «Mostrar
 | `wispkit.subtree.read` | lee un nivel de directorio (carga diferida) |
 | `wispkit.subtree.sort` | ordena por columna |
 | `wispkit.subtree.command` | ejecuta un comando de extensión o incorporado |
-| `wispkit.subtree.fileAction` | operación de archivo, ramas `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` |
+| `wispkit.subtree.fileAction` | operación de archivo, ramas `cut` / `copy` / `paste` / `rename` / `delete` / `newFile` / `newFolder` / `compare` / `moveTo` / `openDefault` / `openInVSCode` / `openInSystemExplorer` / `openInTerminal` / `systemTerminal` |
 | `wispkit.subtree.systemTerminal` | inicia un terminal del sistema: `kind` nombra el terminal de la plataforma (p. ej. `windows-powershell-admin`), `paths` lleva la selección |
 | `wispkit.subtree.tool` | ejecuta una herramienta propia |
 | `wispkit.subtree.open` | abre o revela una entrada |

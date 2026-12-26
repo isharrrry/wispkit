@@ -73,6 +73,8 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 - 按住哪个键拖动可平移图片。
 - 改成 `left` 会与系统拖拽行为冲突，不推荐。
 
+> **枚举值的显示名**：设置页里枚举项**不能只靠 `package.nls*.json` 变成中文** —— 下拉框显示的是 `enum` 里的字面量（`right`、`system`、`ask`…），清单本地化管不到它。所以每个枚举都另外配了 `enumDescriptions`，用 `%config.*.enum.*%` 占位符走同一套三语词表；改枚举值时这三处（`enum`、`enumDescriptions`、三份 nls）必须一起改，否则设置页会出现空描述或英文值。
+
 ## XAML 视图
 
 ### `wispkit.xaml.codeVisible`

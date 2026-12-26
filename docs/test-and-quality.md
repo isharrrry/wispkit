@@ -4,7 +4,7 @@ title: Test and quality constraints
 description: Quality objectives that are not negotiable, the levels of testing and their blind spots, what counts as evidence, the merge gate, recorded measurements, defect grading and residual risk
 tags: [test, quality, verification, defects, risk]
 status: stable
-generated: { by: dsh/deepseek-flash, at: 2026-11-06T10:20:00+08:00 }
+generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 ---
 
 # Test and quality constraints
@@ -135,7 +135,7 @@ This table maps by name so that numbers do not have to be copied into a second d
 | In-place paragraph editing in the Markdown view | R15 | T1, T3 | real-window probe; no fixture directory |
 | In-document find in the Markdown view | R16 | T1, T2, T3 | real-window probe; no fixture directory |
 | Body zoom in the Markdown view | R17 | T1, T3 | real-window probe; no fixture directory |
-| Localised extension surface | R18 | T1, T5 | the manifest localisation files |
+| Localised extension surface and pages | R18 | T1, T5 | the manifest bundles and `src/i18n/messages`; `localizationCoverage.test.ts` |
 | Content security policy | cross-cutting | T1, T2, T3 | asserted in the page tests; verified on a real window |
 | Documentation equivalence | cross-cutting | T5 | this documentation set |
 
@@ -174,19 +174,28 @@ Recording rules:
 2. A record carries the date, the runtime version and the counted output line.
 3. When a number changes, the document that owns it changes in the same commit.
 
-Recorded **2026-11-06** on Node **v24.16.0**, package version **0.2.12**:
+Recorded **2026-11-09** on Node **v24.16.0**, package version **0.2.20**:
 
 | Measurement | Command | Result |
 | :--- | :--- | :--- |
 | Lint | `npm run lint` | Exit zero, no findings |
-| Cases | `npm test` | **1149 passing**, 0 failing, 7 s wall clock |
-| Test files | Counted in the source tree | **70 test files** |
+| Cases | `npm test` | **1225 passing**, 0 failing, 10 s wall clock |
+| Test files | Counted in the source tree | **75 test files** |
 | Platform | — | Windows, local development machine |
-| VSIX contents | `npm run package` | **172 files, 1.71 MB** (`wispkit-0.2.12.vsix`) |
+| VSIX contents | `npm run package` | **198 files, 1.92 MB** (`wispkit-0.2.20.vsix`, 198 archive entries) |
+| Interface message keys | Counted in `src/i18n/messages` after merging the eight domain tables | **956 keys**, shipped in the English and Spanish tables |
 
 **A discrepancy this record originally found, now resolved.** `build-and-verify.md` stated
 **57 test files / 952 cases**, numbers that predated the 3D, resource-tree and in-place-editing work.
 It was brought to the counts above in the same change that added this file.
+
+**Coverage is a test, not a review habit.** Localisation is the case that made this concrete: a
+string that is never extracted compiles, lints and passes every behavioural test, so the gate has to
+inspect the source rather than wait for someone to notice. `localizationCoverage.test.ts` walks the
+`t(` call sites in `src/` and `media/` and fails when a key is absent from the English or the
+Spanish table, and compares the key sets of `package.nls.json`, `package.nls.zh-cn.json` and
+`package.nls.es.json`. It sits inside step 4, so an untranslated string fails the same gate as a
+broken behaviour.
 
 ## 10. Defects and residual issues
 

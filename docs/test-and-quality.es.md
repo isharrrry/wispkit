@@ -4,7 +4,7 @@ title: Restricciones de prueba y calidad
 description: Objetivos de calidad que no son negociables, los niveles de prueba y sus puntos ciegos, qué cuenta como evidencia, la puerta de integración, las mediciones registradas, la clasificación de defectos y el riesgo residual
 tags: [test, quality, verification, defects, risk]
 status: stable
-generated: { by: dsh/deepseek-flash, at: 2026-11-06T10:20:00+08:00 }
+generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 ---
 
 # Restricciones de prueba y calidad
@@ -134,7 +134,7 @@ repetible. Esta tabla asigna por nombre para no tener que copiar números a un s
 | Edición de párrafos en el lugar en la vista Markdown | R15 | T1, T3 | sonda en ventana real; sin directorio de muestra |
 | Búsqueda en el documento en la vista Markdown | R16 | T1, T2, T3 | sonda en ventana real; sin directorio de muestra |
 | Zoom del cuerpo en la vista Markdown | R17 | T1, T3 | sonda en ventana real; sin directorio de muestra |
-| Superficie localizada de la extensión | R18 | T1, T5 | los archivos de localización del manifiesto |
+| Superficie localizada de la extensión y sus páginas | R18 | T1, T5 | los paquetes del manifiesto y `src/i18n/messages`; `localizationCoverage.test.ts` |
 | Política de seguridad de contenido | transversal | T1, T2, T3 | afirmada en las pruebas de página; verificada en una ventana real |
 | Equivalencia de la documentación | transversal | T5 | este conjunto de documentación |
 
@@ -175,20 +175,29 @@ Reglas de registro:
 2. Un registro lleva la fecha, la versión del tiempo de ejecución y la línea impresa del recuento.
 3. Cuando un número cambia, el documento que lo posee cambia en el mismo commit.
 
-Registrado el **2026-11-06** con Node **v24.16.0**, versión del paquete **0.2.12**:
+Registrado el **2026-11-09** con Node **v24.16.0**, versión del paquete **0.2.20**:
 
 | Medición | Comando | Resultado |
 | :--- | :--- | :--- |
 | Lint | `npm run lint` | Sale con cero, sin hallazgos |
-| Casos | `npm test` | **1149 passing**, 0 fallos, 7 s de reloj |
-| Archivos de prueba | Contados en el árbol de fuentes | **70 archivos de prueba** |
+| Casos | `npm test` | **1225 passing**, 0 fallos, 10 s de reloj |
+| Archivos de prueba | Contados en el árbol de fuentes | **75 archivos de prueba** |
 | Plataforma | — | Windows, máquina local de desarrollo |
-| Contenido del VSIX | `npm run package` | **172 archivos, 1.71 MB** (`wispkit-0.2.12.vsix`) |
+| Contenido del VSIX | `npm run package` | **198 archivos, 1.92 MB** (`wispkit-0.2.20.vsix`, 198 entradas de archivo) |
+| Claves de mensaje de interfaz | Contadas en `src/i18n/messages` tras fusionar las ocho tablas de dominio | **956 claves**, enviadas en las tablas inglesa y española |
 
 **Una discrepancia que este registro encontró al principio y ya está resuelta.**
 `build-and-verify.md` indicaba **57 archivos de prueba / 952 casos**, cifras anteriores al trabajo de
 3D, árbol de recursos y edición en el lugar. Se alineó con los recuentos de arriba en el mismo cambio
 que añadió este archivo.
+
+**La cobertura es una prueba, no una costumbre de revisión.** La localización es el caso que lo hizo
+concreto: una cadena que nunca se extrae compila, pasa el lint y supera todas las pruebas de
+comportamiento, así que la puerta tiene que inspeccionar el código en lugar de esperar a que alguien
+lo note. `localizationCoverage.test.ts` recorre los puntos de llamada a `t(` en `src/` y `media/` y
+falla cuando una clave falta en la tabla inglesa o en la española, y compara los conjuntos de claves
+de `package.nls.json`, `package.nls.zh-cn.json` y `package.nls.es.json`. Vive dentro del paso 4, así
+que una cadena sin traducir hace fallar la misma puerta que un comportamiento roto.
 
 ## 10. Defectos y problemas residuales
 

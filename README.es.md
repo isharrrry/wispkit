@@ -9,7 +9,7 @@
 
 > Mejoras de navegación para VS Code. **Nunca parchea VS Code ni modifica ninguno de sus archivos**: nueve editores personalizados gestionan Markdown / Mermaid / imágenes / vídeos / HTML / XAML / texto de solo lectura / accesos directos de Windows / ejecutables, más una vista de gestión de recursos personalizada en la barra de actividades, un panel de subárbol en el Explorador y un navegador 3D de gráficos para Markdown y Mermaid.
 
-El host de la extensión es TypeScript puro (`engines.vscode: ^1.71.0`), desarrollado y verificado en Windows. La vista XAML incluye un renderizador .NET framework-dependent y requiere el runtime .NET 10 Windows Desktop; las otras seis vistas no tienen dependencias nativas.
+El host de la extensión es TypeScript puro (`engines.vscode: ^1.71.0`), desarrollado y verificado en Windows. La vista XAML incluye un renderizador .NET framework-dependent y requiere el runtime .NET 10 Windows Desktop; las otras ocho vistas no tienen dependencias nativas.
 
 ## Qué problema resuelve
 
@@ -25,12 +25,13 @@ El host de la extensión es TypeScript puro (`engines.vscode: ^1.71.0`), desarro
 | Solo quieres leer, sin cargar el documento completo | Modo de solo lectura global: lee los primeros N bytes, **no crea ningún `TextDocument`** |
 | El Explorador muestra una sola columna de nombres | Panel de subárbol: columnas configurables (tamaño/fecha/tipo/propietario…), área de acciones y herramientas propias |
 | Las carpetas de uso frecuente están dispersas y exigen clics cada vez | **Gestión de recursos personalizada**: organízalas con grupos virtuales + carpetas (profundidad arbitraria) en la barra de actividades, con arrastre, importación/exportación y edición directa del JSON |
+| La paleta está traducida pero cada página que dibuja la extensión no | **Tres idiomas de interfaz** —inglés, chino simplificado y español— que cubren las páginas además del manifiesto: barras de herramientas, cabeceras de columna, avisos y confirmaciones siguen el idioma de visualización del host, y una traducción ausente recurre a texto legible en vez de mostrar una clave |
 
 ## Inicio rápido
 
 ```bash
 npm install
-npm run compile     # tsc + esbuild (8 bundles de webview)
+npm run compile     # tsc + esbuild (9 bundles de webview)
 npm test            # mocha, lógica pura, sin instanciar VS Code
 npm run package     # genera wispkit-<version>.vsix
 ```
@@ -46,7 +47,7 @@ code --install-extension harrrry.wispkit
 O construye el VSIX localmente e instálalo:
 
 ```powershell
-code --install-extension .\wispkit-0.2.15.vsix --force
+code --install-extension .\wispkit-0.2.20.vsix --force
 ```
 
 La vista XAML distribuye su renderizador como binarios precompilados: `tools/xaml-render/bin/Release/net10.0-windows/` está versionado y se empaqueta en el VSIX como **dependencia de ejecución, no como artefacto de compilación**. No lo borres ni lo regeneres para publicar; recompílalo solo si cambias el código del renderizador:
@@ -80,7 +81,7 @@ dotnet build -c Release
 | Objetivos de calidad, niveles de prueba y sus puntos ciegos, la puerta de integración, clasificación de defectos | [Restricciones de prueba y calidad](docs/test-and-quality.es.md) |
 | Capas, responsabilidades de módulos, un flujo de datos completo | [Arquitectura](docs/architecture.es.md) |
 | Interacción, gestos y contratos de mensajes de las nueve vistas, la gestión de recursos personalizada, el panel de subárbol y la navegación 3D de gráficos | [Vistas e interacción](docs/views-and-interaction.es.md) |
-| Referencia a nivel de campo de los 14 ajustes, `Wispkit.json`, marcadores de herramientas | [Configuración](docs/configuration.es.md) |
+| Referencia a nivel de campo de los 19 ajustes, `Wispkit.json`, marcadores de herramientas | [Configuración](docs/configuration.es.md) |
 | Compilación, pruebas, sondas en máquina real, empaquetado | [Compilación y verificación](docs/build-and-verify.es.md) |
 | Lo que no puede hacer y lo que nunca se verificó | [Limitaciones conocidas](docs/limitations.es.md) |
 | Cómo se construyó paso a paso y cada tropiezo real | [Notas de desarrollo](docs/development-notes.zh-CN.md) (中文) |
@@ -108,11 +109,12 @@ La tabla de temas de arriba y la del [índice de documentación](docs/index.es.m
 |---|---|
 | Node / npm | **^22.22.2 / ^24.15.0 / >=26** (lo que acepta jsdom 30); la CI fija 22.22.2 y ejecuta `npm ci` → lint → compile → test en Windows |
 | TypeScript | 5.7 |
-| esbuild | 0.24 (8 bundles de webview; `graph3d` se minifica aparte) |
-| Pruebas | mocha + jsdom, **1149 pasando**, 70 archivos de prueba |
-| Bundle 3D | `media/dist/graph3d.js`, unos 603 KB (incluye three.js, minificado) |
+| esbuild | 0.24 (9 bundles de webview; `graph3d` se minifica aparte) |
+| Pruebas | mocha + jsdom, **1225 pasando**, 75 archivos de prueba |
+| Bundle 3D | `media/dist/graph3d.js`, unos 835 KB (incluye three.js, minificado) |
+| Idiomas de interfaz | Inglés / chino simplificado / español, **956 claves de mensaje** en cada una de las dos tablas traducidas |
 | Lint | eslint 9, **0 errores** |
-| VSIX | 172 entradas / ~1,71 MB (incluye docs, los tres README y las capturas) |
+| VSIX | 198 entradas de archivo / ~1,92 MB (incluye docs, los tres README y las capturas) |
 | VS Code medido | **1.137.0** (Windows) |
 
 ## Capturas de pantalla

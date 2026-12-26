@@ -28,12 +28,12 @@ npm install
 npm run compile     # tsc + esbuild
 npm run lint        # eslint src
 npm test            # compile first, then mocha
-npm run package     # vsce package → wispkit-0.2.15.vsix
+npm run package     # vsce package → wispkit-0.2.20.vsix
 ```
 
 | Command | What it actually does |
 |---|---|
-| `compile` | two stages: `tsc -p ./` compiles `src` into `out`; `node esbuild.mjs` bundles **8 webview bundles** (`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `graph3d`), format `iife`, `platform: browser`, `target: es2020`, no sourcemaps; only `graph3d` enables `minify` (three.js is large) |
+| `compile` | two stages: `tsc -p ./` compiles `src` into `out`; `node esbuild.mjs` bundles **9 webview bundles** (`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `binary` / `graph3d`), format `iife`, `platform: browser`, `target: es2020`, no sourcemaps; only `graph3d` enables `minify` (three.js is large) |
 | `lint` | `eslint src`, configured in `eslint.config.mjs` (typescript-eslint 9) |
 | `test` | runs `compile` first (the tests run from `out/`), then `mocha "out/test/**/*.test.js"`. **Plain Node, no VS Code instance** |
 | `package` | `vsce package`, producing `wispkit-<version>.vsix` |
@@ -64,7 +64,7 @@ To check the gate's negative path locally: add an unused local variable under `s
 - Framework: **mocha** + **jsdom** (both in devDependencies).
 - Location: `src/test/*.test.ts` → compiled to `out/test/*.test.js`.
 - Character: **pure logic tests, no VS Code instance started**. Everything that touches the `vscode` API is isolated in `*Provider.ts`, while pure logic lives in separate files (that do not import `vscode`) and can therefore be unit-tested directly.
-- Current: **70 test files / 1149 cases** (`npm test` prints `1149 passing`).
+- Current: **75 test files / 1225 cases** (`npm test` prints `1225 passing`).
 
 ### Cases per file
 
@@ -86,7 +86,7 @@ diagnostic.
 | Output | `media/dist/graph3d.js` |
 | Source entry | `media/graph3d.js` (`import * as THREE`, `OrbitControls` and `src/graph3d/*`) |
 | Minification | esbuild `minify: true`; the only minified webview bundle |
-| Current size | **about 603 KB** (617,043 B; three.js dominates and the size changes with the code) |
+| Current size | **about 835 KB** (855,335 B; three.js dominates and the size changes with the code) |
 | Packaging check | the VSIX should contain `extension/media/dist/graph3d.js`, `extension/media/graph3d.css`, `extension/out/graph3dProvider.js` and `extension/out/graph3d/*.js`; verify with `npx vsce ls \| Select-String graph3d` |
 
 The **3D real-machine end-to-end probes** live in `.selftest/e2e-graph3d/` (ignored by `.gitignore`, not shipped in the VSIX or the npm package). They start VS Code 1.137.0 with isolated `--user-data-dir` / `--extensions-dir` and drive real right-clicks, clicks and drags over CDP:
@@ -98,7 +98,7 @@ The **3D real-machine end-to-end probes** live in `.selftest/e2e-graph3d/` (igno
 
 ### Resource-tree tests and packaging check
 
-The nine resource-tree test files hold **94 cases** in total (already included in the 1149):
+The nine resource-tree test files hold **94 cases** in total (already included in the 1225):
 
 | Test file | Cases | Covers |
 |---|---:|---|
@@ -170,18 +170,18 @@ npm run package
 | `demo/**` | demo data (about 5 MB) does not go into the package |
 | `panzoom.bak`, `contrib.bak` | historical backups |
 
-Current output: **173 content entries / 175 archive entries, about 1.73 MB** (`docs/` holds 25 Markdown documents alongside the three READMEs; the count grows as documentation is added).
+Current output: **196 content entries / 198 archive entries, about 1.92 MB** (`docs/` holds 25 Markdown documents alongside the three READMEs; the count grows as documentation is added).
 
 Installing locally:
 
 ```powershell
-code --install-extension .\wispkit-0.2.15.vsix --force
+code --install-extension .\wispkit-0.2.20.vsix --force
 ```
 
 After installing you **must reload the window** (or restart VS Code) for it to take effect. To verify the installation really updated, do not trust timestamps alone — read the installed files and confirm the change is inside:
 
 ```powershell
-$ext = "$env:USERPROFILE\.vscode\extensions\harrrry.wispkit-0.2.15"
+$ext = "$env:USERPROFILE\.vscode\extensions\harrrry.wispkit-0.2.20"
 Select-String -Path "$ext\media\markdown.css" -Pattern 'overflow: clip' -Quiet
 ```
 
