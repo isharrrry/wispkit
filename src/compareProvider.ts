@@ -30,7 +30,7 @@ import {
 	type DroppedFile,
 	type DroppedString,
 } from './subtree/drop';
-import type { ExplorerCommand } from './subtree/explorerCommands';
+import { localizeCommands, type ExplorerCommand } from './subtree/explorerCommands';
 import type { SubtreeCommandView } from './subtree/page';
 import {
 	isMoveDropRequested,
@@ -52,6 +52,10 @@ import {
 } from './subtreeProvider';
 import { strictContentSecurityPolicy } from './util/csp';
 import { generateNonce } from './util/nonce';
+import { openPathWithSystem } from './util/openSystem';
+import { systemTerminalOptions } from './resourceTree/systemTerminal';
+import { launchSystemTerminal } from './resourceTree/systemTerminalLaunch';
+import { resolveLocale, t } from './i18n';
 
 export const COMPARE_VIEW_TYPE = 'wispkit.compare';
 
@@ -149,7 +153,7 @@ export class ComparePanel implements vscode.Disposable {
 		const commands = await availableExplorerCommands();
 		const panel = vscode.window.createWebviewPanel(
 			COMPARE_VIEW_TYPE,
-			'对比浏览',
+			t('对比浏览'),
 			vscode.ViewColumn.Active,
 			{
 				enableScripts: true,
@@ -202,7 +206,7 @@ export class ComparePanel implements vscode.Disposable {
 			webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, ...parts)).toString();
 
 		return renderComparePage({
-			title: '对比浏览',
+			title: t('对比浏览'),
 			csp: strictContentSecurityPolicy(webview.cspSource, nonce),
 			nonce,
 			runtimeScript: toUri('media', 'compare.js'),
@@ -217,25 +221,29 @@ export class ComparePanel implements vscode.Disposable {
 			{
 				id: 'left',
 				root: this.paneRoots.left,
-				title: '左侧',
+				title: t('左侧'),
 				note: this.defaults.left.note,
 			},
 			{
 				id: 'right',
 				root: this.paneRoots.right,
-				title: '右侧',
+				title: t('右侧'),
 				note: this.defaults.right.note,
 			},
 		];
-		const commands: SubtreeCommandView[] = this.commands.map(command => ({
+		// 命令表与子树共用，标签 / 置灰原因同样要按界面语言翻译；
+		// 不翻的话英文 / 西语界面下右键菜单里只有自研命令是中文，与旁边的内置命令混杂。
+		const commands: SubtreeCommandView[] = localizeCommands(this.commands, resolveLocale(vscode.env.language)).map(command => ({
 			id: command.id,
 			label: command.label,
 			kind: command.kind,
 			source: command.source,
 			group: command.group,
+			groupLabel: command.groupLabel,
 			icon: command.icon,
 			appliesTo: command.appliesTo,
 			disabledReason: command.disabledReason,
+			children: command.children,
 		}));
 		return {
 			panes,
@@ -322,6 +330,15 @@ export class ComparePanel implements vscode.Disposable {
 						readDropPaths(message.paths),
 					);
 					return;
+				case 'wispkit.compare.systemTerminal': {
+					const paneId = String(message.pane ?? '');
+					await this.runSystemTerminal(
+						isPaneId(paneId) ? paneId : 'left',
+						readDropPaths(message.paths),
+						String(message.kind ?? ''),
+					);
+					return;
+				}
 				case 'wispkit.compare.locations':
 					this.pushLocations();
 					return;
@@ -331,7 +348,7 @@ export class ComparePanel implements vscode.Disposable {
 		} catch (error) {
 			console.error('[wispkit-compare] message failed:', error);
 			const pane = isPaneId(message.pane) ? message.pane : 'left';
-			this.status(pane, `操作失败：${error instanceof Error ? error.message : String(error)}`, 'error');
+			this.status(pane, t('操作失败：{message}', { message: errorText(error) }), 'error');
 		}
 	}
 
@@ -344,8 +361,25 @@ export class ComparePanel implements vscode.Disposable {
 		});
 	}
 
+	/**
+	 * 读一层并把结果推给前端。**抛异常也必须回一条带 `error` 的 level 消息** ——
+	 * 前端只有收到 level 才会结束「正在打开…」，静默失败等于让它一直等下去。
+	 */
 	private async postLevel(pane: PaneId, requestedPath: string, requestId: string): Promise<void> {
-		const result = await readDirectoryEntries(vscode.Uri.file(requestedPath), COLUMN_IDS, this.owner());
+		let result: Awaited<ReturnType<typeof readDirectoryEntries>>;
+		try {
+			result = await readDirectoryEntries(vscode.Uri.file(requestedPath), COLUMN_IDS, this.owner());
+		} catch (error) {
+			await this.panel.webview.postMessage({
+				type: 'wispkit.compare.level',
+				pane,
+				requestId,
+				path: requestedPath,
+				rows: [],
+				error: t('无法访问「{path}」：{message}', { path: requestedPath, message: errorText(error) }),
+			});
+			return;
+		}
 		await this.panel.webview.postMessage({
 			type: 'wispkit.compare.level',
 			pane,
@@ -377,8 +411,8 @@ export class ComparePanel implements vscode.Disposable {
 				path: requestedPath,
 				rows: [],
 				error: requestedPath
-					? '这个路径不在当前浏览范围内。'
-					: '没有可浏览的路径。',
+					? t('这个路径不在当前浏览范围内。')
+					: t('没有可浏览的路径。'),
 			});
 			return;
 		}
@@ -405,7 +439,7 @@ export class ComparePanel implements vscode.Disposable {
 		try {
 			stat = await vscode.workspace.fs.stat(vscode.Uri.file(resolved.path));
 		} catch (error) {
-			this.status(paneId, `无法访问「${resolved.path}」：${error instanceof Error ? error.message : String(error)}`, 'error');
+			this.status(paneId, t('无法访问「{path}」：{message}', { path: resolved.path, message: errorText(error) }), 'error');
 			return;
 		}
 
@@ -416,13 +450,13 @@ export class ComparePanel implements vscode.Disposable {
 		if ((stat.type & vscode.FileType.File) !== 0) {
 			try {
 				await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(resolved.path));
-				this.status(paneId, `已在编辑器中打开文件：${resolved.path}`);
+				this.status(paneId, t('已在编辑器中打开文件：{path}', { path: resolved.path }));
 			} catch (error) {
-				this.status(paneId, `打开文件失败：${error instanceof Error ? error.message : String(error)}`, 'error');
+				this.status(paneId, t('打开文件失败：{message}', { message: errorText(error) }), 'error');
 			}
 			return;
 		}
-		this.status(paneId, `目标既不是文件夹也不是文件（可能是断开的链接）：${resolved.path}`, 'error');
+		this.status(paneId, t('目标既不是文件夹也不是文件（可能是断开的链接）：{path}', { path: resolved.path }), 'error');
 	}
 
 	private async setPaneRoot(paneId: PaneId, fsPath: string): Promise<void> {
@@ -443,7 +477,7 @@ export class ComparePanel implements vscode.Disposable {
 		const root = this.paneRoots[paneId];
 		const parent = root ? path.dirname(root) : '';
 		if (!parent || parent === root) {
-			this.status(paneId, '已经在顶层文件夹。');
+			this.status(paneId, t('已经在顶层文件夹。'));
 			return;
 		}
 		await this.setPaneRoot(paneId, parent);
@@ -455,7 +489,7 @@ export class ComparePanel implements vscode.Disposable {
 		}
 		const root = this.paneRoots[paneId];
 		if (!root) {
-			this.status(paneId, '没有可刷新的文件夹。', 'error');
+			this.status(paneId, t('没有可刷新的文件夹。'), 'error');
 			return;
 		}
 		await this.postLevel(paneId, root, '');
@@ -469,7 +503,7 @@ export class ComparePanel implements vscode.Disposable {
 		try {
 			await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(targetPath));
 		} catch (error) {
-			this.status(pane, `打开失败：${error instanceof Error ? error.message : String(error)}`, 'error');
+			this.status(pane, t('打开失败：{message}', { message: errorText(error) }), 'error');
 		}
 	}
 
@@ -481,8 +515,8 @@ export class ComparePanel implements vscode.Disposable {
 		}
 		const available = new Set(await vscode.commands.getCommands(true));
 		if (!available.has(command)) {
-			this.status(pane, `命令 ${command} 不可用`, 'error');
-			void vscode.window.showWarningMessage(`Wispkit：命令 ${command} 不可用（可能来自未安装的扩展，或已被重命名）。`);
+			this.status(pane, t('命令 {command} 不可用', { command }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：命令 {command} 不可用（可能来自未安装的扩展，或已被重命名）。', { command }));
 			return;
 		}
 		const failures: string[] = [];
@@ -493,12 +527,12 @@ export class ComparePanel implements vscode.Disposable {
 				failures.push(errorText(error));
 			}
 		}
-		const scope = targets.length > 1 ? `（${targets.length} 项）` : '';
+		const scope = targets.length > 1 ? t('（{count} 项）', { count: targets.length }) : '';
 		if (failures.length > 0) {
-			this.status(pane, `执行 ${command} 失败${scope}：${failures[0]}`, 'error');
+			this.status(pane, t('执行 {command} 失败{scope}：{message}', { command, scope, message: failures[0] }), 'error');
 			return;
 		}
-		this.status(pane, `已执行 ${command}${scope}`);
+		this.status(pane, t('已执行 {command}{scope}', { command, scope }));
 	}
 
 	/** 右键菜单里的自研文件操作（剪切 / 复制 / 粘贴 / 重命名 / 删除 / 新建 / 比较）。 */
@@ -510,7 +544,10 @@ export class ComparePanel implements vscode.Disposable {
 				case 'wispkit.subtree.copy': {
 					const op = action === 'wispkit.subtree.cut' ? 'cut' : 'copy';
 					this.clipboard = { op, paths: [...targets] };
-					this.status(pane, `已${op === 'cut' ? '剪切' : '复制'} ${targets.length} 项`);
+					this.status(pane, t('已{operation} {count} 项', {
+						operation: op === 'cut' ? t('剪切') : t('复制'),
+						count: targets.length,
+					}));
 					return;
 				}
 				case 'wispkit.subtree.paste':
@@ -531,15 +568,165 @@ export class ComparePanel implements vscode.Disposable {
 				case 'wispkit.subtree.compare':
 					await this.compareEntries(pane, targets);
 					return;
+				// ── 打开类 ────────────────────────────────────────────────
+				// 命令表与子树共用同一份（`collectExplorerCommands`），所以这里的 case
+				// 必须和 `subtreeProvider.runFileAction` 一一对齐；漏一个前端就会显示
+				// 「未知操作：xxx」—— 这是之前真实发生过的缺陷。
+				case 'wispkit.subtree.openDefault':
+					await this.openDefault(pane, targets);
+					return;
+				case 'wispkit.subtree.openInVSCode':
+					await this.openInVSCode(pane, targets);
+					return;
+				case 'wispkit.subtree.openInSystemExplorer':
+					await this.openInSystemExplorer(pane, targets);
+					return;
+				case 'wispkit.subtree.openInTerminal':
+					await this.openInTerminal(pane, targets);
+					return;
+				case 'wispkit.subtree.moveTo':
+					await this.moveEntries(pane, targets);
+					return;
+				case 'wispkit.subtree.systemTerminal':
+					// 没有子项 id 时走平台默认的第一个终端，绝不落到「未知操作」
+					await this.runSystemTerminal(pane, targets, '');
+					return;
 				default:
-					this.status(pane, `未知操作：${action}`, 'error');
+					this.status(pane, t('未知操作：{action}', { action }), 'error');
 					return;
 			}
 		} catch (error) {
 			const detail = errorText(error);
-			this.status(pane, `操作失败：${detail}`, 'error');
-			void vscode.window.showWarningMessage(`Wispkit：操作失败 —— ${detail}`);
+			this.status(pane, t('操作失败：{message}', { message: detail }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：操作失败 —— {message}', { message: detail }));
 		}
+	}
+
+	/**
+	 * 用系统默认程序打开（等价于在资源管理器里双击）。
+	 * 走 `openPathWithSystem` 而不是 `vscode.env.openExternal`：后者对目录 URI 在
+	 * Windows 上会报 0x2「系统找不到指定的文件」，而这里的路径明明是存在的。
+	 */
+	private async openDefault(pane: PaneId, targets: readonly string[]): Promise<void> {
+		const target = targets[0];
+		if (!target) {
+			this.status(pane, t('请先在子树里选中一个条目。'), 'error');
+			return;
+		}
+		const name = path.basename(target) || target;
+		try {
+			await openPathWithSystem(target);
+		} catch (error) {
+			this.status(pane, t('无法用默认应用打开 {name}：{detail}', { name, detail: errorText(error) }), 'error');
+			return;
+		}
+		this.status(pane, t('已用默认应用打开 {name}', { name }));
+	}
+
+	/** 在 VS Code 中打开（新窗口）。第二参必须显式给，否则会弹「是否在新窗口打开」。 */
+	private async openInVSCode(pane: PaneId, targets: readonly string[]): Promise<void> {
+		const folder = await this.directoryFor(pane, targets);
+		try {
+			await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder), { forceNewWindow: true });
+		} catch (error) {
+			this.status(pane, t('在 VS Code 中打开失败：{detail}', { detail: errorText(error) }), 'error');
+		}
+	}
+
+	/** 在系统资源管理器中打开该目录本身。 */
+	private async openInSystemExplorer(pane: PaneId, targets: readonly string[]): Promise<void> {
+		const folder = await this.directoryFor(pane, targets);
+		const name = path.basename(folder) || folder;
+		try {
+			await openPathWithSystem(folder);
+		} catch (error) {
+			this.status(pane, t('无法在系统资源管理器中打开 {name}：{detail}', { name, detail: errorText(error) }), 'error');
+			return;
+		}
+		this.status(pane, t('已在系统资源管理器中打开 {name}', { name }));
+	}
+
+	/** 在内置终端打开。多选时只开一个终端，落在第一项的目录里。 */
+	private async openInTerminal(pane: PaneId, targets: readonly string[]): Promise<void> {
+		const folder = await this.directoryFor(pane, targets);
+		const name = path.basename(folder) || folder;
+		const terminal = vscode.window.createTerminal({ name, cwd: folder });
+		terminal.show();
+		this.status(pane, t('已在内置终端中打开 {name}', { name }));
+	}
+
+	/**
+	 * 系统终端（独立窗口）。`kind` 为空时用当前平台的第一个选项 ——
+	 * 快捷菜单里点父项（没有展开子项）时走这条，绝不会落到「未知操作」。
+	 */
+	private async runSystemTerminal(pane: PaneId, targets: readonly string[], kind: string): Promise<void> {
+		const options = systemTerminalOptions(process.platform);
+		const option = options.find(candidate => candidate.kind === kind) ?? options[0];
+		if (!option) {
+			this.status(pane, t('当前平台不支持「{kind}」', { kind: kind || 'system' }), 'error');
+			return;
+		}
+		const folder = await this.directoryFor(pane, targets);
+		const outcome = await launchSystemTerminal(option.kind, folder);
+		if (!outcome.ok) {
+			this.status(pane, t('打开系统终端失败{scope}：{detail}', { scope: '', detail: outcome.message }), 'error');
+			return;
+		}
+		this.status(pane, t('已在系统终端中打开{scope}', { scope: '' }));
+	}
+
+	/** 移动到…：选目标目录，逐个搬；跨卷 rename 失败退化成复制 + 删除。 */
+	private async moveEntries(pane: PaneId, targets: readonly string[]): Promise<void> {
+		if (targets.length === 0) {
+			this.status(pane, t('请先在子树里选中要移动的条目。'), 'error');
+			return;
+		}
+		const picked = await vscode.window.showOpenDialog({
+			canSelectFiles: false,
+			canSelectFolders: true,
+			canSelectMany: false,
+			openLabel: t('移动到此处'),
+			title: targets.length === 1
+				? t('移动「{name}」到…', { name: path.basename(targets[0]) })
+				: t('移动 {count} 项到…', { count: targets.length }),
+		});
+		const destination = picked?.[0]?.fsPath;
+		if (!destination) {
+			return;
+		}
+
+		const failures: string[] = [];
+		const moved: string[] = [];
+		for (const target of targets) {
+			const name = path.basename(target);
+			if (destination === target || isInside(target, destination)) {
+				failures.push(t('{name}：不能移动到它自己或它的子目录里', { name }));
+				continue;
+			}
+			const next = vscode.Uri.joinPath(vscode.Uri.file(destination), name);
+			try {
+				await vscode.workspace.fs.rename(vscode.Uri.file(target), next, { overwrite: false });
+				moved.push(target);
+			} catch {
+				try {
+					await vscode.workspace.fs.copy(vscode.Uri.file(target), next, { overwrite: false });
+					await vscode.workspace.fs.delete(vscode.Uri.file(target), { recursive: true, useTrash: true });
+					moved.push(target);
+				} catch (copyError) {
+					failures.push(t('{name}：{message}', { name, message: errorText(copyError) }));
+				}
+			}
+		}
+
+		const folderName = path.basename(destination) || destination;
+		if (failures.length > 0) {
+			this.status(pane, t('移动失败{scope}：{detail}', { scope: '', detail: failures[0] }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：移动失败 —— {detail}', { detail: failures[0] }));
+		} else {
+			this.status(pane, t('已移动 {count} 项到 {target}', { count: moved.length, target: folderName }));
+		}
+		// 源目录与目标目录都要重读：前者少了几项，后者多了几项
+		await this.refreshDirs([...moved.map(target => path.dirname(target)), destination]);
 	}
 
 	/** 右键目标的**操作目录**：文件夹用自己，文件用父目录，空白处用该侧根目录。 */
@@ -562,12 +749,12 @@ export class ComparePanel implements vscode.Disposable {
 	private async pasteInto(pane: PaneId, targets: readonly string[]): Promise<void> {
 		const state = this.clipboard;
 		if (!state) {
-			this.status(pane, '剪贴板是空的：先「复制」或「剪切」几个条目。', 'error');
+			this.status(pane, t('剪贴板是空的：先「复制」或「剪切」几个条目。'), 'error');
 			return;
 		}
 		const directory = await this.directoryFor(pane, targets);
 		if (!isInside(this.paneRoots[pane], directory)) {
-			this.status(pane, '粘贴目标不在这一侧的浏览范围内。', 'error');
+			this.status(pane, t('粘贴目标不在这一侧的浏览范围内。'), 'error');
 			return;
 		}
 		const existing = new Set((await vscode.workspace.fs.readDirectory(vscode.Uri.file(directory))).map(([name]) => name));
@@ -584,19 +771,23 @@ export class ComparePanel implements vscode.Disposable {
 		if (moved) {
 			this.clipboard = undefined;
 		}
-		this.status(pane, `已${moved ? '移动' : '粘贴'} ${state.paths.length} 项到 ${displayDirectoryName(directory)}`);
+		this.status(pane, t('已{operation} {count} 项到 {directory}', {
+			operation: moved ? t('移动') : t('粘贴'),
+			count: state.paths.length,
+			directory: displayDirectoryName(directory),
+		}));
 		await this.refreshDirs([directory, ...state.paths.map(source => path.dirname(source))]);
 	}
 
 	private async renameEntry(pane: PaneId, target: string | undefined): Promise<void> {
 		if (!target) {
-			this.status(pane, '请先选中一个条目。', 'error');
+			this.status(pane, t('请先选中一个条目。'), 'error');
 			return;
 		}
 		const currentName = path.basename(target);
 		const dot = currentName.lastIndexOf('.');
 		const input = await vscode.window.showInputBox({
-			prompt: `重命名 ${currentName}`,
+			prompt: t('重命名 {name}', { name: currentName }),
 			value: currentName,
 			valueSelection: [0, dot > 0 ? dot : currentName.length],
 			validateInput: value => validateEntryName(value),
@@ -612,22 +803,23 @@ export class ComparePanel implements vscode.Disposable {
 		}
 		const destination = vscode.Uri.joinPath(vscode.Uri.file(path.dirname(target)), name);
 		await vscode.workspace.fs.rename(vscode.Uri.file(target), destination, { overwrite: false });
-		this.status(pane, `已重命名为 ${name}`);
+		this.status(pane, t('已重命名为 {name}', { name }));
 		await this.refreshDirs([path.dirname(target)], [target]);
 	}
 
 	private async deleteEntries(pane: PaneId, targets: readonly string[]): Promise<void> {
 		if (targets.length === 0) {
-			this.status(pane, '请先选中要删除的条目。', 'error');
+			this.status(pane, t('请先选中要删除的条目。'), 'error');
 			return;
 		}
+		const removeLabel = t('删除');
 		const confirmed = await vscode.window.showWarningMessage(
 			deleteConfirmation(targets.length, path.basename(targets[0])),
 			{ modal: true },
-			'删除',
+			removeLabel,
 		);
-		if (confirmed !== '删除') {
-			this.status(pane, '已取消删除');
+		if (confirmed !== removeLabel) {
+			this.status(pane, t('已取消删除'));
 			return;
 		}
 		const failures: string[] = [];
@@ -635,15 +827,15 @@ export class ComparePanel implements vscode.Disposable {
 			try {
 				await vscode.workspace.fs.delete(vscode.Uri.file(target), { recursive: true, useTrash: true });
 			} catch (error) {
-				failures.push(`${path.basename(target)}：${errorText(error)}`);
+				failures.push(t('{name}：{message}', { name: path.basename(target), message: errorText(error) }));
 			}
 		}
-		const scope = targets.length > 1 ? `（${targets.length} 项）` : '';
+		const scope = targets.length > 1 ? t('（{count} 项）', { count: targets.length }) : '';
 		if (failures.length > 0) {
-			this.status(pane, `删除失败${scope}：${failures[0]}`, 'error');
-			void vscode.window.showWarningMessage(`Wispkit：删除失败 —— ${failures[0]}`);
+			this.status(pane, t('删除失败{scope}：{message}', { scope, message: failures[0] }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：删除失败 —— {message}', { message: failures[0] }));
 		} else {
-			this.status(pane, `已删除${scope}`);
+			this.status(pane, t('已删除{scope}', { scope }));
 		}
 		await this.refreshDirs(targets.map(target => path.dirname(target)), targets);
 	}
@@ -651,14 +843,17 @@ export class ComparePanel implements vscode.Disposable {
 	private async createEntry(pane: PaneId, targets: readonly string[], asFolder: boolean): Promise<void> {
 		const directory = await this.directoryFor(pane, targets);
 		if (!isInside(this.paneRoots[pane], directory)) {
-			this.status(pane, '目标目录不在这一侧的浏览范围内。', 'error');
+			this.status(pane, t('目标目录不在这一侧的浏览范围内。'), 'error');
 			return;
 		}
 		const existing = new Set((await vscode.workspace.fs.readDirectory(vscode.Uri.file(directory))).map(([name]) => name));
-		const suggested = uniqueName(existing, asFolder ? '新建文件夹' : '新建文件.txt');
+		const suggested = uniqueName(existing, asFolder ? t('新建文件夹') : t('新建文件.txt'));
 		const dot = suggested.lastIndexOf('.');
 		const input = await vscode.window.showInputBox({
-			prompt: `${asFolder ? '新建文件夹' : '新建文件'}于 ${path.basename(directory) || directory}`,
+			prompt: t('{action}于 {directory}', {
+				action: asFolder ? t('新建文件夹') : t('新建文件'),
+				directory: path.basename(directory) || directory,
+			}),
 			value: suggested,
 			valueSelection: [0, asFolder ? suggested.length : (dot > 0 ? dot : suggested.length)],
 			validateInput: value => validateEntryName(value),
@@ -678,13 +873,13 @@ export class ComparePanel implements vscode.Disposable {
 		} else {
 			await vscode.workspace.fs.writeFile(target, new Uint8Array());
 		}
-		this.status(pane, `已新建 ${name}`);
+		this.status(pane, t('已新建 {name}', { name }));
 		await this.refreshDirs([directory]);
 	}
 
 	private async compareEntries(pane: PaneId, targets: readonly string[]): Promise<void> {
 		if (targets.length !== 2) {
-			this.status(pane, '比较需要恰好选中两个文件。', 'error');
+			this.status(pane, t('比较需要恰好选中两个文件。'), 'error');
 			return;
 		}
 		const [left, right] = targets;
@@ -719,7 +914,7 @@ export class ComparePanel implements vscode.Disposable {
 		const moveRequested = message.moveRequested === true;
 		if (process.platform !== 'win32' || vscode.env.remoteName) {
 			await vscode.env.clipboard.writeText(paths.join('\r\n'));
-			this.status(pane, '已把条目路径复制到剪贴板（拖出到系统只支持本机 Windows）。');
+			this.status(pane, t('已把条目路径复制到剪贴板（拖出到系统只支持本机 Windows）。'));
 			return;
 		}
 		const folder = await findExplorerDropTarget(this.context.asAbsolutePath(path.join('resources', 'drop-target.ps1')));
@@ -729,11 +924,11 @@ export class ComparePanel implements vscode.Disposable {
 		}
 		const copied = await copyPathsToSystemClipboard(paths);
 		if (copied) {
-			this.status(pane, `已把 ${paths.length} 个条目放入剪贴板，在资源管理器里 Ctrl+V 即可粘贴。`);
-			void vscode.window.showInformationMessage('Wispkit：已把文件放入剪贴板，可在资源管理器里按 Ctrl+V 粘贴。');
+			this.status(pane, t('已把 {count} 个条目放入剪贴板，在资源管理器里 Ctrl+V 即可粘贴。', { count: paths.length }));
+			void vscode.window.showInformationMessage(t('Wispkit：已把文件放入剪贴板，可在资源管理器里按 Ctrl+V 粘贴。'));
 			return;
 		}
-		this.status(pane, '没有找到可放置的资源管理器窗口。', 'error');
+		this.status(pane, t('没有找到可放置的资源管理器窗口。'), 'error');
 	}
 
 	/**
@@ -755,16 +950,19 @@ export class ComparePanel implements vscode.Disposable {
 		} else {
 			const choice = await vscode.window.showQuickPick(
 				[
-					{ label: '$(files) 复制', description: '保留源文件，把副本放到目标文件夹', operation: 'copy' as const },
-					{ label: '$(move) 移动', description: '把源文件移到目标文件夹（源位置删除）', operation: 'move' as const },
+					{ label: `$(files) ${t('复制')}`, description: t('保留源文件，把副本放到目标文件夹'), operation: 'copy' as const },
+					{ label: `$(move) ${t('移动')}`, description: t('把源文件移到目标文件夹（源位置删除）'), operation: 'move' as const },
 				],
 				{
-					placeHolder: `把 ${sources.length} 个条目放到 ${displayDirectoryName(targetDir)}：复制还是移动？`,
+					placeHolder: t('把 {count} 个条目放到 {target}：复制还是移动？', {
+						count: sources.length,
+						target: displayDirectoryName(targetDir),
+					}),
 					ignoreFocusOut: true,
 				},
 			);
 			if (!choice) {
-				this.status(pane, '已取消拖入。');
+				this.status(pane, t('已取消拖入。'));
 				return;
 			}
 			operation = choice.operation;
@@ -777,14 +975,14 @@ export class ComparePanel implements vscode.Disposable {
 		if (conflicts.length > 0) {
 			const conflictChoice = await vscode.window.showQuickPick(
 				[
-					{ label: '$(warning) 覆盖', description: `目标文件夹里已有同名条目（${conflicts.map(name => path.basename(name)).join('、')}）`, value: 'overwrite' as const },
-					{ label: '$(diff-renamed) 自动重命名', description: '用「副本」后缀避开冲突', value: 'rename' as const },
-					{ label: '$(close) 取消', value: 'cancel' as const },
+					{ label: `$(warning) ${t('覆盖')}`, description: t('目标文件夹里已有同名条目（{names}）', { names: conflicts.map(name => path.basename(name)).join('、') }), value: 'overwrite' as const },
+					{ label: `$(diff-renamed) ${t('自动重命名')}`, description: t('用「副本」后缀避开冲突'), value: 'rename' as const },
+					{ label: `$(close) ${t('取消')}`, value: 'cancel' as const },
 				],
-				{ placeHolder: `目标文件夹里有 ${conflicts.length} 个同名条目，怎么处理？`, ignoreFocusOut: true },
+				{ placeHolder: t('目标文件夹里有 {count} 个同名条目，怎么处理？', { count: conflicts.length }), ignoreFocusOut: true },
 			);
 			if (!conflictChoice || conflictChoice.value === 'cancel') {
-				this.status(pane, '已取消拖入。');
+				this.status(pane, t('已取消拖入。'));
 				return;
 			}
 			mode = conflictChoice.value;
@@ -806,7 +1004,7 @@ export class ComparePanel implements vscode.Disposable {
 				const stat = await vscode.workspace.fs.stat(vscode.Uri.file(source));
 				const isDirectory = (stat.type & vscode.FileType.Directory) !== 0;
 				if (isDirectory && isInside(source, targetDir)) {
-					failures.push(`${path.basename(source)}：不能把文件夹放到它自己里面`);
+					failures.push(t('{name}：不能把文件夹放到它自己里面', { name: path.basename(source) }));
 					continue;
 				}
 				if (operation === 'copy') {
@@ -816,16 +1014,20 @@ export class ComparePanel implements vscode.Disposable {
 					touchedDirectories.add(path.dirname(source));
 				}
 			} catch (error) {
-				failures.push(`${path.basename(source)}：${errorText(error)}`);
+				failures.push(t('{name}：{message}', { name: path.basename(source), message: errorText(error) }));
 			}
 		}
 
 		await this.refreshDirs([...touchedDirectories]);
 		if (failures.length > 0) {
-			this.status(pane, `拖入失败：${failures[0]}`, 'error');
-			void vscode.window.showWarningMessage(`Wispkit：拖入失败 —— ${failures[0]}`);
+			this.status(pane, t('拖入失败：{message}', { message: failures[0] }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：拖入失败 —— {message}', { message: failures[0] }));
 		} else {
-			this.status(pane, `已${operation === 'copy' ? '复制' : '移动'} ${sources.length} 个条目到 ${displayDirectoryName(targetDir)}`);
+			this.status(pane, t('已{operation} {count} 个条目到 {target}', {
+				operation: operation === 'copy' ? t('复制') : t('移动'),
+				count: sources.length,
+				target: displayDirectoryName(targetDir),
+			}));
 		}
 	}
 
@@ -838,7 +1040,7 @@ export class ComparePanel implements vscode.Disposable {
 		const usable = files.filter(file => file.bytes && file.bytes.byteLength > 0);
 		const broken = files.find(file => file.error || !file.bytes);
 		if (usable.length === 0) {
-			this.status(pane, broken?.error || '拖入的文件没有可读取的内容。', 'error');
+			this.status(pane, broken?.error || t('拖入的文件没有可读取的内容。'), 'error');
 			return;
 		}
 		const existing = new Set((await vscode.workspace.fs.readDirectory(vscode.Uri.file(targetDir))).map(([name]) => name));
@@ -852,14 +1054,14 @@ export class ComparePanel implements vscode.Disposable {
 		if (conflicts.length > 0) {
 			const choice = await vscode.window.showQuickPick(
 				[
-					{ label: '$(warning) 覆盖', description: `已有同名文件：${conflicts.join('、')}`, value: 'overwrite' as const },
-					{ label: '$(diff-renamed) 自动重命名', description: '用「副本」后缀避开冲突', value: 'rename' as const },
-					{ label: '$(close) 取消', value: 'cancel' as const },
+					{ label: `$(warning) ${t('覆盖')}`, description: t('已有同名文件：{names}', { names: conflicts.join('、') }), value: 'overwrite' as const },
+					{ label: `$(diff-renamed) ${t('自动重命名')}`, description: t('用「副本」后缀避开冲突'), value: 'rename' as const },
+					{ label: `$(close) ${t('取消')}`, value: 'cancel' as const },
 				],
-				{ placeHolder: `目标文件夹里有 ${conflicts.length} 个同名文件，怎么处理？`, ignoreFocusOut: true },
+				{ placeHolder: t('目标文件夹里有 {count} 个同名文件，怎么处理？', { count: conflicts.length }), ignoreFocusOut: true },
 			);
 			if (!choice || choice.value === 'cancel') {
-				this.status(pane, '已取消拖入。');
+				this.status(pane, t('已取消拖入。'));
 				return;
 			}
 			mode = choice.value;
@@ -873,15 +1075,15 @@ export class ComparePanel implements vscode.Disposable {
 			try {
 				await vscode.workspace.fs.writeFile(destination, usable[index].bytes!);
 			} catch (error) {
-				failures.push(`${usable[index].name}：${errorText(error)}`);
+				failures.push(t('{name}：{message}', { name: usable[index].name, message: errorText(error) }));
 			}
 		}
 		await this.refreshDirs([targetDir]);
 		if (failures.length > 0) {
-			this.status(pane, `拖入失败：${failures[0]}`, 'error');
-			void vscode.window.showWarningMessage(`Wispkit：拖入失败 —— ${failures[0]}`);
+			this.status(pane, t('拖入失败：{message}', { message: failures[0] }), 'error');
+			void vscode.window.showWarningMessage(t('Wispkit：拖入失败 —— {message}', { message: failures[0] }));
 		} else {
-			this.status(pane, `已复制 ${usable.length} 个文件到 ${displayDirectoryName(targetDir)}`);
+			this.status(pane, t('已复制 {count} 个文件到 {target}', { count: usable.length, target: displayDirectoryName(targetDir) }));
 		}
 	}
 
@@ -899,11 +1101,11 @@ export class ComparePanel implements vscode.Disposable {
 		const paneRoot = this.paneRoots[paneId];
 		const targetDir = String(message.targetDir ?? '');
 		if (!targetDir) {
-			this.status(paneId, '没有可放置的目标文件夹。', 'error');
+			this.status(paneId, t('没有可放置的目标文件夹。'), 'error');
 			return;
 		}
 		if (!paneRoot || !isInside(paneRoot, targetDir)) {
-			this.status(paneId, '拖放目标不在这一侧的浏览范围内。', 'error');
+			this.status(paneId, t('拖放目标不在这一侧的浏览范围内。'), 'error');
 			return;
 		}
 
@@ -911,11 +1113,11 @@ export class ComparePanel implements vscode.Disposable {
 		try {
 			targetStat = await vscode.workspace.fs.stat(vscode.Uri.file(targetDir));
 		} catch (error) {
-			this.status(paneId, `拖放目标不可用：${errorText(error)}`, 'error');
+			this.status(paneId, t('拖放目标不可用：{message}', { message: errorText(error) }), 'error');
 			return;
 		}
 		if ((targetStat.type & vscode.FileType.Directory) === 0) {
-			this.status(paneId, '拖放目标不是文件夹。', 'error');
+			this.status(paneId, t('拖放目标不是文件夹。'), 'error');
 			return;
 		}
 
@@ -933,7 +1135,7 @@ export class ComparePanel implements vscode.Disposable {
 				await this.importDroppedFiles(paneId, fileDrops, targetDir);
 				return;
 			}
-			this.status(paneId, '没有可拖动的条目：请从 Wispkit 面板或资源管理器拖动文件。', 'error');
+			this.status(paneId, t('没有可拖动的条目：请从 Wispkit 面板或资源管理器拖动文件。'), 'error');
 			return;
 		}
 
@@ -950,7 +1152,7 @@ export class ComparePanel implements vscode.Disposable {
 					continue;
 				}
 				if (isDirectory && isSameOrInside(source, targetDir)) {
-					failures.push(`${path.basename(source)}：不能把文件夹放到它自己里面`);
+					failures.push(t('{name}：不能把文件夹放到它自己里面', { name: path.basename(source) }));
 					continue;
 				}
 				if (operation === 'move' && samePath(path.dirname(source), targetDir)) {
@@ -959,7 +1161,7 @@ export class ComparePanel implements vscode.Disposable {
 				}
 				usable.push(source);
 			} catch (error) {
-				failures.push(`${path.basename(source)}：${errorText(error)}`);
+				failures.push(t('{name}：{message}', { name: path.basename(source), message: errorText(error) }));
 			}
 		}
 
@@ -970,7 +1172,7 @@ export class ComparePanel implements vscode.Disposable {
 				moved: [],
 				refresh: [],
 				error: failures[0],
-				message: failures[0] ? `拖放失败：${failures[0]}` : '没有需要处理的条目。',
+				message: failures[0] ? t('拖放失败：{message}', { message: failures[0] }) : t('没有需要处理的条目。'),
 			});
 			return;
 		}
@@ -981,7 +1183,7 @@ export class ComparePanel implements vscode.Disposable {
 				(await vscode.workspace.fs.readDirectory(vscode.Uri.file(targetDir))).map(([name]) => name),
 			);
 		} catch (error) {
-			this.status(paneId, `无法读取目标文件夹：${errorText(error)}`, 'error');
+			this.status(paneId, t('无法读取目标文件夹：{message}', { message: errorText(error) }), 'error');
 			return;
 		}
 
@@ -995,24 +1197,24 @@ export class ComparePanel implements vscode.Disposable {
 			const choice = await vscode.window.showQuickPick(
 				[
 					{
-						label: '$(diff-renamed) 自动重命名',
-						description: `目标里已有同名条目（${conflicts.map(name => path.basename(name)).join('、')}），用「副本」后缀避开冲突`,
+						label: `$(diff-renamed) ${t('自动重命名')}`,
+						description: t('目标里已有同名条目（{names}），用「副本」后缀避开冲突', { names: conflicts.map(name => path.basename(name)).join('、') }),
 						value: 'rename' as const,
 					},
 					{
-						label: '$(warning) 覆盖',
-						description: '用拖过来的条目替换目标里的同名条目',
+						label: `$(warning) ${t('覆盖')}`,
+						description: t('用拖过来的条目替换目标里的同名条目'),
 						value: 'overwrite' as const,
 					},
-					{ label: '$(close) 取消', value: 'cancel' as const },
+					{ label: `$(close) ${t('取消')}`, value: 'cancel' as const },
 				],
 				{
-					placeHolder: `目标文件夹里有 ${conflicts.length} 个同名条目，怎么处理？`,
+					placeHolder: t('目标文件夹里有 {count} 个同名条目，怎么处理？', { count: conflicts.length }),
 					ignoreFocusOut: true,
 				},
 			);
 			if (!choice || choice.value === 'cancel') {
-				this.status(paneId, '已取消拖放。');
+				this.status(paneId, t('已取消拖放。'));
 				return;
 			}
 			mode = choice.value;
@@ -1051,7 +1253,7 @@ export class ComparePanel implements vscode.Disposable {
 					moved.push(source);
 				}
 			} catch (error) {
-				failures.push(`${path.basename(source)}：${errorText(error)}`);
+				failures.push(t('{name}：{message}', { name: path.basename(source), message: errorText(error) }));
 			}
 		}
 
@@ -1059,15 +1261,24 @@ export class ComparePanel implements vscode.Disposable {
 		let summary: string;
 		let error: string | undefined;
 		if (successCount === 0 && failures.length === 0) {
-			summary = '没有需要处理的条目。';
+			summary = t('没有需要处理的条目。');
 		} else if (failures.length === 0) {
-			summary = `已${operation === 'copy' ? '复制' : '移动'} ${successCount} 个条目到 ${displayDirectoryName(targetDir)}`;
+			summary = t('已{operation} {count} 个条目到 {target}', {
+				operation: operation === 'copy' ? t('复制') : t('移动'),
+				count: successCount,
+				target: displayDirectoryName(targetDir),
+			});
 		} else if (successCount > 0) {
 			error = failures[0];
-			summary = `已${operation === 'copy' ? '复制' : '移动'} ${successCount} 个条目，${failures.length} 个失败：${failures[0]}`;
+			summary = t('已{operation} {count} 个条目，{failed} 个失败：{message}', {
+				operation: operation === 'copy' ? t('复制') : t('移动'),
+				count: successCount,
+				failed: failures.length,
+				message: failures[0],
+			});
 		} else {
 			error = failures[0];
-			summary = `拖放失败：${failures[0]}`;
+			summary = t('拖放失败：{message}', { message: failures[0] });
 		}
 
 		await this.finishDrop(paneId, {
@@ -1079,7 +1290,7 @@ export class ComparePanel implements vscode.Disposable {
 			message: summary,
 		});
 		if (error) {
-			void vscode.window.showWarningMessage(`Wispkit：${summary}`);
+			void vscode.window.showWarningMessage(t('Wispkit：{message}', { message: summary }));
 		}
 	}
 

@@ -6,31 +6,66 @@
  */
 
 import { createContextMenu } from './shared/contextmenu.js';
+import { t } from './shared/i18n.js';
 import { MAX_DROP_STRING_CHARS, readDroppedFiles, snapshotDrop } from './shared/filedrop.js';
 
-const READING = '正在打开…';
+const READING = t('正在打开…');
+/** 请求发出后等宿主回包的上限；超时就自己收尾，不让状态栏永远停在「正在打开…」。 */
+const READ_TIMEOUT_MS = 15000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEFAULT_SPLIT = 50;
 const MIN_SPLIT = 20;
 const MAX_SPLIT = 80;
 const SPLIT_KEY = 'wispkit.compare.split';
 
-/** 与子树浏览一致的分组顺序（前端不 import src，只能抄一份）。 */
-const GROUP_ORDER = ['clipboard', 'edit', 'path', 'navigate', 'compare', 'extension', 'other'];
-const GROUP_LABELS = {
-	clipboard: '剪贴板',
-	edit: '编辑',
-	path: '路径',
-	navigate: '导航',
-	compare: '比较',
-	extension: '扩展提供',
-	other: '其他',
-};
+/**
+ * 与子树浏览一致的分组顺序（前端不 import src，只能抄一份）。
+ * 必须和 `explorerCommands.ts` 的 `COMMAND_GROUP_ORDER` 保持一致，有测试直接比对。
+ */
+const GROUP_ORDER = ['navigate', 'path', 'clipboard', 'edit', 'compare', 'extension', 'other'];
+
+/**
+ * 按分组切开命令，`extension` 组再按扩展拆开（与子树浏览的 `groupCommandBuckets` 同款）——
+ * 右键菜单靠组间的分隔线体现分组，扩展命令来自不同扩展时各占一段。
+ */
+function groupCommandBuckets(commands) {
+	const buckets = new Map();
+	for (const command of commands) {
+		const key = command.group === 'extension' && command.source ? `extension:${command.source}` : command.group;
+		const bucket = buckets.get(key);
+		if (bucket) {
+			bucket.push(command);
+		} else {
+			buckets.set(key, [command]);
+		}
+	}
+
+	const ordered = [];
+	for (const group of GROUP_ORDER) {
+		if (group === 'extension') {
+			for (const key of buckets.keys()) {
+				if (key.startsWith('extension:')) {
+					ordered.push(key);
+				}
+			}
+		} else if (buckets.has(group)) {
+			ordered.push(group);
+		}
+	}
+	for (const key of buckets.keys()) {
+		if (!ordered.includes(key)) {
+			ordered.push(key);
+		}
+	}
+
+	return ordered.map(key => ({ key, commands: buckets.get(key) ?? [] }));
+}
+
 const DEFAULT_DISABLED_REASON = {
-	any: '请先在对比浏览里选中条目',
-	single: '需要恰好选中一个条目',
-	two: '需要恰好选中两个条目',
-	folders: '需要选中一个文件夹',
+	any: t('请先在对比浏览里选中条目'),
+	single: t('需要恰好选中一个条目'),
+	two: t('需要恰好选中两个条目'),
+	folders: t('需要选中一个文件夹'),
 };
 
 function readConfig() {
@@ -121,6 +156,7 @@ function createPane(definition) {
 		note: typeof definition.note === 'string' ? definition.note : '',
 		statusText: '',
 		statusKind: '',
+		readTimer: undefined,
 		levels: new Map(),
 		expanded: new Set(),
 		selection: null,
@@ -357,9 +393,9 @@ function updateDragGhost(ghost, row, moveHint, outside = false) {
 	if (!ghost) {
 		return;
 	}
-	const label = `${row.name} · ${moveHint ? '移动' : '复制'}`;
+	const label = `${row.name} · ${moveHint ? t('移动') : t('复制')}`;
 	ghost.textContent = outside
-		? `${row.name} · 松开 = ${moveHint ? '移动到' : '复制到'}资源管理器`
+		? t('{name} · 松开 = {action}资源管理器', { name: row.name, action: moveHint ? t('移动到') : t('复制到') })
 		: label;
 	ghost.classList.toggle('is-move', moveHint);
 	ghost.classList.toggle('is-copy', !moveHint);
@@ -477,7 +513,7 @@ function onPointerDragUp(event) {
 	suppressNextClick();
 	// 拖到 webview 之外松手 = 拖出到系统（资源管理器 / 桌面）
 	if (!pointerInsideViewport(event)) {
-		setStatus(sourcePane, moveRequested ? '正在移动到资源管理器…' : '正在复制到资源管理器…', '');
+		setStatus(sourcePane, moveRequested ? t('正在移动到资源管理器…') : t('正在复制到资源管理器…'), '');
 		post({
 			type: 'wispkit.compare.dragOut',
 			pane: sourcePane.id,
@@ -493,10 +529,10 @@ function onPointerDragUp(event) {
 	}
 	const targetDir = targetDirForRow(targetPane, targetRow);
 	if (!targetDir) {
-		setStatus(targetPane, '没有可放置的目标文件夹。', 'error');
+		setStatus(targetPane, t('没有可放置的目标文件夹。'), 'error');
 		return;
 	}
-	setStatus(targetPane, moveRequested ? '正在移动…' : '正在复制…', '');
+	setStatus(targetPane, moveRequested ? t('正在移动…') : t('正在复制…'), '');
 	post({
 		type: 'wispkit.compare.drop',
 		pane: targetPane.id,
@@ -611,14 +647,14 @@ function handlePaneDrop(pane, event) {
 	dragSession = null;
 	clearDropHighlight();
 	if (!targetDir) {
-		setStatus(pane, '没有可放置的目标文件夹。', 'error');
+		setStatus(pane, t('没有可放置的目标文件夹。'), 'error');
 		return;
 	}
 	if (paths.length === 0 && uris.length === 0) {
-		setStatus(pane, '没有可拖动的条目。', 'error');
+		setStatus(pane, t('没有可拖动的条目。'), 'error');
 		return;
 	}
-	setStatus(pane, moveRequested ? '正在移动…' : '正在复制…');
+	setStatus(pane, moveRequested ? t('正在移动…') : t('正在复制…'));
 	post({
 		type: 'wispkit.compare.drop',
 		pane: pane.id,
@@ -650,21 +686,21 @@ async function handleExternalFileDrop(event) {
 	const files = await readDroppedFiles(snapshot.fileObjects);
 
 	if (snapshot.directories.length > 0) {
-		setStatus(pane, `暂不支持拖入文件夹：${snapshot.directories.join('、')}`, 'error');
+		setStatus(pane, t('暂不支持拖入文件夹：{names}', { names: snapshot.directories.join('、') }), 'error');
 		if (files.length === 0 && strings.length === 0) {
 			return;
 		}
 	}
 	if (files.length === 0 && strings.length === 0) {
-		setStatus(pane, '没有可导入的内容。', 'error');
+		setStatus(pane, t('没有可导入的内容。'), 'error');
 		return;
 	}
 	if (!targetDir) {
-		setStatus(pane, '没有可放置的目标文件夹。', 'error');
+		setStatus(pane, t('没有可放置的目标文件夹。'), 'error');
 		return;
 	}
 
-	setStatus(pane, '正在接收拖入的内容…');
+	setStatus(pane, t('正在接收拖入的内容…'));
 	post({
 		type: 'wispkit.compare.drop',
 		pane: pane.id,
@@ -822,23 +858,41 @@ function isApplicableForContext(pane, command) {
 function commandTitle(command, enabled) {
 	if (command.kind === 'native') {
 		if (enabled) {
-			return `Wispkit 文件操作（作用于对比浏览选中项）：${command.label}`;
+			return t('Wispkit 文件操作（作用于对比浏览选中项）：{label}', { label: command.label });
 		}
-		return `来自扩展 ${command.source}：${command.id}`;
+		return t('来自扩展 {source}：{id}', { source: command.source, id: command.id });
 	}
 	if (command.kind === 'builtin') {
-		return `内置命令：${command.id}`;
+		return t('内置命令：{id}', { id: command.id });
 	}
-	return `来自扩展 ${command.source}：${command.id}`;
+	return t('来自扩展 {source}：{id}', { source: command.source, id: command.id });
 }
 
-function runPaneCommand(pane, command) {
+/**
+ * `childId` 存在时是二级菜单项（目前只有「系统终端打开」）：终端种类单独走一条消息，
+ * 让宿主按平台选启动方式。缺了这条分支，子项会被当成父命令回传，宿主只能报「未知操作」。
+ */
+function runPaneCommand(pane, command, childId) {
 	const paths = pane.selection ? [pane.selection] : [];
+	if (childId) {
+		post({ type: 'wispkit.compare.systemTerminal', pane: pane.id, kind: childId, paths });
+		return;
+	}
 	if (command.kind === 'native') {
 		post({ type: 'wispkit.compare.fileAction', pane: pane.id, action: command.id, paths });
 		return;
 	}
 	post({ type: 'wispkit.compare.command', pane: pane.id, command: command.id, paths });
+}
+
+/** 二级菜单项：与子树浏览同一套展开方式。 */
+function commandChildItems(pane, command) {
+	return (command.children || []).map(child => ({
+		label: child.label,
+		icon: command.icon || 'action',
+		title: child.description || child.label,
+		run: () => runPaneCommand(pane, command, child.id),
+	}));
 }
 
 function expandOneLevel(pane, path) {
@@ -873,20 +927,20 @@ function buildContextMenuItems(pane, row) {
 		if (row.isDirectory) {
 			const isExpanded = pane.expanded.has(row.path);
 			items.push({
-				label: isExpanded ? '折叠' : '展开',
+				label: isExpanded ? t('折叠') : t('展开'),
 				icon: isExpanded ? 'collapse-all' : 'expand-all',
 				title: row.path,
 				run: () => toggleExpand(pane, row.path),
 			});
 			items.push({
-				label: '展开一层',
+				label: t('展开一层'),
 				icon: 'expand-all',
-				title: `展开 ${row.path} 的直接子文件夹`,
+				title: t('展开 {path} 的直接子文件夹', { path: row.path }),
 				run: () => expandOneLevel(pane, row.path),
 			});
 		} else {
 			items.push({
-				label: '打开',
+				label: t('打开'),
 				icon: 'file',
 				title: row.path,
 				run: () => post({ type: 'wispkit.compare.open', pane: pane.id, path: row.path }),
@@ -895,7 +949,7 @@ function buildContextMenuItems(pane, row) {
 		items.push({ separator: true });
 	} else {
 		items.push({
-			label: '刷新',
+			label: t('刷新'),
 			icon: 'refresh',
 			run: () => {
 				setStatus(pane, READING);
@@ -903,13 +957,13 @@ function buildContextMenuItems(pane, row) {
 			},
 		});
 		items.push({
-			label: '展开一层',
+			label: t('展开一层'),
 			icon: 'expand-all',
-			title: '展开当前文件夹的直接子文件夹',
+			title: t('展开当前文件夹的直接子文件夹'),
 			run: () => expandOneLevel(pane, pane.root),
 		});
 		items.push({
-			label: '全部折叠',
+			label: t('全部折叠'),
 			icon: 'collapse-all',
 			run: () => {
 				pane.expanded.clear();
@@ -920,36 +974,29 @@ function buildContextMenuItems(pane, row) {
 	}
 
 	const commands = Array.isArray(config.commands) ? config.commands : [];
-	const buckets = new Map();
-	for (const command of commands) {
-		const bucket = buckets.get(command.group);
-		if (bucket) {
-			bucket.push(command);
-		} else {
-			buckets.set(command.group, [command]);
-		}
-	}
 	let firstGroup = true;
-	for (const group of GROUP_ORDER) {
-		const bucket = buckets.get(group);
-		if (!bucket || bucket.length === 0) {
-			continue;
-		}
+	for (const group of groupCommandBuckets(commands)) {
 		if (!firstGroup) {
 			items.push({ separator: true });
 		}
 		firstGroup = false;
-		for (const command of bucket) {
+		for (const command of group.commands) {
 			const enabled = isApplicableForContext(pane, command);
-			items.push({
+			const hasChildren = Array.isArray(command.children) && command.children.length > 0;
+			const item = {
 				label: command.label,
 				icon: command.icon || 'action',
 				title: enabled
 					? commandTitle(command, true)
-					: `${command.label} 不可用：${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || '当前选中状态不适用'}`,
+					: t('{label} 不可用：{reason}', {
+						label: command.label,
+						reason: command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用'),
+					}),
 				disabled: !enabled,
-				run: () => runPaneCommand(pane, command),
-			});
+			};
+			items.push(hasChildren
+				? { ...item, children: commandChildItems(pane, command) }
+				: { ...item, run: () => runPaneCommand(pane, command) });
 		}
 	}
 
@@ -961,7 +1008,7 @@ function buildContextMenuItems(pane, row) {
 				label: tool.label,
 				icon: 'terminal',
 				badge: tool.shell,
-				title: `${tool.command}（执行方式：${tool.shell}）`,
+				title: t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell }),
 				disabled: !pane.selection,
 				run: () => post({
 					type: 'wispkit.compare.tool',
@@ -1043,7 +1090,7 @@ function makeRow(pane, row, depth) {
 			twisty.type = 'button';
 			twisty.className = `wispkit-subtree-twisty${row.isDirectory ? '' : ' is-leaf'}`;
 			twisty.textContent = isExpanded ? '▾' : '▸';
-			twisty.setAttribute('aria-label', isExpanded ? '折叠' : '展开');
+			twisty.setAttribute('aria-label', isExpanded ? t('折叠') : t('展开'));
 			twisty.addEventListener('click', event => {
 				event.stopPropagation();
 				if (row.isDirectory) {
@@ -1149,7 +1196,7 @@ function renderInto(pane, container, path, depth) {
 	if (level.rows.length === 0) {
 		const empty = document.createElement('div');
 		empty.className = 'wispkit-subtree-empty';
-		empty.textContent = '（空文件夹）';
+		empty.textContent = t('（空文件夹）');
 		container.appendChild(empty);
 		return;
 	}
@@ -1184,6 +1231,7 @@ function renderPane(pane) {
 
 function requestLevel(pane, path) {
 	requestSeed += 1;
+	armReadTimeout(pane);
 	post({
 		type: 'wispkit.compare.read',
 		pane: pane.id,
@@ -1209,11 +1257,40 @@ function toggleExpand(pane, path) {
 function navigate(pane, value) {
 	const input = typeof value === 'string' ? value : (pane.elements.input?.value ?? '');
 	if (!input.trim()) {
-		setStatus(pane, '请输入文件夹路径。', 'error');
+		setStatus(pane, t('请输入文件夹路径。'), 'error');
 		return;
 	}
 	setStatus(pane, READING);
+	armReadTimeout(pane);
 	post({ type: 'wispkit.compare.navigate', pane: pane.id, input });
+}
+
+/**
+ * 「正在打开…」的收尾定时器。
+ *
+ * 每次请求都起一个：宿主一旦**不回包**（读目录抛异常、面板正在销毁、请求被丢），
+ * 状态栏就会永久停在「正在打开…」，而界面上没有任何东西告诉用户「它不会来了」。
+ * 收到 level / root / status 任一条消息就撤掉它，所以正常路径完全不受影响。
+ */
+function armReadTimeout(pane) {
+	clearTimeout(pane.readTimer);
+	pane.readTimer = setTimeout(() => readTimedOut(pane), READ_TIMEOUT_MS);
+}
+
+/** 超时那一刻要做的事。抽成函数是为了能被自检直接调（不必真等 15 秒）。 */
+function readTimedOut(pane) {
+	pane.readTimer = undefined;
+	if (pane.statusText !== READING) {
+		return false;
+	}
+	setStatus(pane, t('读取超时：宿主没有响应。'), 'error');
+	renderRows(pane);
+	return true;
+}
+
+function clearReadTimeout(pane) {
+	clearTimeout(pane.readTimer);
+	pane.readTimer = undefined;
 }
 
 function applyLevel(message) {
@@ -1221,19 +1298,23 @@ function applyLevel(message) {
 	if (!pane) {
 		return;
 	}
+	clearReadTimeout(pane);
 	const path = String(message.path ?? '');
+	// 状态先收尾，再决定要不要渲染行 —— 原来「path 为空就 return」会把状态永久留在
+	// READING 上（宿主回了一个空 path 的 level 消息时就是这样）。
+	if (pane.statusText === READING) {
+		setStatus(pane, '');
+	} else {
+		renderStatus(pane);
+	}
 	if (!path) {
+		renderRows(pane);
 		return;
 	}
 	pane.levels.set(path, {
 		rows: Array.isArray(message.rows) ? message.rows : [],
 		error: typeof message.error === 'string' && message.error ? message.error : undefined,
 	});
-	if (pane.statusText === READING) {
-		setStatus(pane, '');
-	} else {
-		renderStatus(pane);
-	}
 	renderRows(pane);
 }
 
@@ -1242,6 +1323,7 @@ function applyRoot(message) {
 	if (!pane) {
 		return;
 	}
+	clearReadTimeout(pane);
 	pane.root = String(message.root ?? '');
 	if (typeof message.title === 'string' && message.title) {
 		pane.title = message.title;
@@ -1262,6 +1344,7 @@ function applyStatus(message) {
 	if (!pane) {
 		return;
 	}
+	clearReadTimeout(pane);
 	setStatus(pane, String(message.message ?? ''), message.kind);
 }
 
@@ -1341,7 +1424,7 @@ function renderLocations(pane) {
 	if (count === 0) {
 		const empty = document.createElement('div');
 		empty.className = 'wispkit-compare-location-empty';
-		empty.textContent = '没有可用的位置：资源树里还没有文件夹，工作区也未打开。';
+		empty.textContent = t('没有可用的位置：资源树里还没有文件夹，工作区也未打开。');
 		container.appendChild(empty);
 	}
 }
@@ -1447,7 +1530,7 @@ for (const definition of config.panes ?? []) {
 		pane.elements.input.value = pane.root;
 	}
 	if (pane.elements.rows) {
-		pane.elements.rows.title = '拖动条目到另一侧或拖出到资源管理器：默认复制；按住 Ctrl（或 Shift）放下 = 移动。右键任意条目可打开与子树浏览一致的文件操作菜单。';
+		pane.elements.rows.title = t('拖动条目到另一侧或拖出到资源管理器：默认复制；按住 Ctrl（或 Shift）放下 = 移动。右键任意条目可打开与子树浏览一致的文件操作菜单。');
 	}
 
 	pane.elements.input?.addEventListener('keydown', event => {
@@ -1516,7 +1599,7 @@ for (const definition of config.panes ?? []) {
 		setStatus(pane, READING);
 		requestLevel(pane, pane.root);
 	} else {
-		setStatus(pane, '没有可浏览的根目录。', 'error');
+		setStatus(pane, t('没有可浏览的根目录。'), 'error');
 	}
 }
 
@@ -1671,6 +1754,10 @@ Object.defineProperty(window, '__wispkitCompareSelftest', {
 		},
 		applyLevel: (id, path, rows, error) => {
 			applyLevel({ pane: id, path, rows, error });
+		},
+		readTimedOut: id => {
+			const pane = panes.get(id);
+			return pane ? readTimedOut(pane) : false;
 		},
 		applyRoot: (id, root, title) => {
 			applyRoot({ pane: id, root, title });

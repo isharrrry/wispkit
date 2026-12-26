@@ -247,6 +247,29 @@ describe('media/compare.js', () => {
 		assert.strictEqual(api.status('left'), '路径不存在：X');
 	});
 
+	it('宿主回了空 path 的 level 消息也要收尾，不能永远停在「正在打开…」', () => {
+		const { api } = setupPage();
+		assert.strictEqual(api.status('left'), '正在打开…', '刚打开时两侧都在等首次回包');
+		api.applyLevel('left', '', []);
+		// 无状态时会回落到该侧的说明文字（`statusText || note`），关键是它不再是「正在打开…」
+		assert.strictEqual(api.status('left'), '左侧默认位置', '空 path 不是「什么都不用做」，而是「这一层没有内容」');
+	});
+
+	it('宿主长时间不回包时，超时把「正在打开…」换成可诊断的错误', () => {
+		const { api } = setupPage();
+		assert.strictEqual(api.status('left'), '正在打开…');
+		assert.strictEqual(api.readTimedOut('left'), true);
+		assert.strictEqual(api.status('left'), '读取超时：宿主没有响应。');
+	});
+
+	it('已经报过状态就不再被超时覆盖（超时定时器必须被撤掉）', () => {
+		const { api } = setupPage();
+		assert.strictEqual(api.status('left'), '正在打开…');
+		api.applyStatus('left', '路径不存在：X', 'error');
+		assert.strictEqual(api.readTimedOut('left'), false, '状态已不是 READING，超时应当自行放弃');
+		assert.strictEqual(api.status('left'), '路径不存在：X');
+	});
+
 	it('分隔条比例可调、越界会夹紧、双击复位 50%', () => {
 		const { api, doc } = setupPage();
 		assert.strictEqual(api.getSplit(), 50);
