@@ -33,7 +33,10 @@ const CONFIG: SubtreeViewConfig = {
 			id: 'revealInExplorer', label: '在资源管理器中显示', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'reveal',
 			appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
 		},
-		{ id: 'demo.doThing', label: '做点事', kind: 'extension', source: 'demo.ext', group: 'extension', icon: 'extension', appliesTo: 'any' },
+		{
+			id: 'demo.doThing', label: '做点事', kind: 'extension', source: 'demo.ext', group: 'extension', icon: 'extension',
+			appliesTo: 'any', groupLabel: 'Demo Extension',
+		},
 	],
 	tools: [
 		{ label: '打开终端', command: 'cmd', shell: 'newTerminal' },
@@ -497,8 +500,11 @@ describe('media/subtree.js', () => {
 	it('文件操作按功能类别分组，组间有标题与分隔', () => {
 		const { api, doc } = setupPage();
 		const groups = api.commandGroups();
-		assert.deepStrictEqual(groups.map((group: any) => group.title), ['编辑', '路径', '导航', '扩展提供']);
-		assert.deepStrictEqual(groups[0].labels, ['重命名', '新建文件']);
+		// 分组顺序与后端 COMMAND_GROUP_ORDER 一致：打开类 → 路径 → 剪贴板 → 编辑 → 扩展
+		// 扩展命令按**扩展**单独成组，标题用扩展显示名（不是笼统的「扩展提供」）
+		assert.deepStrictEqual(groups.map((group: any) => group.title), ['导航', '路径', '编辑', 'Demo Extension']);
+		assert.deepStrictEqual(groups[0].labels, ['在资源管理器中显示']);
+		assert.deepStrictEqual(groups[2].labels, ['重命名', '新建文件']);
 		assert.deepStrictEqual(groups[3].labels, ['做点事']);
 		assert.strictEqual(doc.querySelectorAll('#wispkit-subtree-commands .wispkit-subtree-group').length, 4);
 	});
@@ -506,15 +512,15 @@ describe('media/subtree.js', () => {
 	it('操作按钮带图标；扩展贡献的命令标注来源，内置的带中文标签', () => {
 		const { api } = setupPage();
 		assert.deepStrictEqual(api.actionIcons(), [
+			'#wispkit-icon-reveal',
+			'#wispkit-icon-link',
 			'#wispkit-icon-rename',
 			'#wispkit-icon-new-file',
-			'#wispkit-icon-link',
-			'#wispkit-icon-reveal',
 			'#wispkit-icon-extension',
 		]);
 
 		const labels = api.commandLabels();
-		assert.ok(labels[0].includes('重命名'), '文件操作用中文标签');
+		assert.ok(labels[0].includes('在资源管理器中显示'), '文件操作用中文标签');
 		assert.ok(labels[4].includes('做点事'), '扩展命令保留原作者语言');
 		// 按钮右侧那个重复的来源名称已去掉，来源改由 title 说明
 		assert.ok(labels.every((label: string) => !label.includes('demo.ext')), '按钮上不该再挂来源名称');

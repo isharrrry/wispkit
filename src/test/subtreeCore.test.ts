@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DEFAULT_COLUMNS, extensionOf, fileCategory, formatCell, formatMode, formatSize, formatTime, resolveColumns } from '../subtree/columns';
 import { expandVariables, formatCommandLine, parseToolConfig, parseTools, resolveToolInvocation, toolVariables } from '../subtree/config';
@@ -414,9 +415,63 @@ describe('subtree/explorerCommands 过滤与分组', () => {
 		}
 		for (const expected of [
 			'在资源管理器中显示', '在系统文件管理器中显示', '复制绝对路径', '复制相对路径',
-			'在终端中打开', '在新窗口打开文件夹',
 		]) {
 			assert.ok(BUILTIN_EXPLORER_COMMANDS.some(command => command.label === expected), `缺少「${expected}」`);
+		}
+		assert.ok(native.includes('用默认应用打开'), '「用默认应用打开」现在也是自研命令');
+
+		// 这几个**不进白名单**，因为内置的那几个同名命令语义对不上：
+		//   openInTerminal  是「Open in Terminal」扩展贡献的，没装就静默消失；
+		//   vscode.openFolder 不传第二参时会弹窗问「是否在新窗口打开」；
+		//   vscode.open      要先过 getCommands 校验，缺失时整条静默消失；
+		//   revealFileInOS  是「在父目录里定位」，而不是「打开目录本身」。
+		for (const handled of ['openInTerminal', 'vscode.openFolder', 'vscode.open']) {
+			assert.ok(!builtinIds.includes(handled), `${handled} 语义对不上，必须由 Wispkit 自己实现`);
+		}
+		for (const id of [
+			'wispkit.subtree.openDefault', 'wispkit.subtree.openInTerminal', 'wispkit.subtree.openInVSCode',
+			'wispkit.subtree.openInSystemExplorer', 'wispkit.subtree.moveTo',
+		]) {
+			const command = NATIVE_FILE_COMMANDS.find(item => item.id === id);
+			assert.ok(command, `缺少自研命令 ${id}`);
+			assert.strictEqual(command.kind, 'native');
+		}
+	});
+
+	it('分组顺序对齐资源管理器：打开类在最前，破坏性的删除在最后', () => {
+		// 资源管理器的习惯是「打开 → 路径 → 剪贴板 → 新建 → 重命名/删除」，
+		// 子树如果还是「剪贴板 → 编辑(含删除) → 路径 → 打开」，右键第一眼看到的就是删除。
+		assert.deepStrictEqual(
+			COMMAND_GROUP_ORDER,
+			['navigate', 'path', 'clipboard', 'edit', 'compare', 'extension', 'other'],
+		);
+
+		const editGroup = NATIVE_FILE_COMMANDS
+			.filter(command => command.group === 'edit')
+			.map(command => command.id);
+		assert.deepStrictEqual(editGroup, [
+			'wispkit.subtree.newFile',
+			'wispkit.subtree.newFolder',
+			'wispkit.subtree.rename',
+			'wispkit.subtree.moveTo',
+			'wispkit.subtree.delete',
+		], '新建在前、删除在最后');
+
+		const navigateGroup = NATIVE_FILE_COMMANDS
+			.filter(command => command.group === 'navigate')
+			.map(command => command.id);
+		assert.strictEqual(navigateGroup[0], 'wispkit.subtree.openDefault', '「打开」应当是导航组第一条');
+	});
+
+	it('前端两份 GROUP_ORDER 副本与后端 COMMAND_GROUP_ORDER 保持一致', () => {
+		// 前端不 import src，顺序只能抄一份：抄漏了就出现「后端测试说顺序对了、界面还是旧顺序」。
+		const root = path.join(__dirname, '..', '..', 'media');
+		for (const file of ['subtree.js', 'compare.js']) {
+			const source = fs.readFileSync(path.join(root, file), 'utf8');
+			const match = /const GROUP_ORDER = \[([^\]]+)\]/.exec(source);
+			assert.ok(match, `${file} 里应当能找到 GROUP_ORDER`);
+			const frontend = [...match[1].matchAll(/'([^']+)'/g)].map(item => item[1]);
+			assert.deepStrictEqual(frontend, [...COMMAND_GROUP_ORDER], `${file} 的 GROUP_ORDER 与后端的 COMMAND_GROUP_ORDER 不同步`);
 		}
 	});
 
@@ -426,9 +481,10 @@ describe('subtree/explorerCommands 过滤与分组', () => {
 			{ id: 'b', label: 'B', kind: 'builtin', source: 'builtin', group: 'clipboard', icon: 'cut', appliesTo: 'any' },
 			{ id: 'c', label: 'C', kind: 'builtin', source: 'builtin', group: 'clipboard', icon: 'copy', appliesTo: 'any' },
 		]);
-		assert.deepStrictEqual(groups.map(group => group.group), ['clipboard', 'navigate']);
-		assert.deepStrictEqual(groups[0].commands.map(command => command.id), ['b', 'c']);
-		assert.strictEqual(groups[0].label, '剪贴板');
+		// navigate 在 COMMAND_GROUP_ORDER 里排在 clipboard 之前
+		assert.deepStrictEqual(groups.map(group => group.group), ['navigate', 'clipboard']);
+		assert.deepStrictEqual(groups[1].commands.map(command => command.id), ['b', 'c']);
+		assert.strictEqual(groups[1].label, '剪贴板');
 	});
 
 	it('自研文件操作一律 kind=native —— 前端据此走 fileAction 而不是 executeCommand', () => {
@@ -545,19 +601,30 @@ describe('subtree/explorerCommands 过滤与分组', () => {
 		);
 	});
 
-	it('「在终端中打开」是 VS Code 集成终端，「系统终端打开」是独立窗口 —— 两条并存', () => {
-		const integrated = BUILTIN_EXPLORER_COMMANDS.find(command => command.id === 'openInTerminal');
+	it('「在内置终端打开」与「系统终端打开」两条并存，且都自己实现', () => {
+		const integrated = NATIVE_FILE_COMMANDS.find(command => command.id === 'wispkit.subtree.openInTerminal');
 		const external = NATIVE_FILE_COMMANDS.find(command => command.id === SYSTEM_TERMINAL_COMMAND_ID);
 		assert.ok(integrated);
 		assert.ok(external);
+		assert.strictEqual(integrated.label, '在内置终端打开');
+		assert.strictEqual(integrated.group, 'navigate');
 		assert.strictEqual(external.label, '系统终端打开');
 		assert.strictEqual(external.group, 'navigate');
 	});
 
-	it('「用默认应用打开」只对文件生效：文件夹交给「在新窗口打开文件夹」', () => {
-		const openDefault = BUILTIN_EXPLORER_COMMANDS.find(command => command.id === 'vscode.open');
+	it('「移动到…」作用于选中项，且移动目标不能是被移动条目自己', () => {
+		const moveTo = NATIVE_FILE_COMMANDS.find(command => command.id === 'wispkit.subtree.moveTo');
+		assert.ok(moveTo);
+		assert.strictEqual(moveTo.appliesTo, 'any', '支持多选移动');
+		assert.strictEqual(isCommandApplicable(moveTo, { count: 0, directoryCount: 0, unknown: false }), false);
+		assert.strictEqual(isCommandApplicable(moveTo, { count: 3, directoryCount: 1, unknown: false }), true);
+	});
+
+	it('「用默认应用打开」只对文件生效：文件夹交给「在 VS Code 中打开」', () => {
+		const openDefault = NATIVE_FILE_COMMANDS.find(command => command.id === 'wispkit.subtree.openDefault');
 		assert.ok(openDefault);
 		assert.strictEqual(openDefault.appliesTo, 'files');
+		assert.strictEqual(openDefault.group, 'navigate', '打开类命令归在导航组');
 		assert.strictEqual(isCommandApplicable(openDefault, { count: 1, directoryCount: 0, unknown: false }), true);
 		assert.strictEqual(isCommandApplicable(openDefault, { count: 1, directoryCount: 1, unknown: false }), false);
 		// 混合选中（一个文件 + 一个文件夹）也不该冒出来：对哪个都不对

@@ -8,23 +8,78 @@
  */
 
 import { createContextMenu } from './shared/contextmenu.js';
+import { t } from './shared/i18n.js';
 import { MAX_DROP_STRING_CHARS, readDroppedFiles, snapshotDrop } from './shared/filedrop.js';
 
-const READING = '正在读取…';
+const READING = t('正在读取…');
 
-/** 与 explorerCommands.ts 的 COMMAND_GROUP_ORDER / LABELS 对应（前端不 import src，只能抄一份）。 */
-const GROUP_ORDER = ['clipboard', 'edit', 'path', 'navigate', 'compare', 'extension', 'other'];
+/**
+ * 与 explorerCommands.ts 的 COMMAND_GROUP_ORDER / LABELS 对应（前端不 import src，只能抄一份）。
+ * 顺序必须和后端一致：打开类 → 路径 → 剪贴板 → 编辑（删除在最后）→ 比较。
+ * 有一条测试直接比对两边的常量，改了这里不改后端（或反过来）会失败。
+ */
+const GROUP_ORDER = ['navigate', 'path', 'clipboard', 'edit', 'compare', 'extension', 'other'];
 const GROUP_LABELS = {
-	clipboard: '剪贴板',
-	edit: '编辑',
-	path: '路径',
-	navigate: '导航',
-	compare: '比较',
-	extension: '扩展提供',
-	other: '其他',
+	clipboard: t('剪贴板'),
+	edit: t('编辑'),
+	path: t('路径'),
+	navigate: t('导航'),
+	compare: t('比较'),
+	extension: t('扩展提供'),
+	other: t('其他'),
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * 把命令按分组切开，顺序与 `GROUP_ORDER` 一致。
+ *
+ * `extension` 组会**再按扩展拆开**（用宿主给的 `command.groupLabel`）：十几个扩展的
+ * 命令全挤在一个「扩展提供」标题下时，看不出哪条来自谁，也没法按扩展屏蔽。
+ */
+function groupCommandBuckets(commands) {
+	const buckets = new Map();
+	for (const command of commands) {
+		const key = command.group === 'extension' && command.source ? `extension:${command.source}` : command.group;
+		const bucket = buckets.get(key);
+		if (bucket) {
+			bucket.push(command);
+		} else {
+			buckets.set(key, [command]);
+		}
+	}
+
+	const ordered = [];
+	for (const group of GROUP_ORDER) {
+		if (group === 'extension') {
+			for (const key of buckets.keys()) {
+				if (key.startsWith('extension:')) {
+					ordered.push(key);
+				}
+			}
+		} else if (buckets.has(group)) {
+			ordered.push(group);
+		}
+	}
+	for (const key of buckets.keys()) {
+		if (!ordered.includes(key)) {
+			ordered.push(key);
+		}
+	}
+
+	return ordered.map(key => {
+		const list = buckets.get(key) ?? [];
+		let label;
+		if (list[0]?.groupLabel) {
+			label = list[0].groupLabel;
+		} else if (key.startsWith('extension:')) {
+			label = key.slice('extension:'.length);
+		} else {
+			label = GROUP_LABELS[key] ?? key;
+		}
+		return { key, label, commands: list };
+	});
+}
 
 function readConfig() {
 	const meta = document.getElementById('wispkit-subtree-config');
@@ -276,11 +331,11 @@ let pointerDrag = null;
 let suppressNextClick = false;
 
 function dragGhostLabel(rows, moveHint, outside) {
-	const label = rows.length > 1 ? `${rows.length} 个条目` : rows[0]?.name ?? '条目';
+	const label = rows.length > 1 ? `${rows.length} 个条目` : rows[0]?.name ?? t('条目');
 	if (outside) {
-		return `${label} · 松开 = ${moveHint ? '移动到' : '复制到'}资源管理器`;
+		return `${label} · 松开 = ${moveHint ? t('移动到') : t('复制到')}资源管理器`;
 	}
-	return `${label} · ${moveHint ? '移动' : '复制'}`;
+	return `${label} · ${moveHint ? t('移动') : t('复制')}`;
 }
 
 function createDragGhost(rows, moveHint) {
@@ -454,12 +509,12 @@ function onPointerDragUp(event) {
 	}
 	const targetDir = dropTargetForRow(targetRow);
 	if (!targetDir) {
-		setStatus('没有可放置的目标文件夹。', 'error');
+		setStatus(t('没有可放置的目标文件夹。'), 'error');
 		return;
 	}
 	// 与原来的 drag/drop 走同一条宿主消息：宿主按 uri-list 解析源路径
 	const uriList = paths.map(toFileUrl).join('\r\n');
-	setStatus(moveRequested ? '正在移动…' : '正在复制…');
+	setStatus(moveRequested ? t('正在移动…') : t('正在复制…'));
 	post({
 		type: 'wispkit.subtree.drop',
 		targetDir,
@@ -550,17 +605,17 @@ async function handleDrop(event) {
 	const files = await readDroppedFiles(snapshot.fileObjects);
 
 	if (snapshot.directories.length > 0) {
-		setStatus(`暂不支持拖入文件夹：${snapshot.directories.join('、')}`, 'error');
+		setStatus(t('暂不支持拖入文件夹：{dirs}', { dirs: snapshot.directories.join('、') }), 'error');
 		if (files.length === 0 && strings.length === 0) {
 			return;
 		}
 	}
 	if (files.length === 0 && strings.length === 0) {
-		setStatus('没有可导入的内容。', 'error');
+		setStatus(t('没有可导入的内容。'), 'error');
 		return;
 	}
 
-	setStatus(moveRequested ? '正在移动拖入的条目…' : '正在接收拖入的内容…');
+	setStatus(moveRequested ? t('正在移动拖入的条目…') : t('正在接收拖入的内容…'));
 	const buffers = files.map(file => file.data).filter(Boolean);
 	post({
 		type: 'wispkit.subtree.drop',
@@ -778,7 +833,7 @@ function renderHeader() {
 			cell.dataset.sorted = sortState.direction;
 			cell.setAttribute('aria-sort', sortState.direction === 'asc' ? 'ascending' : 'descending');
 		}
-		cell.title = `按${column.label}排序`;
+		cell.title = t('按 {column} 排序', { column: column.label });
 
 		const label = document.createElement('span');
 		label.className = 'wispkit-subtree-header-label';
@@ -795,7 +850,7 @@ function renderHeader() {
 		const handle = document.createElement('span');
 		handle.className = 'wispkit-subtree-resize';
 		handle.dataset.column = column.id;
-		handle.title = '拖动调整列宽，双击复位该列';
+		handle.title = t('拖动调整列宽，双击复位该列');
 		cell.appendChild(handle);
 
 		cell.addEventListener('click', event => {
@@ -847,7 +902,7 @@ function makeRow(row, depth) {
 			twisty.type = 'button';
 			twisty.className = `wispkit-subtree-twisty${row.isDirectory ? '' : ' is-leaf'}`;
 			twisty.textContent = isExpanded ? '▾' : '▸';
-			twisty.setAttribute('aria-label', isExpanded ? '折叠' : '展开');
+			twisty.setAttribute('aria-label', isExpanded ? t('折叠') : t('展开'));
 			twisty.addEventListener('click', event => {
 				event.stopPropagation();
 				if (row.isDirectory) {
@@ -930,7 +985,7 @@ function makeRow(row, depth) {
 		element.classList.add('is-dragging');
 		// 状态栏文案会占宽；`media/subtree.css` 里已保证工具栏按钮不被压缩、不会把
 		// 工具栏撑高（撑高会让拖拽源行整体位移，Chromium 会因此取消整次拖拽）。
-		setStatus(`正在拖动 ${rows.length} 个条目…（按住 Ctrl 放下 = 直接移动）`);
+		setStatus(t('正在拖动 {count} 个条目…（按住 Ctrl 放下 = 直接移动）', { count: rows.length }));
 	});
 	element.addEventListener('dragend', () => {
 		element.classList.remove('is-dragging');
@@ -1137,7 +1192,7 @@ function renderInto(container, path, depth) {
 	if (level.rows.length === 0) {
 		const empty = document.createElement('div');
 		empty.className = 'wispkit-subtree-empty';
-		empty.textContent = '（空文件夹）';
+		empty.textContent = t('（空文件夹）');
 		container.appendChild(empty);
 		return;
 	}
@@ -1206,7 +1261,7 @@ function renderSelectionInfo() {
 		selectedPathElement.textContent = selection[0];
 		selectedPathElement.title = selection[0];
 	} else {
-		selectedPathElement.textContent = `${selection[0]}（+${selection.length - 1} 项）`;
+		selectedPathElement.textContent = t('{first}（+{count} 项）', { first: selection[0], count: selection.length - 1 });
 		selectedPathElement.title = selection.join('\n');
 	}
 }
@@ -1255,22 +1310,22 @@ function isApplicable(command) {
 }
 
 const DEFAULT_DISABLED_REASON = {
-	any: '请先在子树里选中条目',
-	single: '需要恰好选中一个条目',
-	two: '需要恰好选中两个条目',
-	folders: '需要选中一个文件夹',
-	files: '需要选中文件',
+	any: t('请先在子树里选中条目'),
+	single: t('需要恰好选中一个条目'),
+	two: t('需要恰好选中两个条目'),
+	folders: t('需要选中一个文件夹'),
+	files: t('需要选中文件'),
 };
 
 /** `title`：可用时说明这条命令对谁生效，置灰时说明为什么不能用。 */
 function commandTitle(command) {
 	if (command.kind === 'native') {
-		return `Wispkit 文件操作（作用于子树选中项）：${command.label}`;
+		return t('Wispkit 文件操作（作用于子树选中项）：{label}', { label: command.label });
 	}
 	if (command.kind === 'builtin') {
-		return `内置命令：${command.id}`;
+		return t('内置命令：{id}', { id: command.id });
 	}
-	return `来自扩展 ${command.source}：${command.id}`;
+	return t('来自扩展 {source}：{id}', { source: command.source, id: command.id });
 }
 
 /** native 走自研的 fileAction 通道（宿主用 workspace.fs 直接操作选中项），其余走 executeCommand。 */
@@ -1293,29 +1348,18 @@ function renderCommands() {
 	}
 	commandsElement.textContent = '';
 
-	const buckets = new Map();
-	for (const command of config.commands) {
-		const bucket = buckets.get(command.group);
-		if (bucket) {
-			bucket.push(command);
-		} else {
-			buckets.set(command.group, [command]);
-		}
-	}
-
-	const groups = GROUP_ORDER.filter(group => (buckets.get(group)?.length ?? 0) > 0);
-	for (const group of groups) {
+	for (const group of groupCommandBuckets(config.commands)) {
 		// 分组之间画分隔线（第一组不加），让「剪贴板 / 编辑 / 路径…」一眼分得开
 		const block = document.createElement('div');
 		block.className = 'wispkit-subtree-group';
-		block.dataset.group = group;
+		block.dataset.group = group.key;
 
 		const title = document.createElement('div');
 		title.className = 'wispkit-subtree-group-title';
-		title.textContent = GROUP_LABELS[group] ?? group;
+		title.textContent = group.label;
 		block.appendChild(title);
 
-		for (const command of buckets.get(group)) {
+		for (const command of group.commands) {
 			const enabled = isApplicable(command);
 			const hasChildren = Array.isArray(command.children) && command.children.length > 0;
 			let buttonTitle = commandTitle(command);
@@ -1324,11 +1368,11 @@ function renderCommands() {
 					buttonTitle += `（${config.clipboard}）`;
 				}
 				if (hasChildren) {
-					buttonTitle += '（点击选择具体类型）';
+					buttonTitle += t('（点击选择具体类型）');
 				}
 			} else {
-				buttonTitle = `${command.label} 不可用：`
-					+ `${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || '当前选中状态不适用'}`;
+				buttonTitle = t('{label} 不可用：', { label: command.label })
+					+ `${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用')}`;
 			}
 
 			block.appendChild(makeActionButton({
@@ -1373,7 +1417,7 @@ function renderTools() {
 			icon: 'terminal',
 			label: tool.label,
 			badge: tool.shell,
-			title: `${tool.command}（执行方式：${tool.shell}）`,
+			title: t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell }),
 			toolIndex: index,
 			enabled: selection.length > 0,
 			onClick: () => post({ type: 'wispkit.subtree.tool', index, paths: [...selection] }),
@@ -1392,8 +1436,8 @@ function renderActions() {
 		const applicable = expandButtonApplicable();
 		expandButton.disabled = !applicable;
 		expandButton.title = applicable
-			? '展开/收起子树里选中文件夹的直接子层级（已全部展开的会收起；可多选；没有选中时作用于根目录）'
-			: '展开一层 不可用：选中的是文件，请改选文件夹或取消选中';
+			? t('展开/收起子树里选中文件夹的直接子层级（已全部展开的会收起；可多选；没有选中时作用于根目录）')
+			: t('展开一层 不可用：选中的是文件，请改选文件夹或取消选中');
 	}
 
 	const commandCount = document.getElementById('wispkit-subtree-command-count');
@@ -1446,11 +1490,11 @@ function contextCommandItem(command) {
 			title += `（${config.clipboard}）`;
 		}
 		if (hasChildren) {
-			title += '（展开选择具体类型）';
+			title += t('（展开选择具体类型）');
 		}
 	} else {
-		title = `${command.label} 不可用：`
-			+ `${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || '当前选中状态不适用'}`;
+		title = t('{label} 不可用：', { label: command.label })
+			+ `${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用')}`;
 	}
 	if (hasChildren) {
 		return {
@@ -1475,7 +1519,7 @@ function contextToolItems() {
 		label: tool.label,
 		icon: 'terminal',
 		badge: tool.shell,
-		title: `${tool.command}（执行方式：${tool.shell}）`,
+		title: t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell }),
 		disabled: selection.length === 0,
 		run: () => post({ type: 'wispkit.subtree.tool', index, paths: [...selection] }),
 	}));
@@ -1488,20 +1532,20 @@ function buildContextMenuItems(row) {
 		if (row.isDirectory) {
 			const isExpanded = expanded.has(row.path);
 			items.push({
-				label: isExpanded ? '折叠' : '展开',
+				label: isExpanded ? t('折叠') : t('展开'),
 				icon: isExpanded ? 'collapse-all' : 'expand-all',
 				title: row.path,
 				run: () => toggle(path => path === row.path, row.path),
 			});
 			items.push({
-				label: '展开一层',
+				label: t('展开一层'),
 				icon: 'expand-all',
-				title: `展开 ${row.path} 的直接子文件夹`,
+				title: t('展开 {path} 的直接子文件夹', { path: row.path }),
 				run: () => expandOneLevel(row.path),
 			});
 		} else {
 			items.push({
-				label: '打开',
+				label: t('打开'),
 				icon: iconFor(row),
 				title: row.path,
 				run: () => post({ type: 'wispkit.subtree.open', path: row.path }),
@@ -1509,32 +1553,19 @@ function buildContextMenuItems(row) {
 		}
 		items.push({ separator: true });
 	} else {
-		items.push({ label: '刷新', icon: 'refresh', run: refreshTree });
-		items.push({ label: '展开一层', icon: 'expand-all', title: '展开根目录的直接子文件夹', run: () => expandOneLevel(config.rootPath) });
-		items.push({ label: '全部折叠', icon: 'collapse-all', run: collapseAllTree });
+		items.push({ label: t('刷新'), icon: 'refresh', run: refreshTree });
+		items.push({ label: t('展开一层'), icon: 'expand-all', title: t('展开根目录的直接子文件夹'), run: () => expandOneLevel(config.rootPath) });
+		items.push({ label: t('全部折叠'), icon: 'collapse-all', run: collapseAllTree });
 		items.push({ separator: true });
 	}
 
-	const buckets = new Map();
-	for (const command of config.commands) {
-		const bucket = buckets.get(command.group);
-		if (bucket) {
-			bucket.push(command);
-		} else {
-			buckets.set(command.group, [command]);
-		}
-	}
 	let firstGroup = true;
-	for (const group of GROUP_ORDER) {
-		const commands = buckets.get(group);
-		if (!commands || commands.length === 0) {
-			continue;
-		}
+	for (const group of groupCommandBuckets(config.commands)) {
 		if (!firstGroup) {
 			items.push({ separator: true });
 		}
 		firstGroup = false;
-		for (const command of commands) {
+		for (const command of group.commands) {
 			items.push(contextCommandItem(command));
 		}
 	}
@@ -1624,7 +1655,7 @@ document.getElementById('wispkit-subtree-refresh')?.addEventListener('click', re
 document.getElementById('wispkit-subtree-collapse-all')?.addEventListener('click', collapseAllTree);
 
 document.getElementById('wispkit-subtree-dnd-help')?.addEventListener('click', () => {
-	setStatus('拖入：文件会问「复制 / 移动」，文本、HTML、图片等会问存储类型和名称；从系统资源管理器直接拖文件进来即可（不需要按 Shift）。树内拖动条目时按住 Ctrl 再拖 = 直接移动（不再询问）；左右两个子树面板之间互拖同样适用。拖出：指针拖到窗口外松手 = 复制 / 移动到光标下的资源管理器窗口（按住 Ctrl = 移动），找不到窗口时放入剪贴板。右键任意条目或空白处可打开与右侧操作栏相同的文件操作菜单（带图标）。');
+	setStatus(t('拖入：文件会问「复制 / 移动」，文本、HTML、图片等会问存储类型和名称；从系统资源管理器直接拖文件进来即可（不需要按 Shift）。树内拖动条目时按住 Ctrl 再拖 = 直接移动（不再询问）；左右两个子树面板之间互拖同样适用。拖出：指针拖到窗口外松手 = 复制 / 移动到光标下的资源管理器窗口（按住 Ctrl = 移动），找不到窗口时放入剪贴板。右键任意条目或空白处可打开与右侧操作栏相同的文件操作菜单（带图标）。'));
 });
 
 /**
@@ -1970,7 +2001,7 @@ if (treeElement) {
 		for (const element of rowsElement?.querySelectorAll('.is-dragging') ?? []) {
 			element.classList.remove('is-dragging');
 		}
-		if (statusElement?.textContent?.startsWith('正在拖动')) {
+		if (statusElement?.textContent?.startsWith(t('正在拖动'))) {
 			setStatus('');
 		}
 	});

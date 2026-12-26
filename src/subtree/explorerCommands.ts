@@ -14,15 +14,22 @@
  */
 
 import type { SystemTerminalOption } from '../resourceTree/systemTerminal';
+import { translate, type Locale } from '../i18n';
 
 export type CommandGroup = 'clipboard' | 'edit' | 'path' | 'navigate' | 'compare' | 'extension' | 'other';
 
-/** 操作区里分组的先后顺序（同组之间会画分隔线）。 */
+/**
+ * 操作区里分组的先后顺序（同组之间会画分隔线）。
+ *
+ * 顺序对齐资源管理器的右键习惯：**先打开类，再路径，再剪贴板，最后才是改动类**。
+ * 资源管理器里破坏性操作（重命名 / 删除）永远在最下面，子树也必须一样 ——
+ * 把删除放在第一组的老顺序，误点的代价太大。
+ */
 export const COMMAND_GROUP_ORDER: readonly CommandGroup[] = [
+	'navigate',
+	'path',
 	'clipboard',
 	'edit',
-	'path',
-	'navigate',
 	'compare',
 	'extension',
 	'other',
@@ -80,6 +87,11 @@ export interface ExplorerCommand {
 	readonly disabledReason?: string;
 	/** 有子项时前端渲染二级菜单，本身不再直接执行。 */
 	readonly children?: readonly CommandChild[];
+	/**
+	 * 分组显示名。只有扩展命令有 —— 前端据此把 `extension` 组再按扩展拆开，
+	 * 否则所有扩展的命令会挤在一个「扩展提供」标题下，看不出哪条来自谁。
+	 */
+	readonly groupLabel?: string;
 }
 
 export interface ExtensionContribution {
@@ -94,6 +106,38 @@ export interface ExtensionContribution {
  * 就走 `wispkit.subtree.fileAction` 消息，由宿主用 `workspace.fs` 执行。
  */
 export const NATIVE_FILE_COMMANDS: readonly ExplorerCommand[] = [
+	// ── 导航（打开类）───────────────────────────────────────────────────
+	// 这几条**必须自己做**，不能搭白名单里的同名内置命令：
+	//   · `openInTerminal` 不是内置命令，是「Open in Terminal」扩展贡献的 —— 没装就消失；
+	//   · `vscode.openFolder` 只传 uri 时会弹窗问「是否在新窗口打开」，与标签不符；
+	//   · `vscode.open` 在部分版本里对「文件已被删除」只静默返回，
+	//     自己走 `openPathWithSystem` 才能把失败变成一个可看见的错误；
+	//   · 系统资源管理器要打开**目录本身**，而内置 `revealFileInOS` 是
+	//     「在父目录里定位选中该文件」—— 语义是反的。
+	{
+		id: 'wispkit.subtree.openDefault', label: '用默认应用打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'open',
+		appliesTo: 'files', disabledReason: '文件夹请用「在 VS Code 中打开」',
+	},
+	{
+		id: 'wispkit.subtree.openInVSCode', label: '在 VS Code 中打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'folder-open',
+		appliesTo: 'single', disabledReason: '请在子树里选中一个文件夹',
+	},
+	{
+		id: 'wispkit.subtree.openInSystemExplorer', label: '在系统资源管理器中打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'reveal',
+		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
+	},
+	{
+		id: 'wispkit.subtree.openInTerminal', label: '在内置终端打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'terminal',
+		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
+	},
+	// 子项（cmd / PowerShell / 管理员…）由宿主按平台填进 `children`，
+	// 不写死在这里：终端种类随平台变化，写死会让 macOS / Linux 上出现点不动的项。
+	{
+		id: SYSTEM_TERMINAL_COMMAND_ID, label: '系统终端打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'terminal',
+		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
+	},
+
+	// ── 剪贴板 ──────────────────────────────────────────────────────────
 	{ id: 'wispkit.subtree.cut', label: '剪切', kind: 'native', source: 'wispkit', group: 'clipboard', icon: 'cut', appliesTo: 'any' },
 	{ id: 'wispkit.subtree.copy', label: '复制', kind: 'native', source: 'wispkit', group: 'clipboard', icon: 'copy', appliesTo: 'any' },
 	{
@@ -101,11 +145,7 @@ export const NATIVE_FILE_COMMANDS: readonly ExplorerCommand[] = [
 		appliesTo: 'folders', disabledReason: '粘贴需要一个文件夹作为目标（选中文件时请改选它所在的文件夹）',
 	},
 
-	{
-		id: 'wispkit.subtree.rename', label: '重命名', kind: 'native', source: 'wispkit', group: 'edit', icon: 'rename',
-		appliesTo: 'single', disabledReason: '重命名一次只能作用于一个条目',
-	},
-	{ id: 'wispkit.subtree.delete', label: '删除', kind: 'native', source: 'wispkit', group: 'edit', icon: 'trash', appliesTo: 'any' },
+	// ── 编辑（新建 → 重命名 → 删除，破坏性放最后，与资源管理器一致）─────
 	{
 		id: 'wispkit.subtree.newFile', label: '新建文件', kind: 'native', source: 'wispkit', group: 'edit', icon: 'new-file',
 		appliesTo: 'folders', disabledReason: '新建文件需要选中一个文件夹（或取消选中，作用于根目录）',
@@ -114,17 +154,19 @@ export const NATIVE_FILE_COMMANDS: readonly ExplorerCommand[] = [
 		id: 'wispkit.subtree.newFolder', label: '新建文件夹', kind: 'native', source: 'wispkit', group: 'edit', icon: 'new-folder',
 		appliesTo: 'folders', disabledReason: '新建文件夹需要选中一个文件夹（或取消选中，作用于根目录）',
 	},
+	{
+		id: 'wispkit.subtree.rename', label: '重命名', kind: 'native', source: 'wispkit', group: 'edit', icon: 'rename',
+		appliesTo: 'single', disabledReason: '重命名一次只能作用于一个条目',
+	},
+	{
+		id: 'wispkit.subtree.moveTo', label: '移动到…', kind: 'native', source: 'wispkit', group: 'edit', icon: 'move',
+		appliesTo: 'any', disabledReason: '请先在子树里选中要移动的条目',
+	},
+	{ id: 'wispkit.subtree.delete', label: '删除', kind: 'native', source: 'wispkit', group: 'edit', icon: 'trash', appliesTo: 'any' },
 
 	{
 		id: 'wispkit.subtree.compare', label: '比较所选', kind: 'native', source: 'wispkit', group: 'compare', icon: 'compare',
 		appliesTo: 'two', disabledReason: '比较需要恰好选中两个文件',
-	},
-
-	// 子项（cmd / PowerShell / 管理员…）由宿主按平台填进 `children`，
-	// 不写死在这里：终端种类随平台变化，写死会让 macOS / Linux 上出现点不动的项。
-	{
-		id: SYSTEM_TERMINAL_COMMAND_ID, label: '系统终端打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'terminal',
-		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
 	},
 ];
 
@@ -134,6 +176,9 @@ export const NATIVE_FILE_COMMANDS: readonly ExplorerCommand[] = [
  * 标签是中文的（内置命令没有可本地化的标题可用）。这里刻意不含
  * `filesExplorer.*` / `explorer.newFile` / `explorer.newFolder` / `compareSelected`：
  * 它们忽略传入的 uri、只作用于资源管理器选中项，已由 `NATIVE_FILE_COMMANDS` 取代。
+ *
+ * 也不含 `vscode.open`：它已被 `wispkit.subtree.openDefault` 取代 —— 内置命令要先过
+ * `getCommands(true)` 校验，缺失时整条静默消失；自己实现则失败也能报出来。
  */
 export const BUILTIN_EXPLORER_COMMANDS: readonly ExplorerCommand[] = [
 	{ id: 'copyFilePath', label: '复制绝对路径', kind: 'builtin', source: 'builtin', group: 'path', icon: 'link', appliesTo: 'any' },
@@ -146,20 +191,6 @@ export const BUILTIN_EXPLORER_COMMANDS: readonly ExplorerCommand[] = [
 	{
 		id: 'revealFileInOS', label: '在系统文件管理器中显示', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'reveal',
 		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
-	},
-	{
-		id: 'openInTerminal', label: '在终端中打开', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'terminal',
-		appliesTo: 'single', disabledReason: '请在子树里选中一个条目',
-	},
-	{
-		id: 'vscode.openFolder', label: '在新窗口打开文件夹', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'folder',
-		appliesTo: 'single', disabledReason: '请在子树里选中一个文件夹',
-	},
-	{
-		// `vscode.open` 接受 uri，会交给操作系统的默认程序（正是资源管理器双击的效果）。
-		// 文件夹不行：那等于再开一个窗口，已由 `vscode.openFolder` 覆盖。
-		id: 'vscode.open', label: '用默认应用打开', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'open',
-		appliesTo: 'files', disabledReason: '文件夹请用「在新窗口打开文件夹」',
 	},
 ];
 
@@ -217,6 +248,38 @@ export function humanizeCommandId(id: string): string {
 }
 
 /**
+ * 用 id 的**全部段**派生（去掉第一段发布者名）：
+ * `wispkit.subtree.open` → `Subtree Open`、`wispkit.wispkitView.open` → `Wispkit View Open`。
+ *
+ * 为什么需要它：三个命令的末段都叫 `open`，只取末段会得到三个一模一样的「Open」，
+ * 界面上根本分不出哪个是「浏览子树」。同一扩展内标题撞车时用这个补足区分度。
+ */
+export function humanizeCommandIdFull(id: string): string {
+	const trimmed = id.trim();
+	if (!trimmed) {
+		return '未命名命令';
+	}
+	const segments = trimmed.split('.').filter(segment => segment.length > 0);
+	// 首段是发布者名（`wispkit` / `typescript`），对用户没有意义，去掉；
+	// 只剩一段时保留，否则会派生出空标题
+	const useful = segments.length > 1 ? segments.slice(1) : segments;
+	const words = useful
+		.join(' ')
+		.replace(/[_-]+/g, ' ')
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (!words) {
+		return humanizeCommandId(id);
+	}
+	return words
+		.split(' ')
+		.map(word => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(' ');
+}
+
+/**
  * 扩展 nls 文件的读取顺序：先当前 UI 语言，再回退英文主版。
  * VS Code 的扩展清单在 `Extension.packageJSON` 里保留 `%key%` 原文，所以这里自己按 locale 解析。
  */
@@ -228,11 +291,67 @@ export function nlsFileCandidates(language: string): readonly string[] {
 }
 
 /**
+ * 由 command id 推它**可能**对应的 nls key。
+ *
+ * 各扩展给命令起 nls key 的习惯并不统一：VS Code 内置扩展多用
+ * `command.<去掉发布者的 id>.title`，有的扩展用 `<id>.title`，也有直接用 id 当 key 的。
+ * 清单里的 `%key%` 命中不了时，按这几种形态再试一遍 —— 比直接放弃、退化成派生名要准得多。
+ */
+export function nlsKeyCandidates(id: string): readonly string[] {
+	const trimmed = id.trim();
+	if (!trimmed) {
+		return [];
+	}
+	const dot = trimmed.indexOf('.');
+	const withoutPublisher = dot >= 0 ? trimmed.slice(dot + 1) : trimmed;
+	const tail = trimmed.includes('.') ? trimmed.slice(trimmed.lastIndexOf('.') + 1) : trimmed;
+	return [
+		`command.${withoutPublisher}.title`,
+		`${withoutPublisher}.title`,
+		`command.${withoutPublisher}`,
+		`${trimmed}.title`,
+		`${trimmed}`,
+		`command.${tail}.title`,
+	];
+}
+
+/** 先按候选 key 精确查，再按后缀宽松查（`...subtree.open.title` 这类带前缀的 key）。 */
+function lookupNlsById(nls: Readonly<Record<string, string>> | undefined, id: string): string | undefined {
+	if (!nls) {
+		return undefined;
+	}
+	for (const key of nlsKeyCandidates(id)) {
+		const value = nls[key];
+		if (typeof value === 'string' && value.trim()) {
+			return value.trim();
+		}
+	}
+
+	const dot = id.indexOf('.');
+	const withoutPublisher = dot >= 0 ? id.slice(dot + 1) : id;
+	const suffixes = [`.${withoutPublisher}.title`, `.${withoutPublisher}`];
+	for (const [key, value] of Object.entries(nls)) {
+		if (typeof value !== 'string' || !value.trim()) {
+			continue;
+		}
+		if (suffixes.some(suffix => key.endsWith(suffix))) {
+			return value.trim();
+		}
+	}
+	return undefined;
+}
+
+/**
  * 解析命令标题。三种情况依次处理：
  *
  * 1. 正常标题（可能带 `Wispkit: 前缀`）→ 去掉前缀直接用。
- * 2. `%key%` 本地化占位符 → 查该扩展的 `package.nls.json`；查不到就用**派生名**。
- * 3. 没有 title → 派生名。
+ * 2. `%key%` 本地化占位符 → 查该扩展的 `package.nls.json`；查不到再按 command id
+ *    推几种常见的 key 形态；仍然没有就用**由 id 派生的名称**。
+ * 3. 没有 title → 由 id 派生的名称。
+ *
+ * 第 2 步的派生态**刻意用 id 而不是 nls key**：key 常常是 `command.subtree.open.title`
+ * 这种，派生出来只剩一个「Title」，比 id 派生的「Open」更没信息量；这是界面上出现
+ * 一堆无意义短名的直接原因。
  *
  * 实测案例：typescript-language-features 的 `package.json` 里
  * `{"command":"typescript.findAllFileReferences","title":"%typescript.findAllFileReferences%"}`
@@ -243,18 +362,24 @@ export function resolveCommandLabel(title: unknown, id: string, nls?: Readonly<R
 		const raw = title.trim();
 		const placeholder = /^%(.*)%$/.exec(raw);
 		if (!placeholder) {
-			return raw.replace(/^[^:：]*[:：]\s*/, '').trim() || humanizeCommandId(id);
+			// `Wispkit: 做点事` → `做点事`；没有分类前缀时原样返回
+			return stripCategoryPrefix(raw) || humanizeCommandId(id);
 		}
 
-		const key = placeholder[1] || id;
-		const localized = nls?.[key];
+		const key = placeholder[1]?.trim() ?? '';
+		const localized = key ? nls?.[key] : undefined;
 		if (typeof localized === 'string' && localized.trim()) {
-			return localized.trim();
+			return stripCategoryPrefix(localized.trim());
 		}
-		return humanizeCommandId(key);
+		return lookupNlsById(nls, id) ?? humanizeCommandId(id);
 	}
 
-	return humanizeCommandId(id);
+	return lookupNlsById(nls, id) ?? humanizeCommandId(id);
+}
+
+/** 去掉 `分类: 标题` 里的分类；标题本身只含一个词时保留原样。 */
+function stripCategoryPrefix(raw: string): string {
+	return raw.replace(/^[^:：]*[:：]\s*/, '').trim();
 }
 
 function rawCommandTitle(contributes: Record<string, unknown>, id: string): unknown {
@@ -269,6 +394,34 @@ function rawCommandTitle(contributes: Record<string, unknown>, id: string): unkn
 		}
 	}
 	return undefined;
+}
+
+/** `%key%` 占位符取值；不是占位符就原样返回。取不到返回空串。 */
+function resolveTitlePlaceholder(raw: string, nls?: Readonly<Record<string, string>>): string {
+	const placeholder = /^%(.*)%$/.exec(raw.trim());
+	if (!placeholder) {
+		return raw.trim();
+	}
+	const key = placeholder[1]?.trim() ?? '';
+	return (key ? nls?.[key]?.trim() : undefined) ?? '';
+}
+
+/**
+ * 扩展的分组显示名：`displayName`（可能也是 `%key%`）→ `name` → 扩展 id。
+ * 前端拿它当「扩展提供」子分组的标题，所以这里必须解析成人类可读的名称。
+ */
+export function resolveExtensionDisplayName(
+	packageJson: unknown,
+	id: string,
+	nls?: Readonly<Record<string, string>>,
+): string {
+	const pkg = readRecord(packageJson);
+	const displayName = typeof pkg?.displayName === 'string' ? resolveTitlePlaceholder(pkg.displayName, nls) : '';
+	if (displayName) {
+		return displayName;
+	}
+	const name = typeof pkg?.name === 'string' ? pkg.name.trim() : '';
+	return name || id;
 }
 
 /**
@@ -289,13 +442,16 @@ export function collectExplorerCommands(extensions: readonly ExtensionContributi
 			continue;
 		}
 
+		const groupLabel = resolveExtensionDisplayName(extension.packageJson, extension.id, extension.nls);
+		const contributed: ExplorerCommand[] = [];
+
 		for (const item of explorerMenu) {
 			const command = readRecord(item)?.command;
 			if (typeof command !== 'string' || !command.trim() || seen.has(command)) {
 				continue;
 			}
 			seen.add(command);
-			collected.push({
+			contributed.push({
 				id: command,
 				// 扩展贡献的命令保留原作者语言，标题缺失/未本地化时做派生，不给 command id
 				label: resolveCommandLabel(rawCommandTitle(contributes, command), command, extension.nls),
@@ -305,7 +461,19 @@ export function collectExplorerCommands(extensions: readonly ExtensionContributi
 				icon: 'extension',
 				// 扩展命令自己决定要不要 uri；只要选中了东西就允许试，失败会可见地报错
 				appliesTo: 'any',
+				groupLabel,
 			});
+		}
+
+		// 同一个扩展里标题撞车时补足区分度：`wispkit.subtree.open` / `wispkit.graph3d.open`
+		// 派生出来都是「Open」，不区分就没法选。用完整 id 派生（去掉发布者段）即可分开。
+		const labelCounts = new Map<string, number>();
+		for (const command of contributed) {
+			labelCounts.set(command.label, (labelCounts.get(command.label) ?? 0) + 1);
+		}
+		for (const command of contributed) {
+			const duplicated = (labelCounts.get(command.label) ?? 0) > 1;
+			collected.push(duplicated ? { ...command, label: humanizeCommandIdFull(command.id) } : command);
 		}
 	}
 
@@ -342,23 +510,106 @@ export function filterAvailableCommands(
 	return result;
 }
 
-/** 按 `COMMAND_GROUP_ORDER` 归组，空组直接丢掉（界面上不留空标题）。 */
-export function groupCommands(
-	commands: readonly ExplorerCommand[],
-): Array<{ group: CommandGroup; label: string; commands: ExplorerCommand[] }> {
-	const buckets = new Map<CommandGroup, ExplorerCommand[]>();
+/** 一个渲染分组。`key` 全局唯一（扩展分组用 `extension:<id>`），前端拿它做 DOM 标识。 */
+export interface CommandGroupBucket {
+	readonly group: CommandGroup;
+	readonly key: string;
+	readonly label: string;
+	readonly commands: ExplorerCommand[];
+}
+
+/**
+ * 按 `COMMAND_GROUP_ORDER` 归组，空组直接丢掉（界面上不留空标题）。
+ *
+ * `extension` 组会**再按扩展拆开**：所有扩展的命令挤在一个「扩展提供」标题下时，
+ * 根本看不出哪条来自谁。拆开后每组标题就是扩展的显示名。
+ *
+ * 不给 `locale` 时标题保持中文原文（测试与纯逻辑调用用这个行为）。
+ */
+export function groupCommands(commands: readonly ExplorerCommand[], locale?: Locale): CommandGroupBucket[] {
+	const buckets = new Map<string, ExplorerCommand[]>();
+	const order: string[] = [];
+
 	for (const command of commands) {
-		const bucket = buckets.get(command.group);
+		const key = command.group === 'extension' && command.source ? `extension:${command.source}` : command.group;
+		const bucket = buckets.get(key);
 		if (bucket) {
 			bucket.push(command);
 		} else {
-			buckets.set(command.group, [command]);
+			buckets.set(key, [command]);
+			order.push(key);
 		}
 	}
 
-	return COMMAND_GROUP_ORDER
-		.filter(group => (buckets.get(group)?.length ?? 0) > 0)
-		.map(group => ({ group, label: COMMAND_GROUP_LABELS[group], commands: buckets.get(group) as ExplorerCommand[] }));
+	const sorted: string[] = [];
+	for (const group of COMMAND_GROUP_ORDER) {
+		if (group !== 'extension') {
+			if (buckets.has(group)) {
+				sorted.push(group);
+			}
+			continue;
+		}
+		// 扩展分组按命令出现的顺序排在「扩展提供」的位置上
+		for (const key of order) {
+			if (key.startsWith('extension:')) {
+				sorted.push(key);
+			}
+		}
+	}
+	// 兜底：理论上不会有落单的 key，真有也不能静默丢掉
+	for (const key of order) {
+		if (!sorted.includes(key)) {
+			sorted.push(key);
+		}
+	}
+
+	return sorted.map(key => {
+		const bucket = buckets.get(key) as ExplorerCommand[];
+		const group = key.startsWith('extension:') ? 'extension' as CommandGroup : key as CommandGroup;
+		return { group, key, label: groupLabelFor(group, key, bucket, locale), commands: bucket };
+	});
+}
+
+function groupLabelFor(
+	group: CommandGroup,
+	key: string,
+	commands: readonly ExplorerCommand[],
+	locale?: Locale,
+): string {
+	const custom = commands[0]?.groupLabel;
+	if (custom) {
+		return custom;
+	}
+	if (key.startsWith('extension:')) {
+		return key.slice('extension:'.length);
+	}
+	const chinese = COMMAND_GROUP_LABELS[group];
+	return locale ? translate(locale, chinese) : chinese;
+}
+
+/**
+ * 把 `native` / `builtin` 命令上写死的中文词条翻译成目标语言。
+ *
+ * `extension` 命令**不翻**：它们的标题来自各自扩展的 nls，已经是用户的语言，
+ * 再拿中文查表只会查不到、反而把正确标题覆盖掉。
+ */
+export function localizeCommands(commands: readonly ExplorerCommand[], locale: Locale): ExplorerCommand[] {
+	return commands.map(command => {
+		if (command.kind === 'extension') {
+			return command;
+		}
+		const children = command.children?.map(child => ({
+			...child,
+			label: translate(locale, child.label),
+			...(child.description === undefined ? {} : { description: translate(locale, child.description) }),
+		}));
+		return {
+			...command,
+			label: translate(locale, command.label),
+			...(command.disabledReason === undefined ? {} : { disabledReason: translate(locale, command.disabledReason) }),
+			...(children === undefined ? {} : { children }),
+		};
+	});
 }
 
 /** 选中项的形状 —— 判断命令适不适用只需要这两个事实。 */
