@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/media/subtree.css">
+<title>hover probe</title>
+<style>
+	body { margin: 0; background: #1e1e1e; color: #ccc; font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<script type="module">
+import { createContextMenu } from '/media/shared/contextmenu.js';
+
+const fired = [];
+const menu = createContextMenu();
+
+const ITEMS = [
+	{ label: '打开', icon: 'open', run: () => fired.push('打开') },
+	{
+		label: '系统终端打开', icon: 'terminal', children: [
+			{ label: '命令提示符 (cmd)', icon: 'terminal', run: () => fired.push('cmd') },
+			{ label: 'PowerShell', icon: 'terminal', run: () => fired.push('powershell') },
+			{ label: '命令提示符 (管理员)', icon: 'terminal', run: () => fired.push('cmd-admin') },
+			{ label: 'PowerShell (管理员)', icon: 'terminal', run: () => fired.push('powershell-admin') },
+		]
+	},
+];
+
+menu.open(ITEMS, 40, 40);
+
+window.__probe = {
+	fired,
+	open: () => menu.isOpen,
+	reopen: () => menu.open(ITEMS, 40, 40),
+	submenuLabels: () => {
+		const el = document.querySelector('.wispkit-submenu');
+		return el ? Array.from(el.querySelectorAll('.wispkit-menu-label')).map(n => n.textContent) : null;
+	},
+	rectOf: label => {
+		const items = Array.from(document.querySelectorAll('.wispkit-menu-item'));
+		const el = items.find(i => i.querySelector('.wispkit-menu-label')?.textContent === label);
+		if (!el) {
+			return null;
+		}
+		const r = el.getBoundingClientRect();
+		return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+	},
+};
+window.__probeReady = true;
+</script>
+</body>
+</html>

@@ -15,7 +15,7 @@ const COMMANDS = [
 	{ id: 'wispkit.subtree.newFile', label: '新建文件', kind: 'native', source: 'wispkit', group: 'edit', icon: 'new-file', appliesTo: 'folders', disabledReason: '新建文件需要选中一个文件夹' },
 	{ id: 'copyFilePath', label: '复制绝对路径', kind: 'builtin', source: 'builtin', group: 'path', icon: 'link', appliesTo: 'any' },
 	{ id: 'revealInExplorer', label: '在资源管理器中显示', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'reveal', appliesTo: 'single' },
-	{ id: 'vscode.open', label: '用默认应用打开', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'open', appliesTo: 'files', disabledReason: '文件夹请用「在新窗口打开文件夹」' },
+	{ id: 'vscode.open', label: '用默认应用打开', kind: 'builtin', source: 'builtin', group: 'navigate', icon: 'open', appliesTo: 'files', disabledReason: '文件夹请用「在 VS Code 中打开」' },
 	{
 		id: 'wispkit.subtree.systemTerminal', label: '系统终端打开', kind: 'native', source: 'wispkit', group: 'navigate', icon: 'terminal',
 		appliesTo: 'single',
@@ -194,6 +194,74 @@ describe('子树浏览：系统终端二级菜单与默认应用打开', () => {
 		api.closeContextMenu();
 		api.openContextMenu(FILE);
 		assert.strictEqual(api.contextMenu().disabled.includes('用默认应用打开'), false);
+	});
+});
+
+/**
+ * 指针轨迹是真实用户唯一的操作方式，而 `openContextSubmenu` 走的是 `click()` ——
+ * 所以「鼠标滑过去子菜单就没」这个缺陷此前一条测试都测不到。这里按真实顺序
+ * 派发 `pointerenter` / `pointerleave`，把两条路径都钉住。
+ */
+function firePointer(target: any, type: string): void {
+	target.dispatchEvent(new (globalThis as any).window.Event(type));
+}
+
+function settle(ms = 320): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function menuItemElement(dom: JSDOM, label: string): any {
+	return Array.from(dom.window.document.querySelectorAll('.wispkit-menu-item'))
+		.find(element => element.querySelector('.wispkit-menu-label')?.textContent === label);
+}
+
+describe('二级菜单的指针交互', () => {
+	it('指针从条目滑进子菜单时，子菜单必须还在', async () => {
+		const { dom, api } = setupSubtree();
+		api.openContextMenu(FILE);
+		const parent = menuItemElement(dom, '系统终端打开');
+		assert.ok(parent, '右键菜单里应有「系统终端打开」');
+
+		firePointer(parent, 'pointerenter');
+		const submenu = dom.window.document.querySelector('.wispkit-submenu');
+		assert.ok(submenu, '指针进入带子项的条目应展开子菜单');
+
+		// 真实轨迹：离开条目 → 落到子菜单上。子菜单是 body 上的兄弟节点，
+		// 这两步之间必然先触发条目的 pointerleave。
+		firePointer(parent, 'pointerleave');
+		firePointer(submenu, 'pointerenter');
+		await settle();
+
+		assert.ok(dom.window.document.querySelector('.wispkit-submenu'), '指针进入子菜单后不应被关掉');
+		assert.deepStrictEqual(api.contextMenu().submenuLabels, ['命令提示符 (cmd)', 'PowerShell']);
+	});
+
+	it('指针离开子菜单后才延迟关闭，不会一直挂着', async () => {
+		const { dom, api } = setupSubtree();
+		api.openContextMenu(FILE);
+		const parent = menuItemElement(dom, '系统终端打开');
+		firePointer(parent, 'pointerenter');
+		const submenu = dom.window.document.querySelector('.wispkit-submenu');
+
+		firePointer(submenu, 'pointerleave');
+		await settle();
+		assert.strictEqual(dom.window.document.querySelector('.wispkit-submenu'), null, '离开后应关闭');
+	});
+
+	it('指针在条目与子菜单之间来回时不重建子菜单（避免闪烁）', () => {
+		const { dom, api } = setupSubtree();
+		api.openContextMenu(FILE);
+		const parent = menuItemElement(dom, '系统终端打开');
+		firePointer(parent, 'pointerenter');
+		const first = dom.window.document.querySelector('.wispkit-submenu');
+
+		firePointer(parent, 'pointerleave');
+		firePointer(first, 'pointerenter');
+		firePointer(first, 'pointerleave');
+		firePointer(parent, 'pointerenter');
+
+		assert.strictEqual(dom.window.document.querySelector('.wispkit-submenu'), first,
+			'同一条目重复 hover 应复用同一个子菜单元素');
 	});
 });
 

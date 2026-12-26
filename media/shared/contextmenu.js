@@ -6,6 +6,15 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/**
+ * 指针离开带子项的条目后，子菜单延迟这么久才关闭。
+ *
+ * 不能立即关：子菜单是 `body` 上的兄弟节点，不是条目的子节点，所以指针从条目
+ * 滑向子菜单时**必然**先触发条目的 `pointerleave`。立即删除的话，指针落下时
+ * 子菜单已经不在了，用户永远点不到子项 —— 这就是「鼠标一进入子菜单就消失」。
+ */
+const SUBMENU_CLOSE_DELAY = 220;
+
 function makeIcon(doc, name) {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('class', 'wispkit-menu-icon-svg');
@@ -21,12 +30,33 @@ export function createContextMenu(options = {}) {
 	const doc = options.document ?? (typeof document !== 'undefined' ? document : null);
 	let menu = null;
 	let submenu = null;
+	/** 当前子菜单属于哪个条目 —— 同一个条目重复 hover 时只取消待关闭，不重建 DOM。 */
+	let submenuOwner = null;
+	let submenuTimer = null;
+
+	const cancelSubmenuClose = () => {
+		if (submenuTimer !== null) {
+			clearTimeout(submenuTimer);
+			submenuTimer = null;
+		}
+	};
 
 	const closeSubmenu = () => {
+		cancelSubmenuClose();
+		submenuOwner = null;
 		if (submenu) {
 			submenu.remove();
 			submenu = null;
 		}
+	};
+
+	/** 延迟关闭：指针正从条目滑向子菜单时，这段时间里 `pointerenter` 会把它取消掉。 */
+	const scheduleSubmenuClose = () => {
+		cancelSubmenuClose();
+		submenuTimer = setTimeout(() => {
+			submenuTimer = null;
+			closeSubmenu();
+		}, SUBMENU_CLOSE_DELAY);
 	};
 
 	const close = () => {
@@ -113,8 +143,12 @@ export function createContextMenu(options = {}) {
 				item.run?.();
 			});
 			if (children && item.disabled !== true) {
-				button.addEventListener('pointerenter', () => openSubmenu(button, children));
-				button.addEventListener('pointerleave', closeSubmenu);
+				button.addEventListener('pointerenter', () => {
+					// 指针可能是从子菜单滑回来的：先取消待关闭，再确保子菜单在位
+					cancelSubmenuClose();
+					openSubmenu(button, children);
+				});
+				button.addEventListener('pointerleave', scheduleSubmenuClose);
 			}
 			el.appendChild(button);
 		}
@@ -127,12 +161,22 @@ export function createContextMenu(options = {}) {
 	 * 坐标与主菜单同样按视口算（主菜单也是拿指针的 clientX / clientY 当 left / top）。
 	 */
 	const openSubmenu = (button, items) => {
-		closeSubmenu();
 		if (!doc || !items || items.length === 0) {
 			return;
 		}
+		// 同一个条目重复 hover：子菜单已经在位，只把待关闭取消掉，不重建 DOM（重建会闪）
+		if (submenu && submenuOwner === button) {
+			cancelSubmenuClose();
+			return;
+		}
+		closeSubmenu();
 		submenu = renderItems(items);
 		submenu.classList.add('wispkit-submenu');
+		submenuOwner = button;
+		// 子菜单自己是 body 上的兄弟节点：进入时取消待关闭，离开时重新计时，
+		// 否则指针刚滑进来子菜单就没了。
+		submenu.addEventListener('pointerenter', cancelSubmenuClose);
+		submenu.addEventListener('pointerleave', scheduleSubmenuClose);
 		doc.body.appendChild(submenu);
 
 		const anchor = (menu ?? button).getBoundingClientRect();
@@ -204,7 +248,9 @@ export function createContextMenu(options = {}) {
 			return;
 		}
 		const target = event.target;
-		if (target && typeof target.nodeType === 'number' && menu.contains(target)) {
+		// 子菜单也是菜单的一部分：在它里面滚动不该把整个菜单关掉
+		if (target && typeof target.nodeType === 'number'
+			&& (menu.contains(target) || submenu?.contains(target))) {
 			return;
 		}
 		close();
