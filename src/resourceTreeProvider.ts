@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
+import { t } from './i18n';
 import {
 	addFolder,
 	addGroup,
@@ -54,6 +55,7 @@ import { SubtreePanel } from './subtreeProvider';
 import { ComparePanel } from './compareProvider';
 import { launchSystemTerminal } from './resourceTree/systemTerminalLaunch';
 import type { SystemTerminalKind } from './resourceTree/systemTerminal';
+import { openPathWithSystem } from './util/openSystem';
 
 /**
  * 活动栏「自定义资源管理」。
@@ -67,9 +69,6 @@ import type { SystemTerminalKind } from './resourceTree/systemTerminal';
 export const RESOURCE_TREE_VIEW_TYPE = 'wispkit.resourceTree';
 const INTERNAL_MIME = 'application/vnd.code.tree.wispkit.resourcetree';
 const URI_LIST_MIME = 'text/uri-list';
-/** 检测到外部修改时，警告通知里唯一会继续写入的按钮。 */
-const OVERWRITE_EXTERNAL = '覆盖外部修改';
-const CANCEL_SAVE = '取消';
 /** getTreeItem 里发现未命中时，合并成一次微批再补取，避免每个节点各打一次盘。 */
 const STATE_REFRESH_DELAY_MS = 25;
 
@@ -190,12 +189,12 @@ export class ResourceTreeProvider implements
 
 		if (element.type === 'group') {
 			item.iconPath = new vscode.ThemeIcon('folder-library');
-			item.description = element.children.length > 0 ? `${element.children.length} 项` : '';
+			item.description = element.children.length > 0 ? t('{count} 项', { count: element.children.length }) : '';
 			item.tooltip = [
 				element.name,
-				'类型：虚拟分组（只用于命名和归类，不对应磁盘文件夹）',
-				`子项：${element.children.length}`,
-				'点击只提示不能浏览；文件夹节点才对应磁盘目录',
+				t('类型：虚拟分组（只用于命名和归类，不对应磁盘文件夹）'),
+				t('子项：{count}', { count: element.children.length }),
+				t('点击只提示不能浏览；文件夹节点才对应磁盘目录'),
 			].join('\n');
 			// 虚拟组也给 command：单击时明确提示“不能浏览”，而不是毫无反馈。
 			const groupCommand = clickCommandFor(element);
@@ -217,9 +216,9 @@ export class ResourceTreeProvider implements
 		item.description = folderDescription(element.name, state, relative);
 		item.tooltip = [
 			element.name,
-			'类型：文件夹',
-			`路径：${displayStoredPath(element.path, this.folderLikes())}`,
-			`子项：${element.children.length}`,
+			t('类型：文件夹'),
+			t('路径：{path}', { path: displayStoredPath(element.path, this.folderLikes()) }),
+			t('子项：{count}', { count: element.children.length }),
 			folderOpenHint(state),
 		].join('\n');
 		const folderCommand = clickCommandFor(element);
@@ -322,7 +321,7 @@ export class ResourceTreeProvider implements
 		const run = this.loadChain
 			.then(() => this.doReload(notify))
 			.catch(error => {
-				this.showError('刷新资源树失败', error);
+				this.showError(t('刷新资源树失败'), error);
 				return false;
 			});
 		this.loadChain = run.then(() => undefined, () => undefined);
@@ -343,15 +342,15 @@ export class ResourceTreeProvider implements
 			}
 			this.updateViewState();
 			if (notify) {
-				void vscode.window.showWarningMessage('当前没有打开工作区文件夹，资源树没有可保存的 JSON。');
+				void vscode.window.showWarningMessage(t('当前没有打开工作区文件夹，资源树没有可保存的 JSON。'));
 			}
 			return false;
 		}
 		const resolution = currentStorageResolution();
 		if (!resolution.uri) {
-			this.storageMessage = resolution.error ?? '资源树存储路径配置无效。';
+			this.storageMessage = resolution.error ?? t('资源树存储路径配置无效。');
 			this.updateViewState();
-			void vscode.window.showErrorMessage(`资源树配置错误：${this.storageMessage}`);
+			void vscode.window.showErrorMessage(t('资源树配置错误：{detail}', { detail: this.storageMessage }));
 			return false;
 		}
 		const uri = resolution.uri;
@@ -359,14 +358,16 @@ export class ResourceTreeProvider implements
 		try {
 			result = await readStore(uri);
 		} catch (error) {
-			this.showError('刷新资源树失败', error);
+			this.showError(t('刷新资源树失败'), error);
 			return false;
 		}
 		if (result.error) {
 			// 非法 / 不可读的文件不能替换当前树，也不能触发任何写盘。
 			this.storageMessage = result.error;
 			this.updateViewState();
-			void vscode.window.showWarningMessage(`资源树刷新失败：${result.error} 当前树保持不变，文件不会被覆盖。`);
+			void vscode.window.showWarningMessage(t('资源树刷新失败：{error} 当前树保持不变，文件不会被覆盖。', {
+				error: result.error,
+			}));
 			return false;
 		}
 		this.storageUri = uri;
@@ -381,13 +382,18 @@ export class ResourceTreeProvider implements
 		this.updateViewState();
 		if (result.warnings.length > 0) {
 			const preview = result.warnings.slice(0, 3).join('；');
-			void vscode.window.showWarningMessage(`资源树 JSON 有 ${result.warnings.length} 处问题：${preview}`);
+			void vscode.window.showWarningMessage(t('资源树 JSON 有 {count} 处问题：{preview}', {
+				count: result.warnings.length,
+				preview,
+			}));
 		}
 		if (notify) {
 			if (!result.exists) {
-				void vscode.window.showInformationMessage('资源树文件不存在，已按空树显示；第一次编辑时会自动创建。');
+				void vscode.window.showInformationMessage(t('资源树文件不存在，已按空树显示；第一次编辑时会自动创建。'));
 			} else {
-				void vscode.window.showInformationMessage(`资源树已刷新：${countStoreNodes(this.store)} 个节点。`);
+				void vscode.window.showInformationMessage(t('资源树已刷新：{count} 个节点。', {
+					count: countStoreNodes(this.store),
+				}));
 			}
 		}
 		return true;
@@ -401,7 +407,7 @@ export class ResourceTreeProvider implements
 		this.view.message = this.storageMessage
 			?? (this.storageUri
 				? undefined
-				: '请先打开一个工作区文件夹；资源树会保存在第一个工作区的 .WispkitView/resource-tree.json。');
+				: t('请先打开一个工作区文件夹；资源树会保存在第一个工作区的 .WispkitView/resource-tree.json。'));
 	}
 
 	private fire(): void {
@@ -419,7 +425,9 @@ export class ResourceTreeProvider implements
 		const resolution = currentStorageResolution();
 		if (!resolution.uri) {
 			void vscode.window.showErrorMessage(
-				`保存资源树失败：${resolution.error ?? '没有可用的资源树存储位置。'}`,
+				t('保存资源树失败：{detail}', {
+					detail: resolution.error ?? t('没有可用的资源树存储位置。'),
+				}),
 			);
 			return false;
 		}
@@ -434,7 +442,7 @@ export class ResourceTreeProvider implements
 			await writeStore(uri, next);
 		} catch (error) {
 			// 内存树保持不变：没写成功就不能让界面显示「已修改」。
-			this.showError('保存资源树失败（旧文件保持不变）', error);
+			this.showError(t('保存资源树失败（旧文件保持不变）'), error);
 			return false;
 		}
 		this.store = next;
@@ -471,17 +479,20 @@ export class ResourceTreeProvider implements
 		try {
 			result = await readStore(uri);
 		} catch (error) {
-			return { kind: 'modified', detail: `读取失败：${errorText(error)}` };
+			return {
+				kind: 'modified',
+				detail: t('读取失败：{detail}', { detail: errorText(error) }),
+			};
 		}
 		if (result.error) {
 			return { kind: 'modified', detail: result.error };
 		}
 		if (!result.exists) {
-			return { kind: classifyExternalChange(knownText, undefined), detail: '文件已不存在' };
+			return { kind: classifyExternalChange(knownText, undefined), detail: t('文件已不存在') };
 		}
 		const diskText = serializeStore(result.store);
 		const kind = classifyExternalChange(knownText, diskText);
-		return { kind, detail: kind === 'none' ? '' : '内容与扩展上次确认的版本不同' };
+		return { kind, detail: kind === 'none' ? '' : t('内容与扩展上次确认的版本不同') };
 	}
 
 	/**
@@ -495,20 +506,25 @@ export class ResourceTreeProvider implements
 		change: { kind: ExternalChangeKind; detail: string },
 	): Promise<boolean> {
 		const what = change.kind === 'created'
-			? '资源树文件在外部被创建'
+			? t('资源树文件在外部被创建')
 			: change.kind === 'deleted'
-				? '资源树文件已被外部删除'
-				: '资源树文件已被外部修改';
+				? t('资源树文件已被外部删除')
+				: t('资源树文件已被外部修改');
+		// 通知按钮的文案只在这里出现一次，取 t() 后同时用于显示与比较，避免两处不同源。
+		const overwrite = t('覆盖外部修改');
+		const cancel = t('取消');
 		const answer = await vscode.window.showWarningMessage(
-			`${what}（${change.detail}）。继续保存会用当前树覆盖外部内容；`
-				+ '此检查只发生在写入前，外部未保存的编辑之后保存时仍可能覆盖本次写入。',
-			OVERWRITE_EXTERNAL,
-			CANCEL_SAVE,
+			t('{what}（{detail}）。继续保存会用当前树覆盖外部内容；此检查只发生在写入前，外部未保存的编辑之后保存时仍可能覆盖本次写入。', {
+				what,
+				detail: change.detail,
+			}),
+			overwrite,
+			cancel,
 		);
-		if (answer === OVERWRITE_EXTERNAL) {
+		if (answer === overwrite) {
 			return true;
 		}
-		void vscode.window.showInformationMessage('已取消保存：资源树文件保持外部内容。');
+		void vscode.window.showInformationMessage(t('已取消保存：资源树文件保持外部内容。'));
 		return false;
 	}
 
@@ -534,7 +550,7 @@ export class ResourceTreeProvider implements
 		await this.ensureReady();
 		const result = addGroup(this.store, parentId, name);
 		if (!result.node) {
-			void vscode.window.showWarningMessage('无法新建分组：已达到节点数量或层级上限。');
+			void vscode.window.showWarningMessage(t('无法新建分组：已达到节点数量或层级上限。'));
 			return undefined;
 		}
 		if (!await this.commit(result.store)) {
@@ -552,7 +568,7 @@ export class ResourceTreeProvider implements
 		await this.ensureReady();
 		const result = addFolder(this.store, parentId, name, path);
 		if (!result.node) {
-			void vscode.window.showWarningMessage('无法添加文件夹：路径为空或已达到节点数量 / 层级上限。');
+			void vscode.window.showWarningMessage(t('无法添加文件夹：路径为空或已达到节点数量 / 层级上限。'));
 			return undefined;
 		}
 		if (!await this.commit(result.store)) {
@@ -579,7 +595,7 @@ export class ResourceTreeProvider implements
 			}
 		}
 		if (created === 0) {
-			void vscode.window.showWarningMessage('没有添加任何文件夹（路径为空或达到上限）。');
+			void vscode.window.showWarningMessage(t('没有添加任何文件夹（路径为空或达到上限）。'));
 			return 0;
 		}
 		if (!await this.commit(next)) {
@@ -615,7 +631,7 @@ export class ResourceTreeProvider implements
 		await this.ensureReady();
 		const next = moveNode(this.store, id, targetParentId);
 		if (next === this.store) {
-			void vscode.window.showWarningMessage('无法移动：目标不能是节点自身或它的子节点。');
+			void vscode.window.showWarningMessage(t('无法移动：目标不能是节点自身或它的子节点。'));
 			return false;
 		}
 		const ok = await this.commit(next);
@@ -632,7 +648,7 @@ export class ResourceTreeProvider implements
 			next = moveNode(next, id, targetParentId);
 		}
 		if (next === this.store) {
-			void vscode.window.showWarningMessage('没有可移动的节点（目标可能位于节点自身内部）。');
+			void vscode.window.showWarningMessage(t('没有可移动的节点（目标可能位于节点自身内部）。'));
 			return false;
 		}
 		return this.commit(next);
@@ -735,12 +751,15 @@ export class ResourceTreeProvider implements
 			});
 		}
 		if (items.length === 0) {
-			void vscode.window.showWarningMessage('拖入的内容里没有可添加的文件夹。');
+			void vscode.window.showWarningMessage(t('拖入的内容里没有可添加的文件夹。'));
 			return;
 		}
 		const created = await this.createFolders(targetId, items);
 		if (skipped > 0) {
-			void vscode.window.showWarningMessage(`已添加 ${created} 个文件夹，跳过 ${skipped} 个非文件夹条目。`);
+			void vscode.window.showWarningMessage(t('已添加 {created} 个文件夹，跳过 {skipped} 个非文件夹条目。', {
+				created,
+				skipped,
+			}));
 		}
 	}
 
@@ -774,21 +793,23 @@ function run(action: (...args: any[]) => Promise<void>): (...args: any[]) => voi
 	return (...args: any[]) => {
 		void action(...args).catch(error => {
 			console.error('[wispkit-resource-tree] command failed:', error);
-			void vscode.window.showErrorMessage(`操作失败：${error instanceof Error ? error.message : String(error)}`);
+			void vscode.window.showErrorMessage(t('操作失败：{detail}', {
+				detail: error instanceof Error ? error.message : String(error),
+			}));
 		});
 	};
 }
 
 function validateName(value: string): string | undefined {
-	return value.trim().length === 0 ? '名称不能为空' : undefined;
+	return value.trim().length === 0 ? t('名称不能为空') : undefined;
 }
 
 async function addGroupCommand(deps: CommandDeps, arg?: unknown): Promise<void> {
 	const parent = containerArg(arg);
 	const name = await vscode.window.showInputBox({
-		title: parent ? `在「${parent.name}」下新建虚拟组` : '新建虚拟组',
-		prompt: '虚拟组只用于命名和分组，不对应磁盘文件夹',
-		value: '新建分组',
+		title: parent ? t('在「{name}」下新建虚拟组', { name: parent.name }) : t('新建虚拟组'),
+		prompt: t('虚拟组只用于命名和分组，不对应磁盘文件夹'),
+		value: t('新建分组'),
 		validateInput: validateName,
 	});
 	if (name === undefined) {
@@ -803,8 +824,8 @@ async function addFolderCommand(deps: CommandDeps, arg?: unknown): Promise<void>
 		canSelectFiles: false,
 		canSelectFolders: true,
 		canSelectMany: true,
-		title: parent ? `添加文件夹到「${parent.name}」` : '添加文件夹到自定义资源管理',
-		openLabel: '添加文件夹',
+		title: parent ? t('添加文件夹到「{name}」', { name: parent.name }) : t('添加文件夹到自定义资源管理'),
+		openLabel: t('添加文件夹'),
 		defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
 	});
 	if (!picked || picked.length === 0) {
@@ -827,8 +848,8 @@ async function addFolderCommand(deps: CommandDeps, arg?: unknown): Promise<void>
 		let name = base;
 		if (picked.length === 1) {
 			const input = await vscode.window.showInputBox({
-				title: '文件夹显示名称',
-				prompt: '只影响树里的显示名，不会重命名磁盘文件夹',
+				title: t('文件夹显示名称'),
+				prompt: t('只影响树里的显示名，不会重命名磁盘文件夹'),
 				value: base,
 				validateInput: validateName,
 			});
@@ -840,12 +861,15 @@ async function addFolderCommand(deps: CommandDeps, arg?: unknown): Promise<void>
 		items.push({ name, path: toStoredPath(uri.fsPath || uri.path, deps.provider.folderLikes()) });
 	}
 	if (items.length === 0) {
-		void vscode.window.showWarningMessage('选择的内容里没有可添加的文件夹。');
+		void vscode.window.showWarningMessage(t('选择的内容里没有可添加的文件夹。'));
 		return;
 	}
 	const created = await deps.provider.createFolders(parent?.id ?? null, items);
 	if (skipped > 0) {
-		void vscode.window.showWarningMessage(`已添加 ${created} 个文件夹，跳过 ${skipped} 个非文件夹条目。`);
+		void vscode.window.showWarningMessage(t('已添加 {created} 个文件夹，跳过 {skipped} 个非文件夹条目。', {
+			created,
+			skipped,
+		}));
 	}
 }
 
@@ -861,33 +885,36 @@ async function addFolderFromExplorerCommand(deps: CommandDeps, ...args: unknown[
 			}
 		},
 		promptName: async (defaultName: string) => vscode.window.showInputBox({
-			title: '添加到自定义资源管理',
-			prompt: '显示名称（不会重命名磁盘文件夹）',
+			title: t('添加到自定义资源管理'),
+			prompt: t('显示名称（不会重命名磁盘文件夹）'),
 			value: defaultName,
 			validateInput: validateName,
 		}),
 	});
 	switch (plan.kind) {
 		case 'no-selection':
-			void vscode.window.showInformationMessage('请从资源管理器右键一个文件夹再使用此命令。');
+			void vscode.window.showInformationMessage(t('请从资源管理器右键一个文件夹再使用此命令。'));
 			return;
 		case 'invalid-single':
-			void vscode.window.showWarningMessage('只能添加文件夹。');
+			void vscode.window.showWarningMessage(t('只能添加文件夹。'));
 			return;
 		case 'stat-failed':
-			void vscode.window.showWarningMessage(`无法读取文件夹：${plan.message}`);
+			void vscode.window.showWarningMessage(t('无法读取文件夹：{message}', { message: plan.message }));
 			return;
 		case 'no-folders':
-			void vscode.window.showWarningMessage('选择的内容里没有可添加的文件夹。');
+			void vscode.window.showWarningMessage(t('选择的内容里没有可添加的文件夹。'));
 			return;
 		case 'cancelled':
 			return;
 		case 'ready': {
 			const created = await deps.provider.createFolders(null, plan.items);
 			if (plan.skipped > 0) {
-				void vscode.window.showWarningMessage(`已添加 ${created} 个文件夹，跳过 ${plan.skipped} 个非文件夹条目。`);
+				void vscode.window.showWarningMessage(t('已添加 {created} 个文件夹，跳过 {skipped} 个非文件夹条目。', {
+					created,
+					skipped: plan.skipped,
+				}));
 			} else if (created > 1) {
-				void vscode.window.showInformationMessage(`已添加 ${created} 个文件夹。`);
+				void vscode.window.showInformationMessage(t('已添加 {created} 个文件夹。', { created }));
 			}
 			return;
 		}
@@ -900,8 +927,8 @@ async function renameCommand(deps: CommandDeps, arg?: unknown): Promise<void> {
 		return;
 	}
 	const name = await vscode.window.showInputBox({
-		title: `重命名「${node.name}」`,
-		prompt: node.type === 'folder' ? '只改树里的显示名，不会重命名磁盘文件夹' : '虚拟组名称',
+		title: t('重命名「{name}」', { name: node.name }),
+		prompt: node.type === 'folder' ? t('只改树里的显示名，不会重命名磁盘文件夹') : t('虚拟组名称'),
 		value: node.name,
 		validateInput: validateName,
 	});
@@ -917,13 +944,16 @@ async function removeCommand(deps: CommandDeps, arg?: unknown): Promise<void> {
 		return;
 	}
 	const count = countNodes(node);
-	const detail = count > 1 ? `「${node.name}」及其 ${count - 1} 个子节点` : `「${node.name}」`;
+	const detail = count > 1
+		? t('「{name}」及其 {count} 个子节点', { name: node.name, count: count - 1 })
+		: t('「{name}」', { name: node.name });
+	const confirmDelete = t('删除');
 	const answer = await vscode.window.showWarningMessage(
-		`确定从自定义资源管理中删除${detail}？不会删除磁盘上的任何文件。`,
+		t('确定从自定义资源管理中删除{detail}？不会删除磁盘上的任何文件。', { detail }),
 		{ modal: true },
-		'删除',
+		confirmDelete,
 	);
-	if (answer !== '删除') {
+	if (answer !== confirmDelete) {
 		return;
 	}
 	await deps.provider.remove(node.id);
@@ -940,8 +970,8 @@ async function moveToCommand(deps: CommandDeps, arg?: unknown): Promise<void> {
 	}
 	const store = deps.provider.getStore();
 	const items: MovePick[] = [{
-		label: '$(home) 根目录',
-		description: '移到资源树最外层',
+		label: t('$(home) 根目录'),
+		description: t('移到资源树最外层'),
 		targetId: null,
 	}];
 	for (const entry of flattenContainers(store)) {
@@ -955,8 +985,8 @@ async function moveToCommand(deps: CommandDeps, arg?: unknown): Promise<void> {
 		});
 	}
 	const picked = await vscode.window.showQuickPick(items, {
-		title: `移动「${node.name}」到…`,
-		placeHolder: '选择目标分组 / 文件夹',
+		title: t('移动「{name}」到…', { name: node.name }),
+		placeHolder: t('选择目标分组 / 文件夹'),
 		matchOnDescription: true,
 	});
 	if (!picked) {
@@ -991,12 +1021,12 @@ function folderPath(
 	action: string,
 ): string | undefined {
 	if (node.type !== 'folder') {
-		void vscode.window.showInformationMessage(`虚拟分组不对应真实文件夹，不能${action}。`);
+		void vscode.window.showInformationMessage(t('虚拟分组不对应真实文件夹，不能{action}。', { action }));
 		return undefined;
 	}
 	const resolved = resolveStoredPath(node.path, likes);
 	if (!resolved) {
-		void vscode.window.showWarningMessage(`无法解析路径「${node.path}」；请检查工作区是否匹配。`);
+		void vscode.window.showWarningMessage(t('无法解析路径「{path}」；请检查工作区是否匹配。', { path: node.path }));
 		return undefined;
 	}
 	return resolved;
@@ -1024,15 +1054,15 @@ async function folderTarget(
 		if ((stat.type & vscode.FileType.SymbolicLink)
 			&& !(stat.type & vscode.FileType.Directory)
 			&& !(stat.type & vscode.FileType.File)) {
-			void vscode.window.showWarningMessage(`链接已断开（目标不存在）：${resolved}`);
+			void vscode.window.showWarningMessage(t('链接已断开（目标不存在）：{path}', { path: resolved }));
 			return undefined;
 		}
 		if (!(stat.type & vscode.FileType.Directory)) {
-			void vscode.window.showWarningMessage('目标路径不是文件夹。');
+			void vscode.window.showWarningMessage(t('目标路径不是文件夹。'));
 			return undefined;
 		}
 	} catch {
-		void vscode.window.showWarningMessage(`文件夹不存在：${resolved}`);
+		void vscode.window.showWarningMessage(t('文件夹不存在：{path}', { path: resolved }));
 		return undefined;
 	}
 	return uri;
@@ -1043,7 +1073,7 @@ async function openFolderCommand(deps: CommandDeps, arg?: unknown): Promise<void
 	if (!node) {
 		return;
 	}
-	const uri = await folderTarget(node, deps.provider.folderLikes(), '浏览');
+	const uri = await folderTarget(node, deps.provider.folderLikes(), t('浏览'));
 	if (!uri) {
 		return;
 	}
@@ -1062,7 +1092,7 @@ async function openTerminalCommand(deps: CommandDeps, arg?: unknown): Promise<vo
 	if (!node) {
 		return;
 	}
-	const uri = await folderTarget(node, deps.provider.folderLikes(), '打开终端');
+	const uri = await folderTarget(node, deps.provider.folderLikes(), t('打开终端'));
 	if (!uri) {
 		return;
 	}
@@ -1084,12 +1114,12 @@ async function copyPathCommand(deps: CommandDeps, arg?: unknown): Promise<void> 
 	if (!node) {
 		return;
 	}
-	const path = folderPath(node, deps.provider.folderLikes(), '复制路径');
+	const path = folderPath(node, deps.provider.folderLikes(), t('复制路径'));
 	if (!path) {
 		return;
 	}
 	await vscode.env.clipboard.writeText(path);
-	void vscode.window.showInformationMessage(`已复制路径：${path}`);
+	void vscode.window.showInformationMessage(t('已复制路径：{path}', { path }));
 }
 
 /**
@@ -1103,14 +1133,14 @@ async function openInVSCodeCommand(deps: CommandDeps, arg?: unknown): Promise<vo
 	if (!node) {
 		return;
 	}
-	const uri = await folderTarget(node, deps.provider.folderLikes(), '在 VS Code 中打开');
+	const uri = await folderTarget(node, deps.provider.folderLikes(), t('在 VS Code 中打开'));
 	if (!uri) {
 		return;
 	}
 	try {
 		await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: true });
 	} catch (error) {
-		void vscode.window.showErrorMessage(`在 VS Code 中打开失败：${errorText(error)}`);
+		void vscode.window.showErrorMessage(t('在 VS Code 中打开失败：{detail}', { detail: errorText(error) }));
 	}
 }
 
@@ -1120,13 +1150,17 @@ async function openInSystemExplorerCommand(deps: CommandDeps, arg?: unknown): Pr
 	if (!node) {
 		return;
 	}
-	const uri = await folderTarget(node, deps.provider.folderLikes(), '在系统资源管理器中打开');
+	const uri = await folderTarget(node, deps.provider.folderLikes(), t('在系统资源管理器中打开'));
 	if (!uri) {
 		return;
 	}
-	const opened = await vscode.env.openExternal(uri);
-	if (!opened) {
-		void vscode.window.showWarningMessage(`无法打开系统资源管理器：${uri.fsPath}`);
+	try {
+		await openPathWithSystem(uri.fsPath);
+	} catch (error) {
+		void vscode.window.showWarningMessage(t('无法打开系统资源管理器：{path}（{detail}）', {
+			path: uri.fsPath,
+			detail: errorText(error),
+		}));
 	}
 }
 
@@ -1140,13 +1174,13 @@ async function systemTerminalCommand(
 	if (!node) {
 		return;
 	}
-	const uri = await folderTarget(node, deps.provider.folderLikes(), '用系统终端打开');
+	const uri = await folderTarget(node, deps.provider.folderLikes(), t('用系统终端打开'));
 	if (!uri) {
 		return;
 	}
 	const outcome = await launchSystemTerminal(kind, uri.fsPath);
 	if (!outcome.ok) {
-		void vscode.window.showWarningMessage(`打开系统终端失败：${outcome.message}`);
+		void vscode.window.showWarningMessage(t('打开系统终端失败：{message}', { message: outcome.message }));
 	}
 }
 
@@ -1165,10 +1199,10 @@ async function compareBrowseCommand(deps: CommandDeps): Promise<void> {
 async function exportCommand(deps: CommandDeps): Promise<void> {
 	const first = vscode.workspace.workspaceFolders?.[0];
 	const target = await vscode.window.showSaveDialog({
-		title: '导出自定义资源管理',
+		title: t('导出自定义资源管理'),
 		filters: { JSON: ['json'] },
 		defaultUri: first ? vscode.Uri.joinPath(first.uri, 'wispkit-resource-tree.json') : undefined,
-		saveLabel: '导出',
+		saveLabel: t('导出'),
 	});
 	if (!target) {
 		return;
@@ -1176,10 +1210,12 @@ async function exportCommand(deps: CommandDeps): Promise<void> {
 	try {
 		await writeTextAtomically(target, serializeStore(deps.provider.getStore()));
 	} catch (error) {
-		void vscode.window.showErrorMessage(`导出失败：${errorText(error)}`);
+		void vscode.window.showErrorMessage(t('导出失败：{detail}', { detail: errorText(error) }));
 		return;
 	}
-	void vscode.window.showInformationMessage(`资源树已导出到 ${vscode.workspace.asRelativePath(target, false)}。`);
+	void vscode.window.showInformationMessage(t('资源树已导出到 {path}。', {
+		path: vscode.workspace.asRelativePath(target, false),
+	}));
 }
 
 async function importCommand(deps: CommandDeps): Promise<void> {
@@ -1187,9 +1223,9 @@ async function importCommand(deps: CommandDeps): Promise<void> {
 		canSelectFiles: true,
 		canSelectFolders: false,
 		canSelectMany: false,
-		title: '导入自定义资源管理 JSON',
+		title: t('导入自定义资源管理 JSON'),
 		filters: { JSON: ['json'] },
-		openLabel: '导入',
+		openLabel: t('导入'),
 	});
 	if (!picked || picked.length === 0) {
 		return;
@@ -1199,29 +1235,34 @@ async function importCommand(deps: CommandDeps): Promise<void> {
 	try {
 		text = decodeStoreText(await vscode.workspace.fs.readFile(source));
 	} catch (error) {
-		void vscode.window.showErrorMessage(`读取导入文件失败：${errorText(error)}`);
+		void vscode.window.showErrorMessage(t('读取导入文件失败：{detail}', { detail: errorText(error) }));
 		return;
 	}
 	const plan = planImport(text, countStoreNodes(deps.provider.getStore()));
 	if (!plan.ok || !plan.store) {
 		// 解析失败时在确认框之前就返回：当前树完全不动。
-		void vscode.window.showErrorMessage(`导入失败：${plan.error ?? '文件内容无法解析。'}`);
+		void vscode.window.showErrorMessage(t('导入失败：{detail}', {
+			detail: plan.error ?? t('文件内容无法解析。'),
+		}));
 		return;
 	}
 	if (plan.warningMessage) {
 		// 先让用户看到修复说明，再弹替换确认。
 		await vscode.window.showWarningMessage(plan.warningMessage);
 	}
+	const confirmImport = t('导入并替换');
 	const answer = await vscode.window.showWarningMessage(
 		plan.confirmMessage ?? '',
 		{ modal: true },
-		'导入并替换',
+		confirmImport,
 	);
-	if (answer !== '导入并替换') {
+	if (answer !== confirmImport) {
 		return;
 	}
 	if (await deps.provider.replaceStore(plan.store)) {
-		void vscode.window.showInformationMessage(`资源树已导入：${plan.nodeCount} 个节点。`);
+		void vscode.window.showInformationMessage(t('资源树已导入：{count} 个节点。', {
+			count: plan.nodeCount,
+		}));
 	}
 }
 
@@ -1236,7 +1277,7 @@ async function importCommand(deps: CommandDeps): Promise<void> {
 async function openStorageCommand(deps: CommandDeps): Promise<void> {
 	const resolution = currentStorageResolution();
 	if (!resolution.uri) {
-		void vscode.window.showWarningMessage(resolution.error ?? '当前没有打开工作区文件夹。');
+		void vscode.window.showWarningMessage(resolution.error ?? t('当前没有打开工作区文件夹。'));
 		return;
 	}
 	const uri = resolution.uri;
@@ -1245,12 +1286,14 @@ async function openStorageCommand(deps: CommandDeps): Promise<void> {
 		stat = await vscode.workspace.fs.stat(uri);
 	} catch (error) {
 		if (!isFileNotFound(error)) {
-			void vscode.window.showErrorMessage(`无法访问资源树文件：${errorText(error)}`);
+			void vscode.window.showErrorMessage(t('无法访问资源树文件：{detail}', { detail: errorText(error) }));
 			return;
 		}
 	}
 	if (stat && (stat.type & vscode.FileType.Directory)) {
-		void vscode.window.showErrorMessage(`资源树路径是一个目录，无法打开：${uri.fsPath || uri.toString()}`);
+		void vscode.window.showErrorMessage(t('资源树路径是一个目录，无法打开：{path}', {
+			path: uri.fsPath || uri.toString(),
+		}));
 		return;
 	}
 	if (!stat) {
@@ -1258,20 +1301,20 @@ async function openStorageCommand(deps: CommandDeps): Promise<void> {
 			await writeStore(uri, deps.provider.getStore());
 			deps.provider.markPersisted();
 		} catch (error) {
-			void vscode.window.showErrorMessage(`无法创建资源树文件：${errorText(error)}`);
+			void vscode.window.showErrorMessage(t('无法创建资源树文件：{detail}', { detail: errorText(error) }));
 			return;
 		}
 	} else if (uri.scheme === 'file') {
 		try {
 			fs.accessSync(uri.fsPath, fs.constants.W_OK);
 		} catch {
-			void vscode.window.showWarningMessage('资源树文件当前不可写（只读或被占用）：可以查看，但保存修改会失败。');
+			void vscode.window.showWarningMessage(t('资源树文件当前不可写（只读或被占用）：可以查看，但保存修改会失败。'));
 		}
 	}
 	try {
 		await vscode.window.showTextDocument(uri, { preview: false });
 	} catch (error) {
-		void vscode.window.showErrorMessage(`无法打开资源树 JSON：${errorText(error)}`);
+		void vscode.window.showErrorMessage(t('无法打开资源树 JSON：{detail}', { detail: errorText(error) }));
 	}
 }
 

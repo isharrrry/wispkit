@@ -62,12 +62,17 @@ export function planSystemOpen(
 /**
  * 启动并立刻脱手：扩展宿主不等目标进程结束。
  * 只有「根本没启动起来」才算失败——目标程序自己退出不是错误。
+ *
+ * **不要加 `detached: true`**：Windows 上它让子进程不属于任何控制台，而
+ * `Start-Process` 在这种 powershell 里会**静默不启动**目标 —— spawn 成功、
+ * 退出码 0、stderr 为空，唯独目标程序不出现。四种选项组合的实测结果只有带
+ * detached 的两种不生效。目标进程本来就不随宿主退出而终止（Windows 上父进程
+ * 退出不会带走子进程），`unref()` 已足够让宿主不被它拖住。
  */
 export async function runSystemOpen(plan: SystemOpenPlan): Promise<void> {
 	await new Promise<void>((resolve, reject) => {
 		const child = spawn(plan.command, [...plan.args], {
 			cwd: plan.cwd,
-			detached: true,
 			stdio: 'ignore',
 			windowsHide: true,
 		});

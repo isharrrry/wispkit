@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { parseShellLink } from '../shellLink/lnk';
+import { decodeAnsiBytes, parseShellLink } from '../shellLink/lnk';
 import type { LnkDetails } from '../shellLink/lnk';
 
 /** LinkCLSID：00021401-0000-0000-C000-000000000046。 */
@@ -135,6 +135,13 @@ function stringData(text: string, unicode: boolean): Buffer {
 	const head = Buffer.alloc(2);
 	head.writeUInt16LE(text.length, 0);
 	return Buffer.concat([head, body]);
+}
+
+/** 同上，但直接给定字节 —— 用来喂 GBK / 其它非法 UTF-8 的非 Unicode 串。 */
+function stringDataBytes(bytes: Buffer, count: number): Buffer {
+	const head = Buffer.alloc(2);
+	head.writeUInt16LE(count, 0);
+	return Buffer.concat([head, bytes]);
 }
 
 function extraBlock(signature: number, body: Buffer): Buffer {
@@ -328,6 +335,17 @@ describe('shellLink/lnk', () => {
 			assert.equal(details.iconLocation, 'C:\\icons\\b.ico');
 			assert.equal(details.header.flags.isUnicode, false);
 		});
+
+		it('非 Unicode 模式按系统代码页（GBK）解出中文名称', () => {
+			const gbk = Buffer.from([0xc8, 0xed, 0xbc, 0xfe]);
+			const details = expectOk(assemble(
+				buildHeader({ flags: FLAG_HAS_NAME }),
+				stringDataBytes(gbk, gbk.length),
+				TERMINAL_BLOCK,
+			));
+			assert.equal(details.name, '软件');
+			assert.equal(details.header.flags.isUnicode, false);
+		});
 	});
 
 	describe('ExtraData', () => {
@@ -423,5 +441,41 @@ describe('shellLink/lnk', () => {
 			assert.equal(folderFlag('C:\\', 'a.txt'), false);
 			assert.equal(folderFlag('C:\\dir\\', 'b.tar.gz'), false);
 		});
+	});
+});
+
+describe('shellLink/decodeAnsiBytes', () => {
+	it('GBK 字节解成中文', () => {
+		assert.equal(decodeAnsiBytes(Buffer.from([0xc8, 0xed, 0xbc, 0xfe])), '软件');
+	});
+
+	it('纯 ASCII 原样返回', () => {
+		assert.equal(decodeAnsiBytes(Buffer.from('C:\\Windows\\notepad.exe', 'latin1')), 'C:\\Windows\\notepad.exe');
+	});
+
+	it('合法 UTF-8 按 UTF-8 解', () => {
+		assert.equal(decodeAnsiBytes(Buffer.from('软件', 'utf8')), '软件');
+	});
+
+	it('干净装成 UTF-8 不会被误判成 GBK', () => {
+		const text = '软件设计说明（SDD）';
+		assert.equal(decodeAnsiBytes(Buffer.from(text, 'utf8')), text);
+	});
+
+	it('非法字节序列不抛异常', () => {
+		for (const bytes of [[0xff], [0xff, 0xfe, 0x00], [0x80, 0x80], [0xc8, 0xed, 0xff]]) {
+			assert.doesNotThrow(() => decodeAnsiBytes(Buffer.from(bytes)));
+			assert.equal(typeof decodeAnsiBytes(Buffer.from(bytes)), 'string');
+		}
+	});
+
+	it('不是合法 GBK 的单字节拉丁文本回退 latin1，而不是变成替换符', () => {
+		// 西语 Windows 的 ANSI 代码页是 cp1252：é 是单字节 0xE9，按非 fatal 的 GBK 解会得到 `�`
+		assert.equal(decodeAnsiBytes(Buffer.from([0xe9])), 'é');
+		assert.equal(decodeAnsiBytes(Buffer.from('café', 'latin1')), 'café');
+	});
+
+	it('空字节返回空串', () => {
+		assert.equal(decodeAnsiBytes(new Uint8Array(0)), '');
 	});
 });

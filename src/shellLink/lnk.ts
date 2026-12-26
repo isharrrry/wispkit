@@ -4,6 +4,8 @@
  * 任何越界或结构异常都返回 ok:false，绝不抛异常。
  */
 
+import { t } from '../i18n';
+
 export interface LnkFlags {
 	readonly hasLinkTargetIDList: boolean;
 	readonly hasLinkInfo: boolean;
@@ -101,7 +103,7 @@ function fail(message: string): never {
  */
 function need(buffer: Uint8Array, offset: number, size: number, limit: number, what: string): void {
 	if (offset < 0 || size < 0 || offset + size > limit) {
-		fail(`${what} 越界：偏移 ${offset}、长度 ${size}，上界 ${limit}`);
+		fail(t('{what} 越界：偏移 {offset}、长度 {size}，上界 {limit}', { what, offset, size, limit }));
 	}
 }
 
@@ -140,13 +142,45 @@ function filetimeToIso(value: bigint): string | undefined {
 	return new Date(Number(milliseconds)).toISOString();
 }
 
-/** ANSI 串按 latin1 解码 —— .lnk 里的"ANSI"是当前代码页，用 utf8 会毁掉非 ASCII 字节。 */
+function tryDecode(bytes: Uint8Array, encoding: string, fatal: boolean): string | undefined {
+	try {
+		return new TextDecoder(encoding, fatal ? { fatal: true } : undefined).decode(bytes);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * ANSI 串解码。`.lnk` 里的 "ANSI" 字符串是**系统 ANSI 代码页**（中文 Windows 为 GBK / cp936），
+ * 不是 latin1 —— 按 latin1 读会把「软件设计说明（SDD）」解成 `Èí¼þÉè¼ÆËµÃ÷£¨SDD£©`。
+ * 顺序：先试 UTF-8（fatal，失败即不合法），再试 GBK（同样 fatal），最后降级 latin1。
+ *
+ * GBK 必须开 fatal：非 fatal 的 GBK 解码器对任何字节序列都能"成功"（非法字节变成
+ * 替换符 `�`），latin1 分支就永远走不到 —— 西语等单字节代码页的文本（`café` 末尾的
+ * `é`）会被解成 `caf�`。开 fatal 后只有真正合法的 GBK 双字节才走 GBK 分支，其余落回 latin1。
+ */
+export function decodeAnsiBytes(bytes: Uint8Array): string {
+	const utf8 = tryDecode(bytes, 'utf-8', true);
+	if (utf8 !== undefined) {
+		return utf8;
+	}
+	const gbk = tryDecode(bytes, 'gbk', true);
+	if (gbk !== undefined) {
+		return gbk;
+	}
+	try {
+		return Buffer.from(bytes).toString('latin1');
+	} catch {
+		return '';
+	}
+}
+
 function readAnsiZ(buffer: Uint8Array, offset: number, limit: number): string {
 	let end = offset;
 	while (end < limit && buffer[end] !== 0) {
 		end += 1;
 	}
-	return Buffer.from(buffer.subarray(offset, end)).toString('latin1');
+	return decodeAnsiBytes(buffer.subarray(offset, end));
 }
 
 function readUtf16Z(buffer: Uint8Array, offset: number, limit: number): string {
@@ -204,7 +238,7 @@ function showCommandName(value: number): string {
 		case 7:
 			return 'SW_SHOWMINNOACTIVE';
 		default:
-			return `未定义(0x${value.toString(16).toUpperCase()})`;
+			return t('未定义(0x{code})', { code: value.toString(16).toUpperCase() });
 	}
 }
 
@@ -228,11 +262,11 @@ function parseHeader(buffer: Uint8Array): LnkHeader {
 	need(buffer, 0, HEADER_SIZE, buffer.length, 'Header');
 	const headerSize = u32(buffer, 0, HEADER_SIZE, 'HeaderSize');
 	if (headerSize !== HEADER_SIZE) {
-		fail(`不是 Shell Link：HeaderSize 为 0x${headerSize.toString(16).toUpperCase()}，应为 0x4C`);
+		fail(t('不是 Shell Link：HeaderSize 为 0x{size}，应为 0x4C', { size: headerSize.toString(16).toUpperCase() }));
 	}
 	for (let index = 0; index < LINK_CLSID.length; index += 1) {
 		if (buffer[4 + index] !== LINK_CLSID[index]) {
-			fail('不是 Shell Link：LinkCLSID 不匹配（期望 00021401-0000-0000-C000-000000000046）');
+			fail(t('不是 Shell Link：LinkCLSID 不匹配（期望 00021401-0000-0000-C000-000000000046）'));
 		}
 	}
 
@@ -268,7 +302,7 @@ interface VolumeIdValue {
 function parseVolumeId(buffer: Uint8Array, start: number, limit: number): VolumeIdValue {
 	const size = u32(buffer, start, limit, 'VolumeIDSize');
 	if (size < 0x10 || start + size > limit) {
-		fail(`VolumeIDSize 异常：0x${size.toString(16).toUpperCase()}`);
+		fail(t('VolumeIDSize 异常：0x{size}', { size: size.toString(16).toUpperCase() }));
 	}
 	const volumeLimit = start + size;
 	const serial = u32(buffer, start + 0x08, volumeLimit, 'VolumeSerialNumber');
@@ -292,7 +326,7 @@ function parseVolumeId(buffer: Uint8Array, start: number, limit: number): Volume
 function parseCommonNetworkRelativeLink(buffer: Uint8Array, start: number, limit: number): string | undefined {
 	const size = u32(buffer, start, limit, 'CommonNetworkRelativeLinkSize');
 	if (size < 0x14 || start + size > limit) {
-		fail(`CommonNetworkRelativeLinkSize 异常：0x${size.toString(16).toUpperCase()}`);
+		fail(t('CommonNetworkRelativeLinkSize 异常：0x{size}', { size: size.toString(16).toUpperCase() }));
 	}
 	const networkLimit = start + size;
 	const netNameOffset = u32(buffer, start + 0x08, networkLimit, 'NetNameOffset');
@@ -310,16 +344,16 @@ function parseCommonNetworkRelativeLink(buffer: Uint8Array, start: number, limit
 function parseLinkInfo(buffer: Uint8Array, start: number): { readonly value: LinkInfoValue; readonly next: number } {
 	const size = u32(buffer, start, buffer.length, 'LinkInfoSize');
 	if (size < 0x1c) {
-		fail(`LinkInfoSize 过小：0x${size.toString(16).toUpperCase()}`);
+		fail(t('LinkInfoSize 过小：0x{size}', { size: size.toString(16).toUpperCase() }));
 	}
 	const limit = start + size;
 	if (limit > buffer.length) {
-		fail(`LinkInfoSize 超出文件长度：0x${size.toString(16).toUpperCase()}`);
+		fail(t('LinkInfoSize 超出文件长度：0x{size}', { size: size.toString(16).toUpperCase() }));
 	}
 
 	const headerSize = u32(buffer, start + 4, limit, 'LinkInfoHeaderSize');
 	if (headerSize !== 0x1c && headerSize !== 0x24) {
-		fail(`LinkInfoHeaderSize 为 0x${headerSize.toString(16).toUpperCase()}，应为 0x1C 或 0x24`);
+		fail(t('LinkInfoHeaderSize 为 0x{size}，应为 0x1C 或 0x24', { size: headerSize.toString(16).toUpperCase() }));
 	}
 
 	const infoFlags = u32(buffer, start + 8, limit, 'LinkInfoFlags');
@@ -370,9 +404,10 @@ function readStringData(buffer: Uint8Array, start: number, isUnicode: boolean): 
 	const count = u16(buffer, start, buffer.length, 'StringData.CountCharacters');
 	const bytes = isUnicode ? count * 2 : count;
 	const bodyStart = start + 2;
-	need(buffer, bodyStart, bytes, buffer.length, 'StringData 内容');
-	const text = Buffer.from(buffer.subarray(bodyStart, bodyStart + bytes))
-		.toString(isUnicode ? 'utf16le' : 'latin1')
+	need(buffer, bodyStart, bytes, buffer.length, t('StringData 内容'));
+	const text = (isUnicode
+		? Buffer.from(buffer.subarray(bodyStart, bodyStart + bytes)).toString('utf16le')
+		: decodeAnsiBytes(buffer.subarray(bodyStart, bodyStart + bytes)))
 		.replace(/\0+$/, '');
 	return { text, next: bodyStart + bytes };
 }
@@ -414,7 +449,7 @@ function parseExtraData(buffer: Uint8Array, start: number): ExtraDataValue {
 		if (blockSize < 8) {
 			break;
 		}
-		need(buffer, cursor, blockSize, buffer.length, 'ExtraData 块');
+		need(buffer, cursor, blockSize, buffer.length, t('ExtraData 块'));
 		const signature = u32(buffer, cursor + 4, buffer.length, 'ExtraData.BlockSignature');
 		const bodyStart = cursor + 8;
 		const bodySize = blockSize - 8;
@@ -447,7 +482,7 @@ function parseOrThrow(buffer: Uint8Array): LnkDetails {
 		const idListSize = u16(buffer, cursor, buffer.length, 'IDListSize');
 		cursor += 2 + idListSize;
 		if (cursor > buffer.length) {
-			fail(`IDListSize 超出文件长度：0x${idListSize.toString(16).toUpperCase()}`);
+			fail(t('IDListSize 超出文件长度：0x{size}', { size: idListSize.toString(16).toUpperCase() }));
 		}
 	}
 
@@ -524,7 +559,7 @@ export function parseShellLink(buffer: Uint8Array): LnkParseResult {
 	} catch (error) {
 		const message = error instanceof LinkFormatError
 			? error.message
-			: `解析失败：${error instanceof Error ? error.message : String(error)}`;
+			: t('解析失败：{reason}', { reason: error instanceof Error ? error.message : String(error) });
 		return { ok: false, error: message };
 	}
 }

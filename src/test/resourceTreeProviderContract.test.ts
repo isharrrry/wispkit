@@ -59,7 +59,8 @@ describe('resourceTreeProvider 文件夹状态 IO 契约', () => {
 		assert.ok(source.includes("executeCommand('vscode.openFolder', uri, { forceNewWindow: true })"),
 			'在 VS Code 中打开必须强制新窗口，不能替换当前工作区');
 		assert.ok(source.includes('vscode.env.clipboard.writeText'), '复制路径必须写系统剪贴板');
-		assert.ok(source.includes('vscode.env.openExternal(uri)'), '系统资源管理器应交给操作系统打开');
+		assert.ok(source.includes('await openPathWithSystem(uri.fsPath)'),
+			'系统资源管理器必须交给操作系统打开（用路径，而不是目录 URI）');
 		assert.ok(source.includes('launchSystemTerminal(kind, uri.fsPath)'), '系统终端必须走统一的启动层');
 	});
 
