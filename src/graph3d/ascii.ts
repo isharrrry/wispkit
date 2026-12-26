@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { GraphEdge, GraphNode, ParsedGraph } from './types';
 
 /**
@@ -328,6 +329,6 @@ export function parseAsciiTree(text: string): ParsedGraph {
 		kind: 'ascii-tree',
 		nodes: commentedNodes,
 		edges,
-		note: nodes.length === 0 ? '代码块里没有解析出树节点。' : undefined,
+		note: nodes.length === 0 ? t('代码块里没有解析出树节点。') : undefined,
 	};
 }

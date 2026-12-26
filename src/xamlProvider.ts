@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import { readXamlViewConfig } from './config';
+import { t } from './i18n';
 import { strictContentSecurityPolicy } from './util/csp';
 import { escapeHtml } from './util/html';
 import { generateNonce } from './util/nonce';
@@ -142,7 +143,7 @@ export class XamlEditorProvider implements vscode.CustomTextEditorProvider {
 					result: {
 						ok: false,
 						errorType: 'RendererMissing',
-						error: `找不到 XAML 渲染器：${executable}\n请在 Wispkit\\tools\\xaml-render 下执行 dotnet build -c Release。`,
+						error: t('找不到 XAML 渲染器：{path}\n请在 Wispkit\\tools\\xaml-render 下执行 dotnet build -c Release。', { path: executable }),
 					},
 				};
 			}
@@ -163,7 +164,7 @@ export class XamlEditorProvider implements vscode.CustomTextEditorProvider {
 			result: {
 				ok: false,
 				errorType: LINKED_XAML_MISSING,
-				error: `${linkedUri.fsPath} 不存在。`,
+				error: t('{path} 不存在。', { path: linkedUri.fsPath }),
 			},
 		});
 
@@ -196,7 +197,7 @@ export class XamlEditorProvider implements vscode.CustomTextEditorProvider {
 		};
 
 		/** 关联 XAML 缺失时覆盖默认那套「x:Class 常见原因」提示。 */
-		const missingHint = `这个视图渲染的是与它同名的 <code>.xaml</code>（<code>${escapeHtml(renderTargetName ?? '')}</code>）。当前找不到该文件，所以右侧没有可渲染的内容；左侧代码不受影响，照常可以编辑与保存。`;
+		const missingHint = t('这个视图渲染的是与它同名的 <code>.xaml</code>（<code>{name}</code>）。当前找不到该文件，所以右侧没有可渲染的内容；左侧代码不受影响，照常可以编辑与保存。', { name: escapeHtml(renderTargetName ?? '') });
 
 		const paint = (rendered: Rendered): void => {
 			webview.html = renderXamlPage({
@@ -226,9 +227,9 @@ export class XamlEditorProvider implements vscode.CustomTextEditorProvider {
 					text,
 				);
 				if (!(await vscode.workspace.applyEdit(edit))) {
-					return { ok: false, error: '编辑被拒绝（文件可能是只读的）' };
+					return { ok: false, error: t('编辑被拒绝（文件可能是只读的）') };
 				}
-				return (await document.save()) ? { ok: true } : { ok: false, error: '保存未完成' };
+				return (await document.save()) ? { ok: true } : { ok: false, error: t('保存未完成') };
 			} catch (error) {
 				return { ok: false, error: error instanceof Error ? error.message : String(error) };
 			}

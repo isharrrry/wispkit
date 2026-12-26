@@ -4,6 +4,8 @@
  * 所有越界与结构异常都收敛成 ok:false，绝不向调用方抛异常。
  */
 
+import { t } from '../i18n';
+
 export interface PeSection {
 	/** 节名（8 字节，NUL 截断后去掉尾部空白）。 */
 	readonly name: string;
@@ -119,7 +121,7 @@ const PE32_PLUS_LAYOUT: OptionalLayout = {
 
 function need(buffer: Uint8Array, offset: number, length: number): void {
 	if (!Number.isInteger(offset) || !Number.isInteger(length) || offset < 0 || length < 0 || offset + length > buffer.length) {
-		throw new PeError(`越界读取：偏移 0x${offset.toString(16)}、长度 ${length}，文件共 ${buffer.length} 字节`);
+		throw new PeError(t('越界读取：偏移 0x{offset}、长度 {length}，文件共 {size} 字节', { offset: offset.toString(16), length, size: buffer.length }));
 	}
 }
 
@@ -175,7 +177,7 @@ function readCString(buffer: Uint8Array, offset: number, length: number): string
 
 function machineName(raw: number): string {
 	const names: Record<number, string> = {
-		0x0000: '未知',
+		0x0000: t('未知'),
 		0x014c: 'x86',
 		0x0162: 'MIPS R3000',
 		0x0166: 'MIPS R4000',
@@ -203,82 +205,82 @@ function machineName(raw: number): string {
 		0x8664: 'x64',
 		0xaa64: 'ARM64',
 	};
-	return names[raw] ?? `未知 (0x${raw.toString(16)})`;
+	return names[raw] ?? t('未知 (0x{code})', { code: raw.toString(16) });
 }
 
 function subsystemName(raw: number): string {
 	const names: Record<number, string> = {
-		0: '未知',
+		0: t('未知'),
 		1: 'Native',
 		2: 'Windows GUI',
 		3: 'Windows CUI',
 		5: 'OS/2 CUI',
 		7: 'POSIX CUI',
-		8: 'Native Win9x 驱动',
+		8: t('Native Win9x 驱动'),
 		9: 'Windows CE GUI',
-		10: 'EFI 应用',
-		11: 'EFI 引导驱动',
-		12: 'EFI 运行时驱动',
+		10: t('EFI 应用'),
+		11: t('EFI 引导驱动'),
+		12: t('EFI 运行时驱动'),
 		13: 'EFI ROM',
 		14: 'Xbox',
-		16: 'Windows 引导应用',
+		16: t('Windows 引导应用'),
 	};
-	return names[raw] ?? `未知 (${raw})`;
+	return names[raw] ?? t('未知 ({code})', { code: raw });
 }
 
 function coffCharacteristics(raw: number): string[] {
 	const flags: Array<[number, string]> = [
-		[0x0001, '重定位已剥离'],
-		[0x0002, '可执行映像'],
-		[0x0004, '行号已剥离'],
-		[0x0008, '本地符号已剥离'],
-		[0x0010, '激进工作集修剪'],
-		[0x0020, '大地址感知'],
-		[0x0080, '小端（已废弃标记）'],
-		[0x0100, '32 位机器'],
-		[0x0200, '调试信息已剥离'],
-		[0x0400, '可从移动介质运行'],
-		[0x0800, '可从网络运行'],
-		[0x1000, '系统文件'],
+		[0x0001, t('重定位已剥离')],
+		[0x0002, t('可执行映像')],
+		[0x0004, t('行号已剥离')],
+		[0x0008, t('本地符号已剥离')],
+		[0x0010, t('激进工作集修剪')],
+		[0x0020, t('大地址感知')],
+		[0x0080, t('小端（已废弃标记）')],
+		[0x0100, t('32 位机器')],
+		[0x0200, t('调试信息已剥离')],
+		[0x0400, t('可从移动介质运行')],
+		[0x0800, t('可从网络运行')],
+		[0x1000, t('系统文件')],
 		[0x2000, 'DLL'],
-		[0x4000, '仅限单处理器'],
-		[0x8000, '大端（已废弃标记）'],
+		[0x4000, t('仅限单处理器')],
+		[0x8000, t('大端（已废弃标记）')],
 	];
 	return flags.filter(([bit]) => (raw & bit) !== 0).map(([, label]) => label);
 }
 
 function dllCharacteristics(raw: number): string[] {
 	const flags: Array<[number, string]> = [
-		[0x0020, '高熵 ASLR'],
+		[0x0020, t('高熵 ASLR')],
 		[0x0040, 'ASLR'],
-		[0x0080, '强制完整性'],
+		[0x0080, t('强制完整性')],
 		[0x0100, 'DEP'],
-		[0x0200, '无隔离'],
-		[0x0400, '无 SEH'],
-		[0x0800, '禁止绑定'],
+		[0x0200, t('无隔离')],
+		[0x0400, t('无 SEH')],
+		[0x0800, t('禁止绑定')],
 		[0x1000, 'AppContainer'],
-		[0x2000, 'WDM 驱动'],
+		[0x2000, t('WDM 驱动')],
 		[0x4000, 'CFG'],
-		[0x8000, '终端服务器感知'],
+		[0x8000, t('终端服务器感知')],
 	];
 	return flags.filter(([bit]) => (raw & bit) !== 0).map(([, label]) => label);
 }
 
 function sectionCharacteristics(raw: number): string[] {
 	const flags: Array<[number, string]> = [
-		[0x00000020, '代码'],
-		[0x00000040, '已初始化数据'],
-		[0x00000080, '未初始化数据'],
-		[0x00000200, '链接信息'],
-		[0x00000800, '链接移除'],
-		[0x01000000, '链接其他'],
-		[0x02000000, '可丢弃'],
-		[0x04000000, '不缓存'],
-		[0x08000000, '不分页'],
-		[0x10000000, '共享'],
-		[0x20000000, '可执行'],
-		[0x40000000, '可读'],
-		[0x80000000, '可写'],
+		[0x00000020, t('代码')],
+		[0x00000040, t('已初始化数据')],
+		[0x00000080, t('未初始化数据')],
+		[0x00000200, t('链接信息')],
+		[0x00000800, t('链接移除')],
+		[0x01000000, t('链接其他')],
+		[0x02000000, t('可丢弃')],
+		[0x04000000, t('不缓存')],
+		[0x08000000, t('不分页')],
+		[0x10000000, t('共享')],
+		[0x20000000, t('可执行')],
+		[0x40000000, t('可读')],
+		[0x80000000, t('可写')],
 	];
 	return flags.filter(([bit]) => (raw & bit) !== 0).map(([, label]) => label);
 }
@@ -424,43 +426,43 @@ function readVersionInfo(
 	try {
 		const base = rvaToOffset(sections, resourceRva);
 		if (base === undefined) {
-			notes.push('版本资源的 RVA 没有落在任何节里');
+			notes.push(t('版本资源的 RVA 没有落在任何节里'));
 			return undefined;
 		}
 		const typeEntry = readResourceEntries(buffer, base, base).find((entry) => entry.id === RT_VERSION);
 		if (typeEntry === undefined || !typeEntry.isDirectory) {
-			notes.push('资源目录里没有 VT_VERSION');
+			notes.push(t('资源目录里没有 VT_VERSION'));
 			return undefined;
 		}
 		const nameEntry = readResourceEntries(buffer, base, typeEntry.offset)[0];
 		if (nameEntry === undefined) {
-			notes.push('版本资源目录缺少名称层');
+			notes.push(t('版本资源目录缺少名称层'));
 			return undefined;
 		}
 		let leaf = nameEntry;
 		if (leaf.isDirectory) {
 			const languageEntry = readResourceEntries(buffer, base, leaf.offset)[0];
 			if (languageEntry === undefined) {
-				notes.push('版本资源目录缺少语言层');
+				notes.push(t('版本资源目录缺少语言层'));
 				return undefined;
 			}
 			leaf = languageEntry;
 		}
 		if (leaf.isDirectory) {
-			notes.push('版本资源目录层数超出预期');
+			notes.push(t('版本资源目录层数超出预期'));
 			return undefined;
 		}
 		const dataRva = u32(buffer, leaf.offset);
 		const dataSize = u32(buffer, leaf.offset + 4);
 		const versionOffset = rvaToOffset(sections, dataRva);
 		if (versionOffset === undefined) {
-			notes.push('版本资源数据的 RVA 没有落在任何节里');
+			notes.push(t('版本资源数据的 RVA 没有落在任何节里'));
 			return undefined;
 		}
 		const limit = Math.min(versionOffset + dataSize, buffer.length);
 		const root = readVersionBlock(buffer, versionOffset, limit);
 		if (root === undefined || root.key !== 'VS_VERSION_INFO') {
-			notes.push('版本资源块头无效');
+			notes.push(t('版本资源块头无效'));
 			return undefined;
 		}
 
@@ -507,21 +509,21 @@ function readVersionInfo(
 		}
 		return version;
 	} catch (error) {
-		notes.push(`版本资源解析失败：${error instanceof PeError ? error.message : String(error)}`);
+		notes.push(t('版本资源解析失败：{reason}', { reason: error instanceof PeError ? error.message : String(error) }));
 		return undefined;
 	}
 }
 
 function readPe(buffer: Uint8Array): PeDetails {
 	if (u16(buffer, 0) !== 0x5a4d) {
-		throw new PeError('不是 MZ 可执行文件');
+		throw new PeError(t('不是 MZ 可执行文件'));
 	}
 	const peOffset = u32(buffer, DOS_HEADER_OFFSET_OF_PE_HEADER);
 	if (peOffset + OPTIONAL_HEADER_PREFIX_LENGTH + COFF_HEADER_LENGTH > buffer.length) {
-		throw new PeError(`e_lfanew 指向 0x${peOffset.toString(16)}，超出文件长度`);
+		throw new PeError(t('e_lfanew 指向 0x{offset}，超出文件长度', { offset: peOffset.toString(16) }));
 	}
 	if (u32(buffer, peOffset) !== PE_SIGNATURE) {
-		throw new PeError('e_lfanew 处不是 PE\\0\\0 签名');
+		throw new PeError(t('e_lfanew 处不是 PE 签名'));
 	}
 
 	const machineRaw = u16(buffer, peOffset + 4);
@@ -533,14 +535,14 @@ function readPe(buffer: Uint8Array): PeDetails {
 	const magic = u16(buffer, optional);
 	const isPlus = magic === PE32_PLUS_MAGIC;
 	if (!isPlus && magic !== PE32_MAGIC) {
-		throw new PeError(`未知的可选头 Magic：0x${magic.toString(16)}`);
+		throw new PeError(t('未知的可选头 Magic：0x{magic}', { magic: magic.toString(16) }));
 	}
 	const layout = isPlus ? PE32_PLUS_LAYOUT : PE32_LAYOUT;
 	if (sizeOfOptionalHeader < layout.minimumLength) {
-		throw new PeError(`可选头长度 ${sizeOfOptionalHeader} 不足以容纳 RVA 目录表`);
+		throw new PeError(t('可选头长度 {size} 不足以容纳 RVA 目录表', { size: sizeOfOptionalHeader }));
 	}
 	if (optional + sizeOfOptionalHeader > buffer.length) {
-		throw new PeError('可选头越界');
+		throw new PeError(t('可选头越界'));
 	}
 
 	const entryPointRva = u32(buffer, optional + layout.entryPoint);
@@ -603,7 +605,7 @@ export function parseExecutable(buffer: Uint8Array): PeParseResult {
 	try {
 		return { ok: true, value: readPe(buffer) };
 	} catch (error) {
-		const message = error instanceof PeError ? error.message : `解析失败：${String(error)}`;
+		const message = error instanceof PeError ? error.message : t('解析失败：{reason}', { reason: String(error) });
 		return { ok: false, error: message };
 	}
 }

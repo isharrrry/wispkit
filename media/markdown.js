@@ -12,6 +12,7 @@ import {
 	sliceParagraphVerbatim,
 } from './shared/paragraph.js';
 import { createFinder } from './shared/find.js';
+import { t } from './shared/i18n.js';
 import { createPageZoom } from './shared/pagezoom.js';
 import { createTableOfContents } from './shared/toc.js';
 
@@ -457,7 +458,7 @@ const pageZoom = createPageZoom({
 	onChange: ({ percent, atMin, atMax }) => {
 		if (zoomValueButton) {
 			zoomValueButton.textContent = `${percent}%`;
-			zoomValueButton.setAttribute('aria-label', `当前缩放 ${percent}%，点击重置为 100%`);
+			zoomValueButton.setAttribute('aria-label', t('当前缩放 {percent}%，点击重置为 100%', { percent }));
 		}
 		if (zoomOutButton) {
 			zoomOutButton.disabled = atMin;
@@ -676,8 +677,8 @@ function applyTocSide() {
 	const button = document.getElementById('wispkit-toc-side');
 	setButtonLabel(
 		button,
-		tocSide === 'right' ? '目录靠左' : '目录靠右',
-		tocSide === 'right' ? '把目录栏移到左侧' : '把目录栏移到右侧',
+		tocSide === 'right' ? t('目录靠左') : t('目录靠右'),
+		tocSide === 'right' ? t('把目录栏移到左侧') : t('把目录栏移到右侧'),
 	);
 	const icon = button?.querySelector?.('use');
 	icon?.setAttribute?.('href', tocSide === 'right' ? '#wispkit-icon-arrow-left' : '#wispkit-icon-arrow-right');
@@ -714,7 +715,7 @@ const paragraphState = {
 
 function setDirty(dirty, text) {
 	if (dirtyBadge) {
-		dirtyBadge.textContent = text ?? '未保存';
+		dirtyBadge.textContent = text ?? t('未保存');
 		dirtyBadge.hidden = !(dirty && paragraphState.mode);
 	}
 	paragraphState.dirty = dirty;
@@ -1016,8 +1017,8 @@ const paragraph = {
 		textarea.className = 'wispkit-paragraph-input';
 		textarea.spellcheck = false;
 		textarea.value = text;
-		textarea.setAttribute('aria-label', '这一段 Markdown 的原文');
-		textarea.title = '回车 = 空一行（分出新段落）；Shift+回车 = 段内换行（Markdown 软换行）';
+		textarea.setAttribute('aria-label', t('这一段 Markdown 的原文'));
+		textarea.title = t('回车 = 空一行（分出新段落）；Shift+回车 = 段内换行（Markdown 软换行）');
 		textarea.addEventListener('input', () => fitParagraphInput(textarea));
 		// 单个回车只写进一个 `\n`，而在 CommonMark 里那只是**软换行** —— 渲染时并回同一段，
 		// 文字直接连在一起，于是用户看到的是「换了行却没有渲染效果」。分段要靠空行，
@@ -1107,10 +1108,10 @@ function setEditMode(active) {
 	}
 	setButtonLabel(
 		editorToggle,
-		active ? '编辑中' : '编辑',
+		active ? t('编辑中') : t('编辑'),
 		active
-			? '退出段落编辑（会先提交当前段）'
-			: '进入段落编辑模式：点正文任意一段，就地改它的 Markdown 原文',
+			? t('退出段落编辑（会先提交当前段）')
+			: t('进入段落编辑模式：点正文任意一段，就地改它的 Markdown 原文'),
 	);
 	setDirty(paragraphState.dirty === true);
 
@@ -1318,7 +1319,7 @@ function mediaRequest(media, action, extra) {
 function buildMediaMenu(media) {
 	const items = [
 		{
-			label: '放大查看',
+			label: t('放大查看'),
 			run: () => {
 				if (media.kind === 'image') {
 					lightbox.openImage(media.element);
@@ -1332,24 +1333,24 @@ function buildMediaMenu(media) {
 	if (media.kind === 'image') {
 		items.push(
 			{
-				label: '另存为…',
+				label: t('另存为…'),
 				run: () => postMedia(mediaRequest(media, 'saveAs', {
 					src: media.src,
 					data: media.src.startsWith('data:') ? media.src : undefined,
 				})),
 			},
-			{ label: '复制路径', run: () => postMedia(mediaRequest(media, 'copyPath', { src: media.src })) },
-			{ label: '复制 Markdown 文本', run: () => postMedia(mediaRequest(media, 'copyText')) },
+			{ label: t('复制路径'), run: () => postMedia(mediaRequest(media, 'copyPath', { src: media.src })) },
+			{ label: t('复制 Markdown 文本'), run: () => postMedia(mediaRequest(media, 'copyText')) },
 		);
 		return items;
 	}
 
 	if (media.kind === 'drawio') {
-		items.push({ label: '用 Draw.io 编辑器打开', run: () => postMedia(mediaRequest(media, 'editDrawio')) });
+		items.push({ label: t('用 Draw.io 编辑器打开'), run: () => postMedia(mediaRequest(media, 'editDrawio')) });
 	}
 	items.push(
-		{ label: '另存为 SVG…', run: () => postMedia(mediaRequest(media, 'saveAs', { data: serializeSvg(media.element) })) },
-		{ label: '复制源码', run: () => postMedia(mediaRequest(media, 'copyText')) },
+		{ label: t('另存为 SVG…'), run: () => postMedia(mediaRequest(media, 'saveAs', { data: serializeSvg(media.element) })) },
+		{ label: t('复制源码'), run: () => postMedia(mediaRequest(media, 'copyText')) },
 	);
 	return items;
 }
@@ -1422,7 +1423,7 @@ window.addEventListener('message', event => {
 		sourceRelay.reconcile();
 	} else if (message.type === 'wispkit.saveResult') {
 		if (message.requestId === paragraphState.saveRequestId) {
-			setDirty(!message.ok, message.ok ? undefined : `保存失败：${message.error ?? '未知原因'}`);
+			setDirty(!message.ok, message.ok ? undefined : t('保存失败：{reason}', { reason: message.error ?? t('未知原因') }));
 		}
 	}
 });

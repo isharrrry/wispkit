@@ -4,6 +4,7 @@ import { readShellLinkViewConfig } from '../config';
 import { binaryContentSecurityPolicy } from '../media/csp';
 import { collectMediaResourceRoots } from '../media/webview';
 import { generateNonce } from '../util/nonce';
+import { t } from '../i18n';
 import { parseExecutable } from '../executable/pe';
 import { parseShellLink } from '../shellLink/lnk';
 import { planSystemOpen, runSystemOpen } from '../shellLink/open';
@@ -46,7 +47,7 @@ function runPowerShell(script: string): Promise<void> {
 				resolve();
 				return;
 			}
-			reject(new Error(stderr.trim() || `powershell 退出码 ${code}`));
+			reject(new Error(stderr.trim() || t('powershell 退出码 {code}', { code })));
 		});
 	});
 }
@@ -135,7 +136,7 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 				} catch (error) {
 					webview.postMessage({
 						type: 'wispkit.binary.status',
-						text: `保存失败：${error instanceof Error ? error.message : String(error)}`,
+						text: t('保存失败：{reason}', { reason: error instanceof Error ? error.message : String(error) }),
 						level: 'error',
 					});
 				}
@@ -147,18 +148,20 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 		try {
 			await runSystemOpen(planSystemOpen(uri.fsPath, process.platform));
 		} catch (error) {
-			void vscode.window.showErrorMessage(`无法用系统方式打开：${error instanceof Error ? error.message : String(error)}`);
+			void vscode.window.showErrorMessage(t('无法用系统方式打开：{reason}', {
+				reason: error instanceof Error ? error.message : String(error),
+			}));
 		}
 	}
 
 	private async saveShortcut(uri: vscode.Uri, form: ShortcutEditForm): Promise<{ text: string; level: 'ok' | 'error' | 'info' }> {
 		if (process.platform !== 'win32') {
-			return { text: '只有 Windows 能改写快捷方式。', level: 'error' };
+			return { text: t('只有 Windows 能改写快捷方式。'), level: 'error' };
 		}
 		const bytes = await vscode.workspace.fs.readFile(uri);
 		const parsed = parseShellLink(bytes);
 		if (!parsed.ok) {
-			return { text: `无法读取现有快捷方式：${parsed.error}`, level: 'error' };
+			return { text: t('无法读取现有快捷方式：{reason}', { reason: parsed.error }), level: 'error' };
 		}
 		const current = parsed.value;
 		const edits = diffShortcutEdits(form, {
@@ -168,14 +171,14 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 			description: current.name,
 		});
 		if (!hasShortcutEdits(edits)) {
-			return { text: '没有需要保存的改动。', level: 'info' };
+			return { text: t('没有需要保存的改动。'), level: 'info' };
 		}
 		try {
 			await runPowerShell(buildShortcutRewriteScript(uri.fsPath, edits));
 		} catch (error) {
-			return { text: `保存失败：${error instanceof Error ? error.message : String(error)}`, level: 'error' };
+			return { text: t('保存失败：{reason}', { reason: error instanceof Error ? error.message : String(error) }), level: 'error' };
 		}
-		return { text: '已保存，属性已刷新。', level: 'ok' };
+		return { text: t('已保存，属性已刷新。'), level: 'ok' };
 	}
 
 	private async buildPage(
@@ -207,20 +210,20 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 			if (stat.size > MAX_BINARY_BYTES) {
 				return renderBinaryPage({
 					...base,
-					subtitle: '文件太大',
+					subtitle: t('文件太大'),
 					sections: [],
 					notices: [],
-					error: `文件 ${stat.size} 字节，超过 ${MAX_BINARY_BYTES} 字节的解析上限。`,
+					error: t('文件 {size} 字节，超过 {limit} 字节的解析上限。', { size: stat.size, limit: MAX_BINARY_BYTES }),
 				});
 			}
 			bytes = await vscode.workspace.fs.readFile(uri);
 		} catch (error) {
 			return renderBinaryPage({
 				...base,
-				subtitle: '无法读取',
+				subtitle: t('无法读取'),
 				sections: [],
 				notices: [],
-				error: `读取失败：${error instanceof Error ? error.message : String(error)}`,
+				error: t('读取失败：{reason}', { reason: error instanceof Error ? error.message : String(error) }),
 			});
 		}
 
@@ -229,7 +232,7 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 			if (!parsed.ok) {
 				return renderBinaryPage({
 					...base,
-					subtitle: '不是可识别的 Windows 快捷方式',
+					subtitle: t('不是可识别的 Windows 快捷方式'),
 					sections: [],
 					notices: [],
 					error: parsed.error,
@@ -254,7 +257,7 @@ export class BinaryEditorProvider implements vscode.CustomEditorProvider<vscode.
 		if (!parsed.ok) {
 			return renderBinaryPage({
 				...base,
-				subtitle: '不是可识别的 PE 可执行文件',
+				subtitle: t('不是可识别的 PE 可执行文件'),
 				sections: [],
 				notices: [],
 				error: parsed.error,

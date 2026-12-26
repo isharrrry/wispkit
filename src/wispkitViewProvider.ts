@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
+import { t } from './i18n';
 import { manifestPaths, parseManifest, resolveEntryPath, WISPKIT_VIEW_FOLDER, WISPKIT_VIEW_MANIFEST } from './subtree/wispkitView';
 
 async function exists(target: string): Promise<boolean> {
@@ -28,7 +29,7 @@ export function registerWispkitView(context: vscode.ExtensionContext): vscode.Di
 	return vscode.commands.registerCommand('wispkit.wispkitView.open', async (uri?: vscode.Uri) => {
 		const target = uri ?? vscode.workspace.workspaceFolders?.[0]?.uri;
 		if (!target) {
-			void vscode.window.showWarningMessage('Wispkit：请从资源管理器里右键一个文件夹再点「展示」。');
+			void vscode.window.showWarningMessage(t('Wispkit：请从资源管理器里右键一个文件夹再点「展示」。'));
 			return;
 		}
 
@@ -44,8 +45,10 @@ export function registerWispkitView(context: vscode.ExtensionContext): vscode.Di
 		}
 		if (!manifestPath) {
 			void vscode.window.showWarningMessage(
-				`Wispkit：在 ${folderPath} 里没找到配置文件。已查找：\n`
-				+ candidates.map(candidate => `· ${candidate}`).join('\n'),
+				t('Wispkit：在 {folder} 里没找到配置文件。已查找：{candidates}', {
+					folder: folderPath,
+					candidates: `\n${candidates.map(candidate => `· ${candidate}`).join('\n')}`,
+				}),
 			);
 			return;
 		}
@@ -55,26 +58,35 @@ export function registerWispkitView(context: vscode.ExtensionContext): vscode.Di
 			text = await readText(manifestPath);
 		} catch (error) {
 			void vscode.window.showWarningMessage(
-				`Wispkit：读不了 ${manifestPath} —— ${error instanceof Error ? error.message : String(error)}`,
+				t('Wispkit：读不了 {path} —— {detail}', {
+					path: manifestPath,
+					detail: error instanceof Error ? error.message : String(error),
+				}),
 			);
 			return;
 		}
 
 		const { manifest, error } = parseManifest(text);
 		if (!manifest) {
-			void vscode.window.showWarningMessage(`Wispkit：${manifestPath} ${error ?? '配置无效。'}`);
+			void vscode.window.showWarningMessage(t('Wispkit：{path} {reason}', {
+				path: manifestPath,
+				reason: error ?? t('配置无效。'),
+			}));
 			return;
 		}
 
 		const entryPath = resolveEntryPath(folderPath, manifest.entry);
 		if (!entryPath) {
 			void vscode.window.showWarningMessage(
-				`Wispkit：entry「${manifest.entry}」不是 ${folderPath} 内的相对路径。`,
+				t('Wispkit：entry「{entry}」不是 {folder} 内的相对路径。', {
+					entry: manifest.entry,
+					folder: folderPath,
+				}),
 			);
 			return;
 		}
 		if (!(await exists(entryPath))) {
-			void vscode.window.showWarningMessage(`Wispkit：入口文件不存在 —— ${entryPath}`);
+			void vscode.window.showWarningMessage(t('Wispkit：入口文件不存在 —— {path}', { path: entryPath }));
 			return;
 		}
 
@@ -83,14 +95,18 @@ export function registerWispkitView(context: vscode.ExtensionContext): vscode.Di
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
 			void vscode.window.showWarningMessage(
-				`Wispkit：viewType「${manifest.openWith}」打不开 ${path.basename(entryPath)} —— ${detail}\n`
-				+ `（可用的 Wispkit 视图：wispkit.html / wispkit.markdown / wispkit.image / wispkit.xaml / wispkit.text）`,
+				t('Wispkit：viewType「{viewType}」打不开 {name} —— {detail}', {
+					viewType: manifest.openWith,
+					name: path.basename(entryPath),
+					detail,
+				}) + '\n'
+				+ t('（可用的 Wispkit 视图：wispkit.html / wispkit.markdown / wispkit.image / wispkit.xaml / wispkit.text）'),
 			);
 			return;
 		}
 
 		if (manifest.title) {
-			void vscode.window.showInformationMessage(`Wispkit：${manifest.title}`);
+			void vscode.window.showInformationMessage(t('Wispkit：{title}', { title: manifest.title }));
 		}
 	});
 }

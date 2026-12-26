@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 import { detectSyntax, highlightToHtml, type ReadonlySyntax } from './highlight';
 
 export interface ReadonlyPageOptions {
@@ -17,7 +19,7 @@ export interface ReadonlyPageOptions {
 
 export function formatBytes(bytes: number): string {
 	if (!Number.isFinite(bytes) || bytes < 0) {
-		return '未知大小';
+		return t('未知大小');
 	}
 	if (bytes < 1024) {
 		return `${bytes} B`;
@@ -35,8 +37,8 @@ export function formatBytes(bytes: number): string {
 /** 横幅文案：明确告诉用户"没加载的部分不会渲染"，避免误以为文件只有这么长。 */
 export function readonlyBanner(options: Pick<ReadonlyPageOptions, 'shownLines' | 'totalBytes' | 'truncated'>): string {
 	return options.truncated
-		? `只读模式 · 只加载了前 ${options.shownLines} 行（文件共 ${formatBytes(options.totalBytes)}），未加载的部分不会渲染`
-		: `只读模式 · ${options.shownLines} 行 · ${formatBytes(options.totalBytes)}`;
+		? t('只读模式 · 只加载了前 {lines} 行（文件共 {total}），未加载的部分不会渲染', { lines: options.shownLines, total: formatBytes(options.totalBytes) })
+		: t('只读模式 · {lines} 行 · {total}', { lines: options.shownLines, total: formatBytes(options.totalBytes) });
 }
 
 /**
@@ -59,11 +61,12 @@ export function renderGutter(text: string): string {
 export function renderReadonlyPage(options: ReadonlyPageOptions): string {
 	const syntax = options.syntax ?? detectSyntax(options.title);
 	return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
+	${i18nMetaTag()}
 	<title>${escapeHtml(options.title)}</title>
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
 </head>
@@ -75,7 +78,7 @@ export function renderReadonlyPage(options: ReadonlyPageOptions): string {
 			<pre class="wispkit-readonly-text" id="wispkit-readonly-text"><code id="wispkit-readonly-code">${highlightToHtml(options.text, syntax)}</code></pre>
 		</div>
 	</div>
-	<button type="button" class="wispkit-readonly-unlock" id="wispkit-readonly-unlock" title="解除只读：改用 VS Code 原生编辑器打开此文件">解锁编辑</button>
+	<button type="button" class="wispkit-readonly-unlock" id="wispkit-readonly-unlock" title="${escapeAttribute(t('解除只读：改用 VS Code 原生编辑器打开此文件'))}">${escapeHtml(t('解锁编辑'))}</button>
 	<script src="${escapeAttribute(options.runtimeScript)}" nonce="${options.nonce}" charset="UTF-8"></script>
 </body>
 </html>`;

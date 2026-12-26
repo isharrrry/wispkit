@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type {
 	ArrowKind,
 	GraphEdge,
@@ -22,7 +23,11 @@ import type {
  */
 
 const MAX_NODES = 600;
-const TRUNCATION_NOTE = `节点数超过 ${MAX_NODES}，已截断为前 ${MAX_NODES} 个。`;
+
+/** 截断提示按需生成：模块顶层求值会在 `setLocale` 之前把语言定死。 */
+function truncationNote(): string {
+	return t('节点数超过 {max}，已截断为前 {max} 个。', { max: MAX_NODES });
+}
 
 /**
  * `%%` 注释采集。
@@ -626,7 +631,7 @@ function parseFlowchart(lines: readonly string[], headTitle?: string): ParsedGra
 	return stateToGraph(state, 'flowchart', {
 		direction,
 		title: headTitle ?? extractTitleDirective(lines),
-		note: state.nodes.size === 0 ? '没有解析出流程图节点。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出流程图节点。') : undefined,
 	});
 }
 
@@ -687,7 +692,7 @@ function parseSequence(lines: readonly string[]): ParsedGraph {
 		nodes,
 		edges: state.edges,
 		direction: 'LR',
-		note: nodes.length === 0 ? '没有解析出参与者与消息。' : undefined,
+		note: nodes.length === 0 ? t('没有解析出参与者与消息。') : undefined,
 	};
 }
 
@@ -800,7 +805,7 @@ function parseClass(lines: readonly string[]): ParsedGraph {
 	}
 	return stateToGraph(state, 'class', {
 		direction: 'TB',
-		note: state.nodes.size === 0 ? '没有解析出类节点。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出类节点。') : undefined,
 	});
 }
 
@@ -910,7 +915,7 @@ function parseStateDiagram(lines: readonly string[]): ParsedGraph {
 			state.nodes.set(id, { ...node, detail: members });
 		}
 	}
-	return stateToGraph(state, 'state', { direction: 'TB', note: state.nodes.size === 0 ? '没有解析出状态节点。' : undefined });
+	return stateToGraph(state, 'state', { direction: 'TB', note: state.nodes.size === 0 ? t('没有解析出状态节点。') : undefined });
 }
 
 function parseEr(lines: readonly string[]): ParsedGraph {
@@ -974,7 +979,7 @@ function parseEr(lines: readonly string[]): ParsedGraph {
 			state.nodes.set(id, { ...node, detail: members });
 		}
 	}
-	return stateToGraph(state, 'er', { direction: 'TB', note: state.nodes.size === 0 ? '没有解析出实体。' : undefined });
+	return stateToGraph(state, 'er', { direction: 'TB', note: state.nodes.size === 0 ? t('没有解析出实体。') : undefined });
 }
 
 function stripMindmapWrapper(raw: string): string {
@@ -1037,8 +1042,8 @@ function parseMindmap(lines: readonly string[]): ParsedGraph {
 		edges: state.edges,
 		direction: 'TB',
 		note: state.nodes.size === 0
-			? '没有解析出思维导图节点。'
-			: truncated ? TRUNCATION_NOTE : undefined,
+			? t('没有解析出思维导图节点。')
+			: truncated ? truncationNote() : undefined,
 	};
 }
 
@@ -1122,7 +1127,7 @@ function parseGitGraph(lines: readonly string[], headTitle?: string): ParsedGrap
 		edges: state.edges,
 		direction,
 		title: headTitle ?? extractTitleDirective(lines),
-		note: state.nodes.size === 0 ? '没有解析出提交节点。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出提交节点。') : undefined,
 	};
 }
 
@@ -1151,7 +1156,7 @@ function parseJourney(lines: readonly string[]): ParsedGraph {
 				id,
 				label: decodeLabel(task[1]).slice(0, 240),
 				group,
-				detail: [`评分 ${task[2].trim()}`, decodeLabel(task[3])],
+				detail: [t('评分 {score}', { score: task[2].trim() }), decodeLabel(task[3])],
 			});
 			if (previous) {
 				addEdge(state, { source: previous, target: id, arrow: 'arrow' });
@@ -1165,7 +1170,7 @@ function parseJourney(lines: readonly string[]): ParsedGraph {
 		edges: state.edges,
 		groups: state.groups.length > 0 ? state.groups : undefined,
 		direction: 'LR',
-		note: state.nodes.size === 0 ? '没有解析出旅程任务。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出旅程任务。') : undefined,
 	};
 }
 
@@ -1208,7 +1213,7 @@ function parseGantt(lines: readonly string[]): ParsedGraph {
 		edges: state.edges,
 		groups: state.groups.length > 0 ? state.groups : undefined,
 		direction: 'LR',
-		note: state.nodes.size === 0 ? '没有解析出甘特任务。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出甘特任务。') : undefined,
 	};
 }
 
@@ -1255,7 +1260,7 @@ function parseTimeline(lines: readonly string[]): ParsedGraph {
 		edges: state.edges,
 		groups: state.groups.length > 0 ? state.groups : undefined,
 		direction: 'LR',
-		note: state.nodes.size === 0 ? '没有解析出时间线节点。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出时间线节点。') : undefined,
 	};
 }
 
@@ -1265,7 +1270,7 @@ function parsePie(lines: readonly string[]): ParsedGraph {
 	const inlineTitle = /^pie\s+(?:showData\s+)?title\s+(.+)$/i.exec(firstLine);
 	const title = inlineTitle ? decodeLabel(inlineTitle[1]) : extractTitleDirective(lines);
 	const rootId = 'pie-root';
-	const rootLabel = title ?? '饼图';
+	const rootLabel = title ?? t('饼图');
 	state.nodes.set(rootId, { id: rootId, label: rootLabel });
 	for (const rawLine of lines) {
 		const line = stripComment(rawLine).trim();
@@ -1290,7 +1295,7 @@ function parsePie(lines: readonly string[]): ParsedGraph {
 		edges: state.edges,
 		direction: 'TB',
 		title,
-		note: state.nodes.size <= 1 ? '没有解析出饼图分片。' : undefined,
+		note: state.nodes.size <= 1 ? t('没有解析出饼图分片。') : undefined,
 	};
 }
 
@@ -1323,7 +1328,7 @@ function parseQuadrant(lines: readonly string[]): ParsedGraph {
 		edges: [],
 		groups: state.groups.length > 0 ? state.groups : undefined,
 		title,
-		note: state.nodes.size === 0 ? '没有解析出象限点。' : undefined,
+		note: state.nodes.size === 0 ? t('没有解析出象限点。') : undefined,
 	};
 }
 
@@ -1355,14 +1360,14 @@ function parseGeneric(lines: readonly string[], kind: GraphKind): ParsedGraph {
 		previous = id;
 	}
 	const baseNote = state.nodes.size === 0
-		? '该图种没有解析出可显示的节点。'
-		: `「${kind}」使用通用兜底解析（按行串成链）。`;
+		? t('该图种没有解析出可显示的节点。')
+		: t('「{kind}」使用通用兜底解析（按行串成链）。', { kind });
 	return {
 		kind,
 		nodes: [...state.nodes.values()],
 		edges: state.edges,
 		direction: 'LR',
-		note: truncated ? `${baseNote} ${TRUNCATION_NOTE}` : baseNote,
+		note: truncated ? `${baseNote} ${truncationNote()}` : baseNote,
 	};
 }
 
@@ -1421,7 +1426,7 @@ function finalizeGraph(graph: ParsedGraph): ParsedGraph {
 		return graph;
 	}
 	const note = truncated
-		? (graph.note ? `${graph.note} ${TRUNCATION_NOTE}` : TRUNCATION_NOTE)
+		? (graph.note ? `${graph.note} ${truncationNote()}` : truncationNote())
 		: graph.note;
 	return { ...graph, nodes, edges, note };
 }

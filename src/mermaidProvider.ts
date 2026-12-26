@@ -8,6 +8,7 @@ import {
 } from './markdown/contributions';
 import { renderMermaidPage, type MermaidPageScript, type MermaidPageStatus } from './mermaid/page';
 import { mermaidFileStatus } from './mermaid/status';
+import { t } from './i18n';
 import { strictContentSecurityPolicy } from './util/csp';
 import { generateNonce } from './util/nonce';
 
@@ -18,8 +19,11 @@ const UPDATE_DEBOUNCE_MS = 300;
 /** 与 Markdown 视图相同：内置预览入口要求它自己的页面数据，直接排除。 */
 const INTERNAL_PREVIEW_EXTENSION_ID = 'vscode.markdown-language-features';
 
-const NO_MERMAID_HINT = '没有检测到 VS Code 内置的 Mermaid 预览扩展，当前按源码显示。'
-	+ '3D 可视化浏览仍可直接解析这张图；安装带 Mermaid 预览的 VS Code 后重新打开本文件即可看到图形。';
+/** 按当前语言取，不在模块级求值 —— 那时宿主可能还没 `setLocale()`。 */
+function noMermaidHint(): string {
+	return t('没有检测到 VS Code 内置的 Mermaid 预览扩展，当前按源码显示。')
+		+ t('3D 可视化浏览仍可直接解析这张图；安装带 Mermaid 预览的 VS Code 后重新打开本文件即可看到图形。');
+}
 
 /**
  * `.mmd` / `.mermaid` 文件的浏览视图。
@@ -85,7 +89,7 @@ export class MermaidEditorProvider implements vscode.CustomTextEditorProvider {
 					type: 'wispkit.mmd.update',
 					source: text,
 					status: toPageStatus(text),
-					hint: supported ? undefined : NO_MERMAID_HINT,
+					hint: supported ? undefined : noMermaidHint(),
 				});
 			}, UPDATE_DEBOUNCE_MS);
 		});
@@ -174,7 +178,7 @@ export class MermaidEditorProvider implements vscode.CustomTextEditorProvider {
 			source: text,
 			mode: supported ? 'diagram' : 'source',
 			status: toPageStatus(text),
-			hint: supported ? undefined : NO_MERMAID_HINT,
+			hint: supported ? undefined : noMermaidHint(),
 			runtimeScript: webview.asWebviewUri(
 				vscode.Uri.joinPath(this.context.extensionUri, 'media', 'dist', 'mermaid.js'),
 			).toString(),

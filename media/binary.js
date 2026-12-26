@@ -1,3 +1,5 @@
+import { t } from './shared/i18n.js';
+
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : undefined;
 
 const status = document.getElementById('wispkit-binary-status');
@@ -21,7 +23,7 @@ form?.addEventListener('submit', event => {
 			fields[key] = value;
 		}
 	}
-	setStatus('正在保存…');
+	setStatus(t('正在保存…'));
 	vscode?.postMessage({ type: 'wispkit.binary.save', fields });
 });
 

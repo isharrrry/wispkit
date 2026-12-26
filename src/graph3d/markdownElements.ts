@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { isAsciiTreeCommentLine, isAsciiTreeConnectorLine, looksLikeAsciiTree, parseAsciiTree } from './ascii';
 import { parseMermaid } from './mermaid';
 import { kindLabel, type GraphElement, type ParsedGraph } from './types';
@@ -67,7 +68,7 @@ function cleanHeading(text: string): string {
 }
 
 function uniqueName(base: string, used: Set<string>): string {
-	const clean = base.trim() || '图元素';
+	const clean = base.trim() || t('图元素');
 	if (!used.has(clean)) {
 		used.add(clean);
 		return clean;
@@ -83,7 +84,7 @@ function uniqueName(base: string, used: Set<string>): string {
 }
 
 function displayName(parsed: ParsedGraph, heading: string | undefined, fallback: string | undefined, isAscii: boolean): string {
-	const kind = isAscii ? 'ASCII 树' : parsed.kind === 'unknown' ? 'Mermaid 图' : kindLabel(parsed.kind);
+	const kind = isAscii ? t('ASCII 树') : parsed.kind === 'unknown' ? t('Mermaid 图') : kindLabel(parsed.kind);
 	const firstLabel = parsed.nodes.find(node => node.label.trim().length > 0)?.label.trim();
 	const base = (parsed.title && parsed.title.trim())
 		|| heading

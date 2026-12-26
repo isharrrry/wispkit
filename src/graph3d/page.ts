@@ -1,5 +1,7 @@
 import type { GraphElement } from './types';
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 /** 宿主传给 webview 的完整初始数据。 */
 export interface Graph3dPayload {
@@ -50,17 +52,17 @@ function iconMarkup(name: string): string {
 }
 
 function pane(side: 'left' | 'right' | 'merged'): string {
-	const title = side === 'left' ? '左侧图元素' : side === 'right' ? '右侧图元素' : '合并视图';
-	const empty = side === 'merged' ? '左侧与右侧都选中后才能合并。' : '选择上方的图元素后在这里绘制。';
+	const title = side === 'left' ? t('左侧图元素') : side === 'right' ? t('右侧图元素') : t('合并视图');
+	const empty = side === 'merged' ? t('左侧与右侧都选中后才能合并。') : t('选择上方的图元素后在这里绘制。');
 	return `<section class="wispkit-3d-pane" data-side="${side}" id="wispkit-3d-${side}" hidden>
 		<header class="wispkit-3d-pane-head">
-			<span class="wispkit-3d-pane-title" id="wispkit-3d-${side}-title">${title}</span>
+			<span class="wispkit-3d-pane-title" id="wispkit-3d-${side}-title">${escapeHtml(title)}</span>
 			<span class="wispkit-3d-pane-stats" id="wispkit-3d-${side}-stats"></span>
 		</header>
-		<div class="wispkit-3d-stage" id="wispkit-3d-${side}-stage" role="img" aria-label="${title} 3D 视图">
+		<div class="wispkit-3d-stage" id="wispkit-3d-${side}-stage" role="img" aria-label="${escapeAttribute(t('{title} 3D 视图', { title }))}">
 			<div class="wispkit-3d-tooltip" id="wispkit-3d-${side}-tooltip" role="tooltip" hidden></div>
 		</div>
-		<div class="wispkit-3d-pane-hint">左键拖动旋转 · 右键拖动平移 · 滚轮缩放 · 悬停节点看注释</div>
+		<div class="wispkit-3d-pane-hint">${escapeHtml(t('左键拖动旋转 · 右键拖动平移 · 滚轮缩放 · 悬停节点看注释'))}</div>
 		<div class="wispkit-3d-overlay wispkit-3d-empty" id="wispkit-3d-${side}-empty">${escapeHtml(empty)}</div>
 		<div class="wispkit-3d-overlay wispkit-3d-error" id="wispkit-3d-${side}-error" hidden></div>
 	</section>`;
@@ -69,64 +71,65 @@ function pane(side: 'left' | 'right' | 'merged'): string {
 export function renderGraph3dPage(options: Graph3dPageOptions): string {
 	const payload = escapeAttribute(JSON.stringify(options.payload));
 	return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-3d-data" data-wispkit="${payload}">
+	${i18nMetaTag()}
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
 </head>
 <body>
 	${iconSprite()}
 	<div class="wispkit-3d-app">
-		<div class="wispkit-3d-toolbar" role="toolbar" aria-label="3D 可视化浏览">
+		<div class="wispkit-3d-toolbar" role="toolbar" aria-label="${escapeAttribute(t('3D 可视化浏览'))}">
 			<div class="wispkit-3d-toolbar-group wispkit-3d-select-group">
 				<label class="wispkit-3d-field" for="wispkit-3d-left-select">
-					<span class="wispkit-3d-field-label">左图元素</span>
+					<span class="wispkit-3d-field-label">${escapeHtml(t('左图元素'))}</span>
 					<select id="wispkit-3d-left-select" class="wispkit-3d-select"></select>
 				</label>
 				<label class="wispkit-3d-field" for="wispkit-3d-right-select">
-					<span class="wispkit-3d-field-label">右图元素</span>
+					<span class="wispkit-3d-field-label">${escapeHtml(t('右图元素'))}</span>
 					<select id="wispkit-3d-right-select" class="wispkit-3d-select"></select>
 				</label>
 			</div>
 			<span class="wispkit-3d-toolbar-sep" aria-hidden="true"></span>
 			<div class="wispkit-3d-toolbar-group">
-				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-merge" disabled title="把左右两个图元素合并为一个 3D，同名节点会合并">${iconMarkup('merge')}<span class="wispkit-3d-btn-label">合并左右</span></button>
-				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-reset" title="把相机复位到能看全整张图的位置">${iconMarkup('reset')}<span class="wispkit-3d-btn-label">重置视角</span></button>
-				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-refresh" title="重新读取文件，重新解析所有图元素">${iconMarkup('refresh')}<span class="wispkit-3d-btn-label">刷新</span></button>
+				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-merge" disabled title="${escapeAttribute(t('把左右两个图元素合并为一个 3D，同名节点会合并'))}">${iconMarkup('merge')}<span class="wispkit-3d-btn-label">${escapeHtml(t('合并左右'))}</span></button>
+				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-reset" title="${escapeAttribute(t('把相机复位到能看全整张图的位置'))}">${iconMarkup('reset')}<span class="wispkit-3d-btn-label">${escapeHtml(t('重置视角'))}</span></button>
+				<button type="button" class="wispkit-3d-btn" id="wispkit-3d-refresh" title="${escapeAttribute(t('重新读取文件，重新解析所有图元素'))}">${iconMarkup('refresh')}<span class="wispkit-3d-btn-label">${escapeHtml(t('刷新'))}</span></button>
 			</div>
 			<span class="wispkit-3d-toolbar-sep" aria-hidden="true"></span>
-			<label class="wispkit-3d-field wispkit-3d-algorithm-field" for="wispkit-3d-algorithm" title="选择布局算法，切换后立即重新布局并重绘">
-				<span class="wispkit-3d-field-label">${iconMarkup('layout')}布局</span>
-				<select id="wispkit-3d-algorithm" class="wispkit-3d-select" aria-label="3D 布局算法">
-					<option value="auto">自动（按拓扑）</option>
-					<option value="compact">紧凑分层</option>
-					<option value="compact-mutex" title="合并左右图时，把两侧各自的核心节点拉到布局两端，融合节点留在中间">互斥 · 紧凑分层</option>
-					<option value="louvain">Louvain 壳内 FR-3D</option>
-					<option value="radial">径向树</option>
-					<option value="layered">分层环</option>
-					<option value="force">3D 力导向</option>
-					<option value="force-mutex" title="合并左右图时，把两侧各自的核心节点拉到布局两端，融合节点留在中间">互斥 · 3D 力导向</option>
+			<label class="wispkit-3d-field wispkit-3d-algorithm-field" for="wispkit-3d-algorithm" title="${escapeAttribute(t('选择布局算法，切换后立即重新布局并重绘'))}">
+				<span class="wispkit-3d-field-label">${iconMarkup('layout')}${escapeHtml(t('布局'))}</span>
+				<select id="wispkit-3d-algorithm" class="wispkit-3d-select" aria-label="${escapeAttribute(t('3D 布局算法'))}">
+					<option value="auto">${escapeHtml(t('自动（按拓扑）'))}</option>
+					<option value="compact">${escapeHtml(t('紧凑分层'))}</option>
+					<option value="compact-mutex" title="${escapeAttribute(t('合并左右图时，把两侧各自的核心节点拉到布局两端，融合节点留在中间'))}">${escapeHtml(t('互斥 · 紧凑分层'))}</option>
+					<option value="louvain">${escapeHtml(t('Louvain 壳内 FR-3D'))}</option>
+					<option value="radial">${escapeHtml(t('径向树'))}</option>
+					<option value="layered">${escapeHtml(t('分层环'))}</option>
+					<option value="force">${escapeHtml(t('3D 力导向'))}</option>
+					<option value="force-mutex" title="${escapeAttribute(t('合并左右图时，把两侧各自的核心节点拉到布局两端，融合节点留在中间'))}">${escapeHtml(t('互斥 · 3D 力导向'))}</option>
 				</select>
 			</label>
-			<label class="wispkit-3d-field wispkit-3d-spacing-field" for="wispkit-3d-spacing" title="调整节点间距，松开后重新布局">
-				<span class="wispkit-3d-field-label">${iconMarkup('spacing')}间隔</span>
-				<input id="wispkit-3d-spacing" class="wispkit-3d-range" type="range" min="0.25" max="3" step="0.05" value="1" aria-label="节点间距">
+			<label class="wispkit-3d-field wispkit-3d-spacing-field" for="wispkit-3d-spacing" title="${escapeAttribute(t('调整节点间距，松开后重新布局'))}">
+				<span class="wispkit-3d-field-label">${iconMarkup('spacing')}${escapeHtml(t('间隔'))}</span>
+				<input id="wispkit-3d-spacing" class="wispkit-3d-range" type="range" min="0.25" max="3" step="0.05" value="1" aria-label="${escapeAttribute(t('节点间距'))}">
 				<output id="wispkit-3d-spacing-value" class="wispkit-3d-output" for="wispkit-3d-spacing">1.00×</output>
 			</label>
-			<label class="wispkit-3d-field wispkit-3d-check-field" for="wispkit-3d-edge-labels" title="在数据流连线中间显示名称，文字样式与节点气泡一致">
+			<label class="wispkit-3d-field wispkit-3d-check-field" for="wispkit-3d-edge-labels" title="${escapeAttribute(t('在数据流连线中间显示名称，文字样式与节点气泡一致'))}">
 				<input id="wispkit-3d-edge-labels" class="wispkit-3d-checkbox" type="checkbox" checked>
-				<span class="wispkit-3d-field-label">显示数据流名称</span>
+				<span class="wispkit-3d-field-label">${escapeHtml(t('显示数据流名称'))}</span>
 			</label>
 			<span class="wispkit-3d-toolbar-spacer"></span>
 			<span class="wispkit-3d-status" id="wispkit-3d-status" role="status"></span>
 		</div>
 		<div class="wispkit-3d-panes" id="wispkit-3d-panes">
 			${pane('left')}
-			<div class="wispkit-3d-splitter" id="wispkit-3d-splitter" role="separator" aria-orientation="vertical" title="拖动调整左右区域占比" hidden></div>
+			<div class="wispkit-3d-splitter" id="wispkit-3d-splitter" role="separator" aria-orientation="vertical" title="${escapeAttribute(t('拖动调整左右区域占比'))}" hidden></div>
 			${pane('right')}
 			${pane('merged')}
 		</div>

@@ -1,4 +1,5 @@
 import { countStoreNodes, parseStoreJson, type ResourceTreeStore } from './model';
+import { t } from '../i18n';
 
 /**
  * 导入 / 导出的纯逻辑（不 import vscode）。
@@ -42,9 +43,9 @@ export function planImport(text: string, currentCount: number): ImportPlan {
 		store: parsed.store,
 		warnings: parsed.warnings,
 		nodeCount,
-		confirmMessage: `导入将替换当前资源树（当前 ${currentCount} 个节点）为 ${nodeCount} 个节点。是否继续？`,
+		confirmMessage: t('导入将替换当前资源树（当前 {current} 个节点）为 {next} 个节点。是否继续？', { current: currentCount, next: nodeCount }),
 		warningMessage: parsed.warnings.length > 0
-			? `导入文件有 ${parsed.warnings.length} 处问题（已尽力修复）：${warningPreview(parsed.warnings)}`
+			? t('导入文件有 {count} 处问题（已尽力修复）：{preview}', { count: parsed.warnings.length, preview: warningPreview(parsed.warnings) })
 			: undefined,
 	};
 }

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { readShellLinkViewConfig } from '../config';
+import { t } from '../i18n';
 import { parseShellLink } from '../shellLink/lnk';
 import { planExecutableOpen, planShellLinkOpen, isExecutablePath, isShellLinkPath, type LinkPlan } from '../shellLink/policy';
 import { planSystemOpen, runSystemOpen } from '../shellLink/open';
@@ -44,13 +45,13 @@ function activeTabUri(): vscode.Uri | undefined {
 async function withUri(arg: unknown, action: (uri: vscode.Uri) => Promise<void>): Promise<void> {
 	const uri = uriArgument(arg);
 	if (!uri) {
-		void vscode.window.showWarningMessage('没有可处理的文件：请从资源管理器里右键一个 .lnk 或 .exe。');
+		void vscode.window.showWarningMessage(t('没有可处理的文件：请从资源管理器里右键一个 .lnk 或 .exe。'));
 		return;
 	}
 	try {
 		await action(uri);
 	} catch (error) {
-		void vscode.window.showErrorMessage(`操作失败：${error instanceof Error ? error.message : String(error)}`);
+		void vscode.window.showErrorMessage(t('操作失败：{reason}', { reason: error instanceof Error ? error.message : String(error) }));
 	}
 }
 
@@ -85,16 +86,16 @@ async function openLinkTarget(context: vscode.ExtensionContext, uri: vscode.Uri)
 	const bytes = await vscode.workspace.fs.readFile(uri);
 	const parsed = parseShellLink(bytes);
 	if (!parsed.ok) {
-		void vscode.window.showWarningMessage(`无法读取快捷方式：${parsed.error}`);
+		void vscode.window.showWarningMessage(t('无法读取快捷方式：{reason}', { reason: parsed.error }));
 		return;
 	}
 	const targetPath = parsed.value.targetPath ?? parsed.value.environmentTarget;
 	if (!targetPath) {
-		void vscode.window.showWarningMessage('这个快捷方式里没有可读的目标路径，只能用系统方式打开。');
+		void vscode.window.showWarningMessage(t('这个快捷方式里没有可读的目标路径，只能用系统方式打开。'));
 		return;
 	}
 	if (!(await fileExists(targetPath))) {
-		void vscode.window.showWarningMessage(`目标不存在：${targetPath}`);
+		void vscode.window.showWarningMessage(t('目标不存在：{path}', { path: targetPath }));
 		return;
 	}
 	if (await folderExists(targetPath)) {
@@ -114,17 +115,17 @@ async function runLinkPlan(context: vscode.ExtensionContext, plan: LinkPlan, uri
 				await SubtreePanel.open(context, vscode.Uri.file(plan.path));
 				return;
 			}
-			void vscode.window.showWarningMessage(`目标文件夹不存在：${plan.path}`);
+			void vscode.window.showWarningMessage(t('目标文件夹不存在：{path}', { path: plan.path }));
 			return;
 		case 'file':
 			if (await fileExists(plan.path)) {
 				await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(plan.path));
 				return;
 			}
-			void vscode.window.showWarningMessage(`目标文件不存在：${plan.path}`);
+			void vscode.window.showWarningMessage(t('目标文件不存在：{path}', { path: plan.path }));
 			return;
 		case 'unresolved':
-			void vscode.window.showWarningMessage('这个快捷方式里没有可读的目标路径，只能用系统方式打开。');
+			void vscode.window.showWarningMessage(t('这个快捷方式里没有可读的目标路径，只能用系统方式打开。'));
 			return;
 		case 'ask':
 			await askShellLink(context, uri);
@@ -135,11 +136,11 @@ async function runLinkPlan(context: vscode.ExtensionContext, plan: LinkPlan, uri
 async function askShellLink(context: vscode.ExtensionContext, uri: vscode.Uri): Promise<void> {
 	const pick = await vscode.window.showQuickPick(
 		[
-			{ label: '$(link-external) 用系统方式打开', description: '与资源管理器双击一致', value: 'system' as const },
-			{ label: '$(list-tree) 在 Wispkit 里打开目标', description: '文件夹进子树面板，文件在编辑器里打开', value: 'internal' as const },
-			{ label: '$(eye) 查看快捷方式属性', value: 'viewer' as const },
+			{ label: `$(link-external) ${t('用系统方式打开')}`, description: t('与资源管理器双击一致'), value: 'system' as const },
+			{ label: `$(list-tree) ${t('在 Wispkit 里打开目标')}`, description: t('文件夹进子树面板，文件在编辑器里打开'), value: 'internal' as const },
+			{ label: `$(eye) ${t('查看快捷方式属性')}`, value: 'viewer' as const },
 		],
-		{ placeHolder: `${path.basename(uri.fsPath)} 这次怎么打开？`, ignoreFocusOut: true },
+		{ placeHolder: t('{name} 这次怎么打开？', { name: path.basename(uri.fsPath) }), ignoreFocusOut: true },
 	);
 	if (!pick) {
 		return;
@@ -180,10 +181,10 @@ async function openDefault(context: vscode.ExtensionContext, uri: vscode.Uri): P
 		if (plan.kind === 'ask') {
 			const pick = await vscode.window.showQuickPick(
 				[
-					{ label: '$(play) 用系统方式运行', description: '与资源管理器双击一致', value: 'system' as const },
-					{ label: '$(eye) 查看 PE 结构', value: 'viewer' as const },
+					{ label: `$(play) ${t('用系统方式运行')}`, description: t('与资源管理器双击一致'), value: 'system' as const },
+					{ label: `$(eye) ${t('查看 PE 结构')}`, value: 'viewer' as const },
 				],
-				{ placeHolder: `${path.basename(uri.fsPath)} 这次怎么打开？`, ignoreFocusOut: true },
+				{ placeHolder: t('{name} 这次怎么打开？', { name: path.basename(uri.fsPath) }), ignoreFocusOut: true },
 			);
 			if (!pick) {
 				return;
@@ -196,7 +197,7 @@ async function openDefault(context: vscode.ExtensionContext, uri: vscode.Uri): P
 		await openWithSystem(uri);
 		return;
 	}
-	void vscode.window.showInformationMessage('该文件不是 .lnk 或 .exe，没有可切换的默认响应方式。');
+	void vscode.window.showInformationMessage(t('该文件不是 .lnk 或 .exe，没有可切换的默认响应方式。'));
 }
 
 export function registerBinaryCommands(context: vscode.ExtensionContext): vscode.Disposable {

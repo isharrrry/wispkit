@@ -16,8 +16,13 @@ import { registerResourceTree } from './resourceTreeProvider';
 import { registerStorageView } from './storageProvider';
 import { BinaryEditorProvider, EXECUTABLE_VIEW_TYPE, SHELL_LINK_VIEW_TYPE } from './binaryView/provider';
 import { registerBinaryCommands } from './binaryView/commands';
+import { setLocale, t } from './i18n';
 
 export function activate(context: vscode.ExtensionContext): void {
+	// 界面语言必须在这里定下来：所有 `t()` 都读模块级当前语言，
+	// 晚了（比如等到某个视图第一次打开才设）会让先渲染的页面停在默认英文。
+	setLocale(vscode.env.language);
+
 	const markdownProvider = new MarkdownEditorProvider(context);
 	const mermaidProvider = new MermaidEditorProvider(context);
 	const readOnlyMode = createReadOnlyMode(context);
@@ -46,7 +51,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			}
 			const viewType = viewTypeFor(editor.document.uri);
 			if (!viewType) {
-				void vscode.window.showInformationMessage('Wispkit 没有适用于该文件类型的视图。');
+				void vscode.window.showInformationMessage(t('Wispkit 没有适用于该文件类型的视图。'));
 				return;
 			}
 			await vscode.commands.executeCommand('vscode.openWith', editor.document.uri, viewType);

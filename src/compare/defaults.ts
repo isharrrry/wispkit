@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { t } from '../i18n';
 
 /**
  * 「对比浏览」的默认位置与路径输入解析。
@@ -134,24 +135,24 @@ export function computeDefaultRoots(input: DefaultRootsInput): DefaultRootsResul
 
 	const desktop = desktopCandidates(platform, input.env ?? {}, home).find(probe);
 	const left: CompareRoot = desktop
-		? { path: desktop, label: '桌面', kind: 'desktop' }
+		? { path: desktop, label: t('桌面'), kind: 'desktop' }
 		: {
 			path: home,
-			label: '主目录',
+			label: t('主目录'),
 			kind: 'home',
-			note: '未找到桌面文件夹，左侧已打开主目录。',
+			note: t('未找到桌面文件夹，左侧已打开主目录。'),
 		};
 
 	const recent = recentCandidates(platform, input.env ?? {}, home).find(probe);
 	const right: CompareRoot = recent
-		? { path: recent, label: '最近使用', kind: 'recent' }
+		? { path: recent, label: t('最近使用'), kind: 'recent' }
 		: {
 			path: home,
-			label: '主目录',
+			label: t('主目录'),
 			kind: 'home',
 			note: platform === 'win32'
-				? '未找到 Windows「最近使用」文件夹，右侧已打开主目录。'
-				: '当前系统没有 Windows「最近使用」文件夹，右侧已打开主目录。',
+				? t('未找到 Windows「最近使用」文件夹，右侧已打开主目录。')
+				: t('当前系统没有 Windows「最近使用」文件夹，右侧已打开主目录。'),
 		};
 
 	return { left, right };
@@ -200,7 +201,7 @@ function expandEnvironment(
 		return found;
 	});
 	if (missing) {
-		return { error: `环境变量 %${missing}% 未定义。` };
+		return { error: t('环境变量 {name} 未定义。', { name: `%${missing}%` }) };
 	}
 
 	let missingBraces: string | undefined;
@@ -215,7 +216,7 @@ function expandEnvironment(
 		return found;
 	});
 	if (missingBraces) {
-		return { error: `环境变量 \${${missingBraces}} 未定义。` };
+		return { error: t('环境变量 {name} 未定义。', { name: `\${${missingBraces}}` }) };
 	}
 	return { path: withBraces };
 }
@@ -236,7 +237,7 @@ function fileUriToPath(value: string, platform: string): PathInputResult {
 		}
 		return { path: impl.normalize(pathname) };
 	} catch {
-		return { error: 'file:// 路径无法解析。' };
+		return { error: t('file:// 路径无法解析。') };
 	}
 }
 
@@ -257,7 +258,7 @@ export function resolveCompareInput(options: ResolveInputOptions): PathInputResu
 	let text = typeof options.input === 'string' ? options.input.trim() : '';
 	text = stripSurroundingQuotes(text);
 	if (!text) {
-		return { error: '请输入文件夹路径。' };
+		return { error: t('请输入文件夹路径。') };
 	}
 
 	if (/^file:\/\//i.test(text)) {
@@ -273,7 +274,7 @@ export function resolveCompareInput(options: ResolveInputOptions): PathInputResu
 	} else if (text.startsWith('~/') || text.startsWith('~\\')) {
 		text = impl.join(home, text.slice(2));
 	} else if (text.startsWith('~')) {
-		return { error: '暂不支持 ~用户名 形式的路径，请使用 ~/ 或绝对路径。' };
+		return { error: t('暂不支持 ~用户名 形式的路径，请使用 ~/ 或绝对路径。') };
 	}
 
 	const expanded = expandEnvironment(text, env);
@@ -282,7 +283,7 @@ export function resolveCompareInput(options: ResolveInputOptions): PathInputResu
 	}
 	const value = expanded.path.trim();
 	if (!value) {
-		return { error: '请输入文件夹路径。' };
+		return { error: t('请输入文件夹路径。') };
 	}
 
 	const base = typeof options.base === 'string' && options.base.trim() ? options.base.trim() : home;

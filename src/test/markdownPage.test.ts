@@ -187,7 +187,8 @@ describe('markdown/page', () => {
 
 	it('主题模式写进 <html>：首屏就是目标明暗，不会先闪一下当前主题再跳', () => {
 		const auto = basePage();
-		assert.ok(auto.includes('<html lang="en" class="wispkit-theme-auto" data-wispkit-theme="auto"'), '默认跟随主题');
+		// lang 跟随界面语言（测试基线是 zh-cn），这里只钉「主题模式写在 <html> 上」
+		assert.ok(/<html lang="[^"]+" class="wispkit-theme-auto" data-wispkit-theme="auto"/.test(auto), '默认跟随主题');
 		const light = basePage({ themeMode: 'light' });
 		assert.ok(light.includes('class="wispkit-theme-light" data-wispkit-theme="light"'));
 		assert.ok(light.includes('data-theme-mode="light" aria-pressed="true"'), '初始强制浅色时选中态要跟着走');

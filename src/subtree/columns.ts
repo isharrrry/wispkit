@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { TreeEntry } from './types';
 
 export type ColumnId = 'name' | 'ext' | 'size' | 'mtime' | 'ctime' | 'atime' | 'owner' | 'mode' | 'type';
@@ -17,6 +18,10 @@ export interface ColumnDefinition {
  */
 export const DEFAULT_COLUMNS: readonly ColumnId[] = ['name', 'size', 'type', 'mtime', 'ctime', 'owner'];
 
+/**
+ * 列定义表。`label` 是**词条 key（简体中文原文）**，不在这里翻译 ——
+ * 本模块是常量表，加载时 `setLocale()` 还没跑；翻译统一放在 `columnDefinition()` 出口。
+ */
 export const COLUMN_DEFINITIONS: readonly ColumnDefinition[] = [
 	{ id: 'name', label: '名称', align: 'left', width: 280 },
 	{ id: 'ext', label: '扩展名', align: 'left', width: 80 },
@@ -55,8 +60,10 @@ export function resolveColumns(configured: unknown): ColumnId[] {
 }
 
 export function columnDefinition(id: ColumnId): ColumnDefinition {
-	return COLUMN_DEFINITIONS.find(definition => definition.id === id)
-		?? { id, label: id, align: 'left', width: 120 };
+	const definition = COLUMN_DEFINITIONS.find(item => item.id === id);
+	return definition
+		? { ...definition, label: t(definition.label) }
+		: { id, label: id, align: 'left', width: 120 };
 }
 
 export function formatSize(bytes: number): string {
@@ -112,9 +119,11 @@ export function extensionOf(name: string): string {
 	return name.slice(dot + 1);
 }
 
-/** 扩展名 → 归类。顺序即优先级，所以「网页」要排在「代码」前面（html/css 同时像两者）。 */
-const FILE_CATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [
-	['网页', ['html', 'htm', 'xhtml', 'css', 'scss', 'sass', 'less', 'vue', 'svelte']],
+/**
+ * 扩展名 → 归类。顺序即优先级，所以「网页」要排在「代码」前面（html/css 同时像两者）。
+ * 每个标签同样是词条 key，在 `fileCategory()` 出口翻译。
+ */
+const FILE_CATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [	['网页', ['html', 'htm', 'xhtml', 'css', 'scss', 'sass', 'less', 'vue', 'svelte']],
 	['图片', ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tif', 'tiff', 'heic', 'avif', 'psd']],
 	['音视频', ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'mp4', 'mkv', 'avi', 'mov', 'webm', 'wmv', 'flv']],
 	['压缩包', ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'tgz', 'cab', 'iso']],
@@ -136,20 +145,20 @@ const FILE_CATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [
 /** 资源管理器式的「类型」：先按扩展名归类，认不出才回落到「xxx 文件」。 */
 export function fileCategory(entry: TreeEntry): string {
 	if (entry.isDirectory) {
-		return '文件夹';
+		return t('文件夹');
 	}
 
 	const extension = extensionOf(entry.name).toLowerCase();
 	if (extension === '-') {
-		return '文件';
+		return t('文件');
 	}
 
 	for (const [label, extensions] of FILE_CATEGORIES) {
 		if (extensions.includes(extension)) {
-			return label;
+			return t(label);
 		}
 	}
-	return `${extension} 文件`;
+	return t('{extension} 文件', { extension });
 }
 
 export interface CellContext {

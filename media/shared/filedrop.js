@@ -5,6 +5,8 @@
  * `files` / `strings` 原样发给宿主，由宿主询问、查重并写盘。
  */
 
+import { t } from './i18n.js';
+
 /** 单个拖入文件的上限：再大就不该走 webview 内存，直接提示。 */
 export const MAX_DROP_FILE_BYTES = 64 * 1024 * 1024;
 /** 单段拖入文本的上限。 */
@@ -70,7 +72,7 @@ export async function readDroppedFiles(fileObjects) {
 			lastModified: file.lastModified,
 		};
 		if (file.size > MAX_DROP_FILE_BYTES) {
-			out.push({ ...base, error: `文件超过 ${Math.round(MAX_DROP_FILE_BYTES / 1024 / 1024)} MB，未读取` });
+			out.push({ ...base, error: t('文件超过 {size} MB，未读取', { size: Math.round(MAX_DROP_FILE_BYTES / 1024 / 1024) }) });
 			continue;
 		}
 		try {

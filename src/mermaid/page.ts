@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 /**
  * `.mmd` / `.mermaid` 文件浏览页。
@@ -42,7 +44,7 @@ export interface MermaidPageOptions {
 }
 
 export function mermaidStatusLabel(status: MermaidPageStatus): string {
-	return `${status.kindName} · ${status.nodeCount} 节点 · ${status.edgeCount} 边`;
+	return t('{kind} · {nodes} 节点 · {edges} 边', { kind: status.kindName, nodes: status.nodeCount, edges: status.edgeCount });
 }
 
 function stageMarkup(options: MermaidPageOptions): string {
@@ -73,15 +75,16 @@ export function renderMermaidPage(options: MermaidPageOptions): string {
 		.join('\n\t');
 
 	const footHint = options.mode === 'diagram'
-		? '滚轮缩放 · Alt + 拖动平移 · 悬停图表右上角出现缩放控件'
-		: '当前没有可用的 Mermaid 预览脚本，按源码显示；3D 可视化浏览仍然可用。';
+		? t('滚轮缩放 · Alt + 拖动平移 · 悬停图表右上角出现缩放控件')
+		: t('当前没有可用的 Mermaid 预览脚本，按源码显示；3D 可视化浏览仍然可用。');
 
 	return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
+	${i18nMetaTag()}
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-mmd-data" data-wispkit="${payload}">
 	${styles}
@@ -93,11 +96,11 @@ export function renderMermaidPage(options: MermaidPageOptions): string {
 			<span class="wispkit-mmd-badge" id="wispkit-mmd-kind">${escapeHtml(mermaidStatusLabel(options.status))}</span>
 			<span class="wispkit-mmd-spacer"></span>
 			<button type="button" class="wispkit-mmd-btn wispkit-mmd-btn-primary" id="wispkit-mmd-3d"
-				title="把这张图的拓扑放进 3D 场景浏览"${options.status.canOpen3d ? '' : ' disabled'}>3D 可视化浏览</button>
+				title="${escapeAttribute(t('把这张图的拓扑放进 3D 场景浏览'))}"${options.status.canOpen3d ? '' : ' disabled'}>${escapeHtml(t('3D 可视化浏览'))}</button>
 			<button type="button" class="wispkit-mmd-btn" id="wispkit-mmd-source"
-				title="用普通文本编辑器打开源码">源码</button>
+				title="${escapeAttribute(t('用普通文本编辑器打开源码'))}">${escapeHtml(t('源码'))}</button>
 			<button type="button" class="wispkit-mmd-btn" id="wispkit-mmd-refresh"
-				title="重新读取文件并渲染">刷新</button>
+				title="${escapeAttribute(t('重新读取文件并渲染'))}">${escapeHtml(t('刷新'))}</button>
 		</header>
 		<div class="wispkit-mmd-banner" id="wispkit-mmd-banner"${banner ? '' : ' hidden'}>${escapeHtml(banner ?? '')}</div>
 		<main class="wispkit-mmd-stage" id="wispkit-mmd-stage" data-mode="${options.mode}">

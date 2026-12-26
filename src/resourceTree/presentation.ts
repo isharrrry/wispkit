@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { folderNameFromPath, type ResourceTreeNode } from './model';
 import type { CachedFolderState } from './folderStateCache';
 
@@ -41,18 +42,18 @@ export function folderStateFrom(
 /** 文件夹节点的 description：目录内显示相对路径，异常状态给警告文案。 */
 export function folderDescription(name: string, state: FolderState, relative: string): string {
 	if (state === 'missing') {
-		return '⚠ 文件夹不存在';
+		return t('⚠ 文件夹不存在');
 	}
 	if (state === 'broken-link') {
 		// stat 对断链会成功返回只有 SymbolicLink 位的项；不能报「不是文件夹」，
 		// 否则用户会以为路径指向了文件，而实际是链接目标被删除 / 移动了。
-		return '⚠ 链接已断开';
+		return t('⚠ 链接已断开');
 	}
 	if (state === 'file') {
-		return '⚠ 不是文件夹';
+		return t('⚠ 不是文件夹');
 	}
 	if (state === 'unresolved') {
-		return '⚠ 路径无法解析';
+		return t('⚠ 路径无法解析');
 	}
 	if (state === 'unknown') {
 		// 状态还没取回来：不显示警告，避免首次展开时闪一下「不存在」。
@@ -65,12 +66,12 @@ export function folderDescription(name: string, state: FolderState, relative: st
 /** tooltip 里“当前是否可打开”的提示。 */
 export function folderOpenHint(state: FolderState): string {
 	if (state === 'unknown') {
-		return '正在检查文件夹状态…';
+		return t('正在检查文件夹状态…');
 	}
 	if (state === 'broken-link') {
-		return '⚠ 链接目标不存在，当前不可打开';
+		return t('⚠ 链接目标不存在，当前不可打开');
 	}
-	return state === 'directory' ? '点击可在 Wispkit 子树浏览器中打开' : '⚠ 当前不可打开';
+	return state === 'directory' ? t('点击可在 Wispkit 子树浏览器中打开') : t('⚠ 当前不可打开');
 }
 
 /**
@@ -82,7 +83,7 @@ export function folderOpenHint(state: FolderState): string {
 export function clickCommandFor(node: ResourceTreeNode): { command: string; title: string } {
 	return {
 		command: 'wispkit.resourceTree.openFolder',
-		title: node.type === 'folder' ? '浏览文件夹' : '虚拟组不能浏览',
+		title: node.type === 'folder' ? t('浏览文件夹') : t('虚拟组不能浏览'),
 	};
 }
 
@@ -98,5 +99,5 @@ export function terminalNameFor(node: ResourceTreeNode): string {
 	if (name) {
 		return name;
 	}
-	return node.type === 'folder' ? folderNameFromPath(node.path) : '终端';
+	return node.type === 'folder' ? folderNameFromPath(node.path) : t('终端');
 }

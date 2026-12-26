@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { t } from '../i18n';
 import type { GraphElement, GraphNode, GraphNodeImage } from './types';
 
 /**
@@ -284,7 +285,7 @@ function unescapeText(value: string): string {
 
 function fallbackAlt(fsPath: string): string {
 	const base = path.basename(fsPath);
-	return (base.replace(/\.[^.]+$/, '') || '图片').slice(0, 240);
+	return (base.replace(/\.[^.]+$/, '') || t('图片')).slice(0, 240);
 }
 
 /** 读取 + 校验 + 生成 data URL；任何一个环节失败都返回 undefined（退回文字）。 */

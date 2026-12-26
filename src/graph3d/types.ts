@@ -6,6 +6,8 @@
  * webview 再交给 three.js 画出来。
  */
 
+import { t } from '../i18n';
+
 export type GraphKind =
 	| 'ascii-tree'
 	| 'flowchart'
@@ -173,5 +175,5 @@ export function displayWidth(text: string): number {
 }
 
 export function kindLabel(kind: GraphKind): string {
-	return KIND_LABELS[kind] ?? '图';
+	return t(KIND_LABELS[kind] ?? '图');
 }

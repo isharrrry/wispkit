@@ -4,6 +4,7 @@
  */
 
 import { createPanZoom } from './panzoom.js';
+import { t } from './i18n.js';
 
 export function createLightbox(options) {
 	const root = options.root;
@@ -84,9 +85,9 @@ export function createLightbox(options) {
 			}
 			const src = element.getAttribute?.('src') ?? '';
 			const name = src.split('/').pop()?.split('?')[0];
-			return name && !name.startsWith('data:') ? decodeURIComponent(name) : '图片';
+			return name && !name.startsWith('data:') ? decodeURIComponent(name) : t('图片');
 		}
-		return element.getAttribute?.('aria-label') || '图表';
+		return element.getAttribute?.('aria-label') || t('图表');
 	};
 
 	/**

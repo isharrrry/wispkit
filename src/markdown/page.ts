@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 import {
 	DEFAULT_MARKDOWN_MERMAID_THEME,
 	MARKDOWN_MERMAID_THEMES,
@@ -186,9 +188,9 @@ const THEME_OPTIONS: readonly { readonly mode: MarkdownThemeMode; readonly icon:
 function themeSwitch(active: MarkdownThemeMode): string {
 	const options = THEME_OPTIONS.map(option => `<button type="button" class="wispkit-theme-option" `
 		+ `data-theme-mode="${option.mode}" aria-pressed="${option.mode === active ? 'true' : 'false'}" `
-		+ `title="${escapeAttribute(option.label)}" aria-label="${escapeAttribute(option.label)}">`
+		+ `title="${escapeAttribute(t(option.label))}" aria-label="${escapeAttribute(t(option.label))}">`
 		+ `${iconMarkup(option.icon)}</button>`).join('');
-	return `<span class="wispkit-theme-switch" id="wispkit-theme" role="group" aria-label="主题模式">${options}</span>`;
+	return `<span class="wispkit-theme-switch" id="wispkit-theme" role="group" aria-label="${escapeAttribute(t('主题模式'))}">${options}</span>`;
 }
 
 /**
@@ -209,10 +211,10 @@ const MERMAID_THEME_LABELS: Readonly<Record<MarkdownMermaidTheme, string>> = {
 
 function mermaidThemeSelect(active: MarkdownMermaidTheme): string {
 	const options = MARKDOWN_MERMAID_THEMES.map(theme => `<option value="${escapeAttribute(theme)}"`
-		+ `${theme === active ? ' selected' : ''}>${escapeHtml(MERMAID_THEME_LABELS[theme])}</option>`).join('');
-	return `<label class="wispkit-mermaid-theme" title="Mermaid 图表主题">`
+		+ `${theme === active ? ' selected' : ''}>${escapeHtml(t(MERMAID_THEME_LABELS[theme]))}</option>`).join('');
+	return `<label class="wispkit-mermaid-theme" title="${escapeAttribute(t('Mermaid 图表主题'))}">`
 		+ `<span class="wispkit-mermaid-theme-label" aria-hidden="true">Mermaid</span>`
-		+ `<select id="wispkit-mermaid-theme" aria-label="Mermaid 图表主题">${options}</select></label>`;
+		+ `<select id="wispkit-mermaid-theme" aria-label="${escapeAttribute(t('Mermaid 图表主题'))}">${options}</select></label>`;
 }
 
 /**
@@ -227,18 +229,18 @@ function mermaidThemeSelect(active: MarkdownMermaidTheme): string {
  * 输入框、计数、大小写、上一个/下一个、关闭的顺序与 VS Code 内置查找栏一致。
  */
 function findBar(): string {
-	return `<div class="wispkit-find" id="wispkit-find" role="search" aria-label="在文档中查找" hidden>`
+	return `<div class="wispkit-find" id="wispkit-find" role="search" aria-label="${escapeAttribute(t('在文档中查找'))}" hidden>`
 		+ `<input class="wispkit-find-input" id="wispkit-find-input" type="text" autocomplete="off" spellcheck="false" `
-		+ `placeholder="在文档中查找" aria-label="在文档中查找">`
+		+ `placeholder="${escapeAttribute(t('在文档中查找'))}" aria-label="${escapeAttribute(t('在文档中查找'))}">`
 		+ `<span class="wispkit-find-count" id="wispkit-find-count" aria-live="polite"></span>`
-		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-case" title="区分大小写" `
-		+ `aria-label="区分大小写" aria-pressed="false">Aa</button>`
-		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-prev" title="上一个（Shift+Enter / Shift+F3）" `
-		+ `aria-label="上一个匹配">${iconMarkup('chevron-up')}</button>`
-		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-next" title="下一个（Enter / F3）" `
-		+ `aria-label="下一个匹配">${iconMarkup('chevron-down')}</button>`
-		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-close" title="关闭（Esc）" `
-		+ `aria-label="关闭查找">${iconMarkup('close')}</button>`
+		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-case" title="${escapeAttribute(t('区分大小写'))}" `
+		+ `aria-label="${escapeAttribute(t('区分大小写'))}" aria-pressed="false">Aa</button>`
+		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-prev" title="${escapeAttribute(t('上一个（Shift+Enter / Shift+F3）'))}" `
+		+ `aria-label="${escapeAttribute(t('上一个匹配'))}">${iconMarkup('chevron-up')}</button>`
+		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-next" title="${escapeAttribute(t('下一个（Enter / F3）'))}" `
+		+ `aria-label="${escapeAttribute(t('下一个匹配'))}">${iconMarkup('chevron-down')}</button>`
+		+ `<button type="button" class="wispkit-find-btn" id="wispkit-find-close" title="${escapeAttribute(t('关闭（Esc）'))}" `
+		+ `aria-label="${escapeAttribute(t('关闭查找'))}">${iconMarkup('close')}</button>`
 		+ `</div>`;
 }
 
@@ -272,13 +274,14 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 		.join('\n\t');
 
 	return `<!DOCTYPE html>
-<html lang="en" class="wispkit-theme-${themeMode}" data-wispkit-theme="${themeMode}" data-wispkit-mermaid-theme="${mermaidTheme}"${htmlStyle}>
+<html lang="${escapeAttribute(currentLocale())}" class="wispkit-theme-${themeMode}" data-wispkit-theme="${themeMode}" data-wispkit-mermaid-theme="${mermaidTheme}"${htmlStyle}>
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	${base}
 	<title>${escapeHtml(options.title)}</title>
+	${i18nMetaTag()}
 	<meta id="wispkit-config" data-wispkit="${escapeAttribute(JSON.stringify(options.config))}">
 	<style>${CRITICAL_STYLE}</style>
 	${styles}
@@ -287,28 +290,28 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 	${markdownIconSprite()}
 	<div class="wispkit-shell">
 		<div class="wispkit-toolbar" role="toolbar" aria-label="Wispkit">
-			${switchButton('wispkit-editor-toggle', 'edit', 'lock', '编辑', '进入段落编辑模式：点正文任意一段，就地改它的 Markdown 原文')}
-			<span class="wispkit-dirty" id="wispkit-dirty" role="status" hidden>未保存</span>
-			${toolbarButton('wispkit-save', 'save', '保存', '保存到文件（Ctrl+S）', ' hidden')}
+			${switchButton('wispkit-editor-toggle', 'edit', 'lock', t('编辑'), t('进入段落编辑模式：点正文任意一段，就地改它的 Markdown 原文'))}
+			<span class="wispkit-dirty" id="wispkit-dirty" role="status" hidden>${escapeHtml(t('未保存'))}</span>
+			${toolbarButton('wispkit-save', 'save', t('保存'), t('保存到文件（Ctrl+S）'), ' hidden')}
 			<span class="wispkit-toolbar-sep" aria-hidden="true"></span>
-			${toolbarButton('wispkit-sidebar-toggle', 'toc', '目录', '显示 / 隐藏目录栏')}
-			${toolbarButton('wispkit-toc-side', 'arrow-left', '目录靠左', '把目录栏移到左侧')}
-			${toolbarButton('wispkit-expand-all', 'expand-all', '展开', '展开全部层级')}
-			${toolbarButton('wispkit-collapse-all', 'collapse-all', '折叠', '折叠全部层级')}
+			${toolbarButton('wispkit-sidebar-toggle', 'toc', t('目录'), t('显示 / 隐藏目录栏'))}
+			${toolbarButton('wispkit-toc-side', 'arrow-left', t('目录靠左'), t('把目录栏移到左侧'))}
+			${toolbarButton('wispkit-expand-all', 'expand-all', t('展开'), t('展开全部层级'))}
+			${toolbarButton('wispkit-collapse-all', 'collapse-all', t('折叠'), t('折叠全部层级'))}
 			<span class="wispkit-toolbar-sep" aria-hidden="true"></span>
-			<span class="wispkit-zoom-group" role="group" aria-label="页面缩放">
-				${iconButton('wispkit-zoom-out', 'zoom-out', '缩小（Ctrl+- / Ctrl+滚轮向下）')}
-				<button type="button" class="wispkit-btn wispkit-zoom-value" id="wispkit-zoom-reset" title="重置为 100%（Ctrl+0）" aria-live="polite">100%</button>
-				${iconButton('wispkit-zoom-in', 'zoom-in', '放大（Ctrl+= / Ctrl+滚轮向上）')}
+			<span class="wispkit-zoom-group" role="group" aria-label="${escapeAttribute(t('页面缩放'))}">
+				${iconButton('wispkit-zoom-out', 'zoom-out', t('缩小（Ctrl+- / Ctrl+滚轮向下）'))}
+				<button type="button" class="wispkit-btn wispkit-zoom-value" id="wispkit-zoom-reset" title="${escapeAttribute(t('重置为 100%（Ctrl+0）'))}" aria-live="polite">100%</button>
+				${iconButton('wispkit-zoom-in', 'zoom-in', t('放大（Ctrl+= / Ctrl+滚轮向上）'))}
 			</span>
-			${iconButton('wispkit-find-toggle', 'search', '在文档中查找（Ctrl+F）')}
+			${iconButton('wispkit-find-toggle', 'search', t('在文档中查找（Ctrl+F）'))}
 			<span class="wispkit-toolbar-spacer"></span>
 			${mermaidThemeSelect(mermaidTheme)}
 			${themeSwitch(themeMode)}
 		</div>
 		<div class="wispkit-layout wispkit-toc-right" id="wispkit-layout">
-			<nav id="wispkit-toc" class="wispkit-toc" aria-label="Table of contents"></nav>
-			<div class="wispkit-splitter" id="wispkit-splitter" role="separator" aria-orientation="vertical" title="拖动调整目录宽度，双击复位"></div>
+			<nav id="wispkit-toc" class="wispkit-toc" aria-label="${escapeAttribute(t('目录'))}"></nav>
+			<div class="wispkit-splitter" id="wispkit-splitter" role="separator" aria-orientation="vertical" title="${escapeAttribute(t('拖动调整目录宽度，双击复位'))}"></div>
 			<div class="wispkit-main" id="wispkit-main">
 				<main id="wispkit-content" class="wispkit-content vscode-body" tabindex="0">
 					<div class="wispkit-zoom-layer" id="wispkit-zoom-layer">${options.bodyHtml}</div>
@@ -317,12 +320,12 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 			</div>
 		</div>
 	</div>
-	<div class="wispkit-lightbox" id="wispkit-lightbox" role="dialog" aria-modal="true" aria-label="放大查看" hidden>
+	<div class="wispkit-lightbox" id="wispkit-lightbox" role="dialog" aria-modal="true" aria-label="${escapeAttribute(t('放大查看'))}" hidden>
 		<div class="wispkit-lightbox-bar">
 			<span class="wispkit-lightbox-title" id="wispkit-lightbox-title"></span>
 			<span class="wispkit-lightbox-zoom" id="wispkit-lightbox-zoom"></span>
-			<button type="button" class="wispkit-btn" id="wispkit-lightbox-reset" title="复位（双击画面亦可）">复位</button>
-			<button type="button" class="wispkit-btn" id="wispkit-lightbox-close" title="关闭（Esc）">关闭</button>
+			<button type="button" class="wispkit-btn" id="wispkit-lightbox-reset" title="${escapeAttribute(t('复位（双击画面亦可）'))}">${escapeHtml(t('复位'))}</button>
+			<button type="button" class="wispkit-btn" id="wispkit-lightbox-close" title="${escapeAttribute(t('关闭（Esc）'))}">${escapeHtml(t('关闭'))}</button>
 		</div>
 		<div class="wispkit-lightbox-body" id="wispkit-lightbox-body">
 			<div class="wispkit-lightbox-stage" id="wispkit-lightbox-stage"></div>

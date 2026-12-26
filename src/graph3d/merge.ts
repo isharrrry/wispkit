@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type {
 	GraphEdge,
 	GraphElement,
@@ -178,8 +179,8 @@ export function mergeElements(left: GraphElement, right: GraphElement): MergeRes
 		groups: groups.length > 0 ? groups : undefined,
 		title: `${left.title ?? left.name} + ${right.title ?? right.name}`,
 		note: mergedNodeCount > 0
-			? `已合并 ${mergedNodeCount} 个同名节点，两侧图通过它们连通。`
-			: '两侧没有同名节点；已放在同一个 3D 场景里，但保持独立。',
+			? t('已合并 {count} 个同名节点，两侧图通过它们连通。', { count: mergedNodeCount })
+			: t('两侧没有同名节点；已放在同一个 3D 场景里，但保持独立。'),
 	};
 
 	return {

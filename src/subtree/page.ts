@@ -1,5 +1,7 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
 import type { WebviewIconTheme } from './iconTheme';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 export interface SubtreeColumnView {
 	readonly id: string;
@@ -28,6 +30,8 @@ export interface SubtreeCommandView {
 	readonly disabledReason?: string;
 	/** 有子项时前端渲染成二级菜单（「系统终端打开」用）。 */
 	readonly children?: readonly SubtreeCommandChildView[];
+	/** 扩展命令所属扩展的显示名；前端据此把「扩展提供」再按扩展拆开分组。 */
+	readonly groupLabel?: string;
 }
 
 export interface SubtreeToolView {
@@ -116,6 +120,8 @@ const ICONS: Readonly<Record<string, string>> = {
 	rename: '<path d="M2 14l1-3.5 8-8 2.5 2.5-8 8z"/><path d="M10.5 3.5 13 6"/>',
 	trash: '<path d="M2.5 4.5h11M6 4.5V2.5h4v2"/><path d="M4 4.5l1 10h6l1-10"/>',
 	reveal: '<path d="M6.5 2.5H2.5v11h11V9.5"/><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/>',
+	open: '<path d="M6.5 2.5H2.5v11h11V9.5"/><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/>',
+	move: '<path d="M2.5 12.5v-9h3.6l1.2 1.6h3.2"/><path d="M2.5 6.4h9.5"/><path d="M10.6 4.2 12.8 6.4 10.6 8.6"/>',
 	'new-folder': '<path d="M1.5 13.5v-9h4l1.5 2h3.5"/><path d="M12 8.5v6M9 11.5h6"/>',
 	'new-file': '<path d="M3.5 1.5h5l4 4v2.5"/><path d="M8.5 1.5v4h4"/><path d="M12 8.5v6M9 11.5h6"/>',
 	link: '<path d="M6.5 9.5a2.8 2.8 0 0 1 0-4l1.5-1.5a2.8 2.8 0 0 1 4 4l-1 1"/>'
@@ -157,12 +163,13 @@ export function renderSubtreePage(options: SubtreePageOptions): string {
 	const { config } = options;
 
 	return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	<title>${escapeHtml(options.title)}</title>
+	${i18nMetaTag()}
 	<meta id="wispkit-subtree-config" data-wispkit="${escapeAttribute(JSON.stringify(config))}">
 	<style nonce="${options.nonce}">:root{${columnWidthVariables(config)}}</style>
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
@@ -170,28 +177,28 @@ export function renderSubtreePage(options: SubtreePageOptions): string {
 <body>
 	${subtreeIconSprite()}
 	<div class="wispkit-subtree-shell">
-		<div class="wispkit-subtree-toolbar" role="toolbar" aria-label="子树浏览">
-			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-refresh" title="重新读取整棵树">${subtreeIconMarkup('refresh')}<span>刷新</span></button>
-			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-collapse-all" title="折叠所有已展开的层级">${subtreeIconMarkup('collapse-all')}<span>全部折叠</span></button>
-			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-expand-root" title="展开子树里选中文件夹的一层（可多选；没有选中时展开根目录）">${subtreeIconMarkup('expand-all')}<span>展开一层</span></button>
-			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-dnd-help" title="拖入文件 / 文本，树内按住 Ctrl 拖动条目 = 移动，或把条目拖出到桌面、资源管理器">${subtreeIconMarkup('link')}<span>拖放说明</span></button>
+		<div class="wispkit-subtree-toolbar" role="toolbar" aria-label="${escapeAttribute(t('子树浏览'))}">
+			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-refresh" title="${escapeAttribute(t('重新读取整棵树'))}">${subtreeIconMarkup('refresh')}<span>${escapeHtml(t('刷新'))}</span></button>
+			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-collapse-all" title="${escapeAttribute(t('折叠所有已展开的层级'))}">${subtreeIconMarkup('collapse-all')}<span>${escapeHtml(t('全部折叠'))}</span></button>
+			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-expand-root" title="${escapeAttribute(t('展开子树里选中文件夹的一层（可多选；没有选中时展开根目录）'))}">${subtreeIconMarkup('expand-all')}<span>${escapeHtml(t('展开一层'))}</span></button>
+			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-dnd-help" title="${escapeAttribute(t('拖入文件 / 文本，树内按住 Ctrl 拖动条目 = 移动，或把条目拖出到桌面、资源管理器'))}">${subtreeIconMarkup('link')}<span>${escapeHtml(t('拖放说明'))}</span></button>
 			<span class="wispkit-subtree-toolbar-spacer"></span>
 			<span class="wispkit-subtree-status" id="wispkit-subtree-status" role="status"></span>
 			<span class="wispkit-subtree-selected-path" id="wispkit-subtree-selected-path" title="${escapeAttribute(config.rootPath)}">${escapeHtml(config.rootPath)}</span>
 		</div>
 		<div class="wispkit-subtree-main" id="wispkit-subtree-main">
-			<div class="wispkit-subtree-tree" id="wispkit-subtree-tree" title="拖入：文件会询问复制/移动，文本等资源会询问存储类型与名称；从系统资源管理器直接拖入即可（不需要按 Shift）。树内拖动条目按住 Ctrl = 直接移动（不再询问，左右树互拖同样适用）。条目也可以直接拖出到桌面/资源管理器。">
+			<div class="wispkit-subtree-tree" id="wispkit-subtree-tree" title="${escapeAttribute(t('拖入：文件会询问复制/移动，文本等资源会询问存储类型与名称；从系统资源管理器直接拖入即可（不需要按 Shift）。树内拖动条目按住 Ctrl = 直接移动（不再询问，左右树互拖同样适用）。条目也可以直接拖出到桌面/资源管理器。'))}">
 				<div class="wispkit-subtree-header" id="wispkit-subtree-header" role="row"></div>
-				<div class="wispkit-subtree-rows" id="wispkit-subtree-rows" role="tree" aria-label="目录树" tabindex="0"></div>
+				<div class="wispkit-subtree-rows" id="wispkit-subtree-rows" role="tree" aria-label="${escapeAttribute(t('目录树'))}" tabindex="0"></div>
 			</div>
-			<div class="wispkit-subtree-splitter" id="wispkit-subtree-splitter" role="separator" aria-orientation="vertical" title="拖动调整操作栏宽度，双击复位"></div>
+			<div class="wispkit-subtree-splitter" id="wispkit-subtree-splitter" role="separator" aria-orientation="vertical" title="${escapeAttribute(t('拖动调整操作栏宽度，双击复位'))}"></div>
 			<aside class="wispkit-subtree-actions" id="wispkit-subtree-actions">
 				<section class="wispkit-subtree-section" id="wispkit-subtree-commands-section">
-					<h2 class="wispkit-subtree-section-title">文件操作<span class="wispkit-subtree-count" id="wispkit-subtree-command-count"></span></h2>
+					<h2 class="wispkit-subtree-section-title">${escapeHtml(t('文件操作'))}<span class="wispkit-subtree-count" id="wispkit-subtree-command-count"></span></h2>
 					<div class="wispkit-subtree-list" id="wispkit-subtree-commands"></div>
 				</section>
 				<section class="wispkit-subtree-section" id="wispkit-subtree-tools-section">
-					<h2 class="wispkit-subtree-section-title">工具<span class="wispkit-subtree-count" id="wispkit-subtree-tool-count"></span></h2>
+					<h2 class="wispkit-subtree-section-title">${escapeHtml(t('工具'))}<span class="wispkit-subtree-count" id="wispkit-subtree-tool-count"></span></h2>
 					<div class="wispkit-subtree-list" id="wispkit-subtree-tools"></div>
 				</section>
 			</aside>

@@ -5,6 +5,7 @@ import {
 	type WorkspaceFolderLike,
 } from '../resourceTree/paths';
 import type { CompareRoot } from './defaults';
+import { t } from '../i18n';
 
 /**
  * 「对比浏览」两侧路径下拉的候选位置。
@@ -57,7 +58,7 @@ function folderLocations(
 			out.push({
 				label: [...trail, node.name].join(' / '),
 				path: resolved ?? '',
-				description: resolved ?? `${displayStoredPath(node.path, likes)}（无法解析工作区占位符）`,
+				description: resolved ?? t('{path}（无法解析工作区占位符）', { path: displayStoredPath(node.path, likes) }),
 				kind: 'resourceTree',
 			});
 			folderLocations(node.children, [...trail, node.name], likes, out);
@@ -84,15 +85,15 @@ export function buildLocationGroups(input: BuildLocationsInput): CompareLocation
 
 	addCommon(input.left.label, input.left.path);
 	addCommon(input.right.label, input.right.path);
-	addCommon('主目录', input.home);
-	addCommon('临时目录', input.tempDirectory ?? '');
+	addCommon(t('主目录'), input.home);
+	addCommon(t('临时目录'), input.tempDirectory ?? '');
 	if (common.length > 0) {
-		groups.push({ title: '常用位置', locations: common });
+		groups.push({ title: t('常用位置'), locations: common });
 	}
 
 	if (input.workspaceFolders.length > 0) {
 		groups.push({
-			title: '工作区',
+			title: t('工作区'),
 			locations: input.workspaceFolders.map(folder => ({
 				label: folder.name || folder.fsPath,
 				path: folder.fsPath,
@@ -111,7 +112,7 @@ export function buildLocationGroups(input: BuildLocationsInput): CompareLocation
 			locations,
 		);
 		if (locations.length > 0) {
-			groups.push({ title: '自定义资源管理', locations });
+			groups.push({ title: t('自定义资源管理'), locations });
 		}
 	}
 

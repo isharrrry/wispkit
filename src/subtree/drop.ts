@@ -5,6 +5,8 @@
  * 纯逻辑，不 import vscode —— 单元测试直接覆盖，宿主只负责弹窗与落盘。
  */
 
+import { t } from '../i18n';
+
 /** webview 传来的一个文件（OS 拖入的 File 对象读出的字节；可能没有源路径）。 */
 export interface DroppedFile {
 	readonly kind: 'file';
@@ -58,6 +60,10 @@ export function isMoveDropRequested(message: {
 /** 一个资源允许保存的最大文本长度（防止把整页 HTML 当文件名解析）。 */
 const MAX_SUGGESTION_SCAN = 4000;
 
+/**
+ * 存储类型表。`label` / `description` 是**词条 key（简体中文原文）**，不在这里翻译 ——
+ * 本模块是常量表，加载时 `setLocale()` 还没跑；翻译统一放在 `storageTypesFor()` 出口。
+ */
 const TEXT_TYPES: Record<string, readonly StorageType[]> = {
 	'text/uri-list': [
 		{ id: 'url', label: 'Internet 快捷方式 (.url)', extension: '.url', description: '指向拖入的网址' },
@@ -180,9 +186,9 @@ export function storageTypesFor(mime: string, fileName?: string): StorageType[] 
 	if (originalExtension) {
 		out.push({
 			id: `original${originalExtension.toLowerCase()}`,
-			label: `沿用拖入扩展名 (${originalExtension.toLowerCase()})`,
+			label: t('沿用拖入扩展名 ({extension})', { extension: originalExtension.toLowerCase() }),
 			extension: originalExtension.toLowerCase(),
-			description: '保持与原文件一致',
+			description: t('保持与原文件一致'),
 		});
 	}
 
@@ -205,7 +211,14 @@ export function storageTypesFor(mime: string, fileName?: string): StorageType[] 
 			out.push({ id: 'bin', label: '二进制 (.bin)', extension: '.bin' });
 		}
 	}
-	return out;
+	return out.map(localizedStorageType);
+}
+
+/** 表里的 key → 当前语言文案。已经是译文的（动态 label）查不到就原样返回。 */
+function localizedStorageType(type: StorageType): StorageType {
+	return type.description
+		? { ...type, label: t(type.label), description: t(type.description) }
+		: { ...type, label: t(type.label) };
 }
 
 /** 文本类 MIME（包括 `+xml`、`+json` 这类结构化文本）。 */

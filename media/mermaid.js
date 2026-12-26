@@ -6,6 +6,8 @@
  * 改掉 `.mermaid` 容器的 textContent，再派发内置脚本监听的事件即可。
  */
 
+import { t } from './shared/i18n.js';
+
 const vscodeApi = (() => {
 	try {
 		return typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : undefined;
@@ -48,13 +50,17 @@ function setStatus(status) {
 		return;
 	}
 	if (ui.kind) {
-		ui.kind.textContent = `${status.kindName} · ${status.nodeCount} 节点 · ${status.edgeCount} 边`;
+		ui.kind.textContent = t('{kind} · {nodes} 节点 · {edges} 边', {
+			kind: status.kindName,
+			nodes: status.nodeCount,
+			edges: status.edgeCount,
+		});
 	}
 	if (ui.open3d) {
 		ui.open3d.disabled = !status.canOpen3d;
 		ui.open3d.title = status.canOpen3d
-			? '把这张图的拓扑放进 3D 场景浏览'
-			: '没有解析出可显示的节点';
+			? t('把这张图的拓扑放进 3D 场景浏览')
+			: t('没有解析出可显示的节点');
 	}
 }
 

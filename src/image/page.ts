@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 export interface ImageViewConfig {
 	readonly wheelZoom: boolean;
@@ -20,11 +22,12 @@ export interface ImagePageOptions {
 
 export function renderImagePage(options: ImagePageOptions): string {
 	return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
+	${i18nMetaTag()}
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-config" data-settings="${escapeAttribute(JSON.stringify(options.config))}">
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
@@ -35,11 +38,11 @@ export function renderImagePage(options: ImagePageOptions): string {
 	</div>
 	<div class="wispkit-image-error" id="wispkit-image-error" hidden>
 		<div class="wispkit-image-error-card">
-			<p class="wispkit-image-error-title" id="wispkit-image-error-title">图片无法显示</p>
+			<p class="wispkit-image-error-title" id="wispkit-image-error-title">${escapeHtml(t('图片无法显示'))}</p>
 			<p class="wispkit-image-error-detail" id="wispkit-image-error-detail"></p>
 			<div class="wispkit-image-error-actions">
-				<button type="button" id="wispkit-image-open-external" title="交给操作系统的默认看图应用">用系统默认应用打开</button>
-				<button type="button" id="wispkit-image-copy-path" title="把图片的绝对路径复制到剪贴板">复制路径</button>
+				<button type="button" id="wispkit-image-open-external" title="${escapeAttribute(t('交给操作系统的默认看图应用'))}">${escapeHtml(t('用系统默认应用打开'))}</button>
+				<button type="button" id="wispkit-image-copy-path" title="${escapeAttribute(t('把图片的绝对路径复制到剪贴板'))}">${escapeHtml(t('复制路径'))}</button>
 			</div>
 		</div>
 	</div>

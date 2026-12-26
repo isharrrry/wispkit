@@ -4,6 +4,7 @@ import { renderGraph3dPage, type Graph3dPayload } from './graph3d/page';
 import { attachNodeImages, type NodeImageIO } from './graph3d/nodeImages';
 import { extractElementsForSource, graphSourceKind } from './graph3d/sources';
 import type { GraphElement } from './graph3d/types';
+import { t } from './i18n';
 import { strictContentSecurityPolicy } from './util/csp';
 import { generateNonce } from './util/nonce';
 
@@ -67,7 +68,7 @@ function imageIOFor(uri: vscode.Uri): NodeImageIO {
 async function loadElements(uri: vscode.Uri, text: string): Promise<GraphElement[]> {
 	const kind = graphSourceKind(uri.fsPath || uri.path);
 	if (!kind) {
-		throw new Error('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件');
+		throw new Error(t('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件'));
 	}
 	const elements = extractElementsForSource(kind, text, fallbackName(uri));
 	return await attachNodeImages(elements, imageIOFor(uri));
@@ -82,13 +83,13 @@ class Graph3dPanel {
 	): Promise<Graph3dPanel | undefined> {
 		const kind = graphSourceKind(uri.fsPath || uri.path);
 		if (!kind) {
-			throw new Error('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件');
+			throw new Error(t('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件'));
 		}
 		const text = await vscode.workspace.openTextDocument(uri).then(document => document.getText());
 		const elements = await loadElements(uri, text);
 		const panel = vscode.window.createWebviewPanel(
 			GRAPH3D_VIEW_TYPE,
-			`3D：${baseName(uri)}`,
+			t('3D：{name}', { name: baseName(uri) }),
 			vscode.ViewColumn.Active,
 			{
 				enableScripts: true,
@@ -125,7 +126,7 @@ class Graph3dPanel {
 		const webview = this.panel.webview;
 		const nonce = generateNonce();
 		return renderGraph3dPage({
-			title: `3D 可视化浏览：${baseName(this.uri)}`,
+			title: t('3D 可视化浏览：{name}', { name: baseName(this.uri) }),
 			csp: strictContentSecurityPolicy(webview.cspSource, nonce),
 			nonce,
 			runtimeScript: webview.asWebviewUri(
@@ -140,7 +141,10 @@ class Graph3dPanel {
 
 	private updateTitle(): void {
 		const count = this.elements.length;
-		this.panel.title = `3D：${baseName(this.uri)}${count > 0 ? `（${count}）` : ''}`;
+		const name = baseName(this.uri);
+		this.panel.title = count > 0
+			? t('3D：{name}（{count}）', { name, count })
+			: t('3D：{name}', { name });
 	}
 
 	private async handleMessage(message: unknown): Promise<void> {
@@ -154,7 +158,7 @@ class Graph3dPanel {
 		try {
 			const kind = graphSourceKind(this.uri.fsPath || this.uri.path);
 			if (!kind) {
-				throw new Error('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件');
+				throw new Error(t('只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件'));
 			}
 			const document = await vscode.workspace.openTextDocument(this.uri);
 			const elements = await loadElements(this.uri, document.getText());
@@ -164,18 +168,18 @@ class Graph3dPanel {
 				type: 'wispkit.graph3d.elements',
 				elements,
 				message: elements.length > 0
-					? `已重新解析：${elements.length} 个图元素`
+					? t('已重新解析：{count} 个图元素', { count: elements.length })
 					: kind === 'mermaid'
-						? '已重新解析：文件里没有解析出可显示的 Mermaid 节点。'
-						: '已重新解析：文档里没有找到 ASCII 树或 Mermaid 图元素。',
+						? t('已重新解析：文件里没有解析出可显示的 Mermaid 节点。')
+						: t('已重新解析：文档里没有找到 ASCII 树或 Mermaid 图元素。'),
 			});
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
 			void this.panel.webview.postMessage({
 				type: 'wispkit.graph3d.error',
-				message: `刷新失败：${detail}`,
+				message: t('刷新失败：{detail}', { detail }),
 			});
-			void vscode.window.showWarningMessage(`Wispkit 3D 刷新失败：${detail}`);
+			void vscode.window.showWarningMessage(t('Wispkit 3D 刷新失败：{detail}', { detail }));
 		}
 	}
 }
@@ -214,18 +218,18 @@ export function registerGraph3d(context: vscode.ExtensionContext): vscode.Dispos
 			? uri
 			: vscode.window.activeTextEditor?.document.uri ?? uriFromActiveTab();
 		if (!target) {
-			void vscode.window.showInformationMessage('请先在资源管理器里右键一个 Markdown（.md / .markdown）或 Mermaid（.mmd / .mermaid）文件。');
+			void vscode.window.showInformationMessage(t('请先在资源管理器里右键一个 Markdown（.md / .markdown）或 Mermaid（.mmd / .mermaid）文件。'));
 			return;
 		}
 		if (!graphSourceKind(target.fsPath || target.path)) {
-			void vscode.window.showInformationMessage('「3D 可视化浏览」只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件。');
+			void vscode.window.showInformationMessage(t('「3D 可视化浏览」只支持 Markdown（.md / .markdown）与 Mermaid（.mmd / .mermaid）文件。'));
 			return;
 		}
 		try {
 			await Graph3dPanels.open(context, target);
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
-			void vscode.window.showErrorMessage(`Wispkit 无法打开 3D 浏览：${detail}`);
+			void vscode.window.showErrorMessage(t('Wispkit 无法打开 3D 浏览：{detail}', { detail }));
 			console.error('[wispkit-3d] open failed:', error);
 		}
 	});

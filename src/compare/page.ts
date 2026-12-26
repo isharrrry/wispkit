@@ -7,6 +7,8 @@ import {
 	type SubtreeToolView,
 } from '../subtree/page';
 import type { CompareLocationGroup } from './locations';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 /**
  * 「对比浏览」页面：左右两个独立的树浏览面板，共用一套列表样式与列定义。
@@ -60,33 +62,34 @@ function paneMarkup(pane: ComparePaneView): string {
 	const id = pane.id;
 	return `<section class="wispkit-compare-pane" id="wispkit-compare-pane-${id}" data-pane="${id}" aria-label="${escapeAttribute(pane.title)}">
 				<div class="wispkit-compare-pathbar" id="wispkit-compare-pathbar-${id}">
-					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-up-${id}" title="上一级">${subtreeIconMarkup('arrow-up')}</button>
-					<input class="wispkit-compare-input" id="wispkit-compare-input-${id}" type="text" spellcheck="false" autocomplete="off" aria-label="${escapeAttribute(pane.title)}路径" placeholder="输入文件夹路径，回车跳转">
-					<button type="button" class="wispkit-compare-btn is-primary" id="wispkit-compare-go-${id}" title="跳转到输入的路径">跳转</button>
-					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-dropdown-${id}" aria-haspopup="listbox" aria-expanded="false" title="从常用位置 / 工作区 / 自定义资源管理选择">${subtreeIconMarkup('chevron-down')}</button>
-					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-refresh-${id}" title="重新读取当前文件夹">${subtreeIconMarkup('refresh')}</button>
-					<div class="wispkit-compare-locations" id="wispkit-compare-locations-${id}" role="listbox" aria-label="${escapeAttribute(pane.title)}路径候选" hidden></div>
+					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-up-${id}" title="${escapeAttribute(t('上一级'))}">${subtreeIconMarkup('arrow-up')}</button>
+					<input class="wispkit-compare-input" id="wispkit-compare-input-${id}" type="text" spellcheck="false" autocomplete="off" aria-label="${escapeAttribute(t('{title}路径', { title: pane.title }))}" placeholder="${escapeAttribute(t('输入文件夹路径，回车跳转'))}">
+					<button type="button" class="wispkit-compare-btn is-primary" id="wispkit-compare-go-${id}" title="${escapeAttribute(t('跳转到输入的路径'))}">${escapeHtml(t('跳转'))}</button>
+					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-dropdown-${id}" aria-haspopup="listbox" aria-expanded="false" title="${escapeAttribute(t('从常用位置 / 工作区 / 自定义资源管理选择'))}">${subtreeIconMarkup('chevron-down')}</button>
+					<button type="button" class="wispkit-compare-btn" id="wispkit-compare-refresh-${id}" title="${escapeAttribute(t('重新读取当前文件夹'))}">${subtreeIconMarkup('refresh')}</button>
+					<div class="wispkit-compare-locations" id="wispkit-compare-locations-${id}" role="listbox" aria-label="${escapeAttribute(t('{title}路径候选', { title: pane.title }))}" hidden></div>
 				</div>
 				<div class="wispkit-compare-pane-status" id="wispkit-compare-status-${id}" role="status" hidden></div>
 				<div class="wispkit-compare-tree" id="wispkit-compare-tree-${id}">
 					<div class="wispkit-subtree-header" id="wispkit-compare-header-${id}" role="row"></div>
-					<div class="wispkit-subtree-rows" id="wispkit-compare-rows-${id}" role="tree" aria-label="${escapeAttribute(pane.title)}目录树" tabindex="0"></div>
+					<div class="wispkit-subtree-rows" id="wispkit-compare-rows-${id}" role="tree" aria-label="${escapeAttribute(t('{title}目录树', { title: pane.title }))}" tabindex="0"></div>
 				</div>
 			</section>`;
 }
 
 export function renderComparePage(options: ComparePageOptions): string {
 	const { config } = options;
-	const left = paneMarkup(config.panes[0] ?? { id: 'left', root: '', title: '左侧' });
-	const right = paneMarkup(config.panes[1] ?? { id: 'right', root: '', title: '右侧' });
+	const left = paneMarkup(config.panes[0] ?? { id: 'left', root: '', title: t('左侧') });
+	const right = paneMarkup(config.panes[1] ?? { id: 'right', root: '', title: t('右侧') });
 
 	return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	<title>${escapeHtml(options.title)}</title>
+	${i18nMetaTag()}
 	<meta id="wispkit-compare-config" data-wispkit="${escapeAttribute(JSON.stringify(config))}">
 	<style nonce="${options.nonce}">:root{${columnWidthVariables(config.columns)}}</style>
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.baseStyle)}">
@@ -97,7 +100,7 @@ export function renderComparePage(options: ComparePageOptions): string {
 	<div class="wispkit-compare-shell">
 		<div class="wispkit-compare-main" id="wispkit-compare-main" style="--wispkit-compare-left: 50%;">
 			${left}
-			<div class="wispkit-compare-splitter" id="wispkit-compare-splitter" role="separator" aria-orientation="vertical" aria-label="调整左右宽度" title="拖动调整左右宽度，双击复位"></div>
+			<div class="wispkit-compare-splitter" id="wispkit-compare-splitter" role="separator" aria-orientation="vertical" aria-label="${escapeAttribute(t('调整左右宽度'))}" title="${escapeAttribute(t('拖动调整左右宽度，双击复位'))}"></div>
 			${right}
 		</div>
 	</div>

@@ -15,6 +15,8 @@
  * - macOS：`open -a Terminal <dir>` 直接以目录为参数。
  */
 
+import { t } from '../i18n';
+
 export type SystemTerminalKind =
 	| 'windows-cmd'
 	| 'windows-powershell'
@@ -48,43 +50,46 @@ export const WINDOWS_CWD_ENV = 'WISPKIT_TERMINAL_CWD';
  * 某个平台可用的系统终端选项。顺序即菜单顺序：非提权在前，管理员选项在后。
  * 平台判断用 Node 的 `process.platform`，macOS 为 `darwin`，其余非 Windows
  * 平台按 Linux 处理（桌面终端列表在那些系统上同样适用）。
+ *
+ * `label` / `description` 在这里翻译而不是调用方：菜单显示、通知文案都直接用它，
+ * 这是唯一的出口；`t()` 是运行时查表，`setLocale()` 之后调用才拿得到目标语言。
  */
 export function systemTerminalOptions(platform: NodeJS.Platform): SystemTerminalOption[] {
 	if (platform === 'win32') {
 		return [
 			{
 				kind: 'windows-cmd',
-				label: '命令提示符 (cmd)',
-				description: '在当前文件夹打开系统 cmd 窗口',
+				label: t('命令提示符 (cmd)'),
+				description: t('在当前文件夹打开系统 cmd 窗口'),
 			},
 			{
 				kind: 'windows-powershell',
-				label: 'PowerShell',
-				description: '在当前文件夹打开 Windows PowerShell 窗口',
+				label: t('PowerShell'),
+				description: t('在当前文件夹打开 Windows PowerShell 窗口'),
 			},
 			{
 				kind: 'windows-cmd-admin',
-				label: '命令提示符 (管理员)',
-				description: '以管理员身份打开 cmd，会弹出 UAC 提权确认',
+				label: t('命令提示符 (管理员)'),
+				description: t('以管理员身份打开 cmd，会弹出 UAC 提权确认'),
 			},
 			{
 				kind: 'windows-powershell-admin',
-				label: 'PowerShell (管理员)',
-				description: '以管理员身份打开 PowerShell，会弹出 UAC 提权确认',
+				label: t('PowerShell (管理员)'),
+				description: t('以管理员身份打开 PowerShell，会弹出 UAC 提权确认'),
 			},
 		];
 	}
 	if (platform === 'darwin') {
 		return [{
 			kind: 'macos-terminal',
-			label: 'Terminal.app',
-			description: '在当前文件夹打开 macOS 终端',
+			label: t('Terminal.app'),
+			description: t('在当前文件夹打开 macOS 终端'),
 		}];
 	}
 	return [{
 		kind: 'linux-terminal',
-		label: '系统终端',
-		description: '自动尝试 gnome-terminal / konsole / xfce4-terminal / xterm',
+		label: t('系统终端'),
+		description: t('自动尝试 gnome-terminal / konsole / xfce4-terminal / xterm'),
 	}];
 }
 

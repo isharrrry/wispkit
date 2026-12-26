@@ -11,6 +11,8 @@
  * 两种节点都可以有子节点，所以「任意层级」的表达是统一的。
  */
 
+import { t } from '../i18n';
+
 export const RESOURCE_TREE_VERSION = 1;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_NODES = 2000;
@@ -90,7 +92,7 @@ export function isFolder(node: ResourceTreeNode): node is ResourceFolderNode {
 	return node.type === 'folder';
 }
 
-export function cleanName(value: unknown, fallback = '未命名'): string {
+export function cleanName(value: unknown, fallback = t('未命名')): string {
 	const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 	return (text || fallback).slice(0, MAX_NAME_LENGTH);
 }
@@ -103,7 +105,7 @@ function cleanPath(value: unknown): string {
 export function folderNameFromPath(fsPath: string): string {
 	const trimmed = fsPath.replace(/[\\/]+$/, '');
 	const parts = trimmed.split(/[\\/]/).filter(part => part.length > 0);
-	return parts.length > 0 ? parts[parts.length - 1] : trimmed || '文件夹';
+	return parts.length > 0 ? parts[parts.length - 1] : trimmed || t('文件夹');
 }
 
 export function createStore(): ResourceTreeStore {
@@ -222,7 +224,7 @@ export function normalizeStore(raw: unknown): ParseResult {
 		return {
 			store: createStore(),
 			warnings,
-			error: '资源树 JSON 的顶层必须是 { "roots": [...] } 或一个数组。',
+			error: t('资源树 JSON 的顶层必须是 { "roots": [...] } 或一个数组。'),
 		};
 	}
 	const usedIds = new Set<string>();
@@ -230,7 +232,7 @@ export function normalizeStore(raw: unknown): ParseResult {
 	const roots: ResourceTreeNode[] = [];
 	for (const item of rootsSource) {
 		if (budget.remaining <= 0 || roots.length >= MAX_CHILDREN) {
-			warnings.push('节点数量超过上限，后面的内容已忽略。');
+			warnings.push(t('节点数量超过上限，后面的内容已忽略。'));
 			break;
 		}
 		const node = sanitizeNode(item, 0, usedIds, budget, warnings);
@@ -239,7 +241,10 @@ export function normalizeStore(raw: unknown): ParseResult {
 		}
 	}
 	if (isRecord(raw) && typeof raw.version === 'number' && Number.isFinite(raw.version) && raw.version !== RESOURCE_TREE_VERSION) {
-		warnings.push(`资源树文件版本为 ${raw.version}，当前只支持 v${RESOURCE_TREE_VERSION}，已按 v${RESOURCE_TREE_VERSION} 读取。`);
+		warnings.push(t('资源树文件版本为 {version}，当前只支持 v{current}，已按 v{current} 读取。', {
+			version: raw.version,
+			current: RESOURCE_TREE_VERSION,
+		}));
 	}
 	return { store: { version: RESOURCE_TREE_VERSION, roots }, warnings };
 }
@@ -264,11 +269,11 @@ function sanitizeNode(
 	} else if (!rawType) {
 		type = hasPath ? 'folder' : 'group';
 	} else {
-		warnings.push(`忽略未知节点类型「${rawType}」。`);
+		warnings.push(t('忽略未知节点类型「{type}」。', { type: rawType }));
 		return undefined;
 	}
 	if (type === 'folder' && !hasPath) {
-		warnings.push(`文件夹节点「${String(raw.name ?? '')}」缺少 path，已忽略。`);
+		warnings.push(t('文件夹节点「{name}」缺少 path，已忽略。', { name: String(raw.name ?? '') }));
 		return undefined;
 	}
 	budget.remaining -= 1;
@@ -285,7 +290,10 @@ function sanitizeNode(
 			}
 		}
 	} else if (Array.isArray(raw.children) && raw.children.length > 0) {
-		warnings.push(`节点「${String(raw.name ?? '')}」超过 ${MAX_DEPTH} 层，子节点已忽略。`);
+		warnings.push(t('节点「{name}」超过 {depth} 层，子节点已忽略。', {
+			name: String(raw.name ?? ''),
+			depth: MAX_DEPTH,
+		}));
 	}
 
 	if (type === 'folder') {
@@ -293,7 +301,7 @@ function sanitizeNode(
 		const name = cleanName(raw.name, folderNameFromPath(path));
 		return { type: 'folder', id, name, path, children };
 	}
-	return { type: 'group', id, name: cleanName(raw.name, '未命名分组'), children };
+	return { type: 'group', id, name: cleanName(raw.name, t('未命名分组')), children };
 }
 
 function takeId(value: unknown, usedIds: Set<string>, warnings: string[]): string {
@@ -304,14 +312,14 @@ function takeId(value: unknown, usedIds: Set<string>, warnings: string[]): strin
 				usedIds.add(trimmed);
 				return trimmed;
 			}
-			warnings.push(`节点 id「${trimmed}」重复，已自动重新分配。`);
+			warnings.push(t('节点 id「{id}」重复，已自动重新分配。', { id: trimmed }));
 		} else if (trimmed.length > 100) {
-			warnings.push('节点 id 超过 100 个字符，已自动重新分配。');
+			warnings.push(t('节点 id 超过 100 个字符，已自动重新分配。'));
 		} else {
-			warnings.push('节点 id 为空，已自动重新分配。');
+			warnings.push(t('节点 id 为空，已自动重新分配。'));
 		}
 	} else if (value !== undefined && value !== null) {
-		warnings.push('节点 id 不是字符串，已自动重新分配。');
+		warnings.push(t('节点 id 不是字符串，已自动重新分配。'));
 	}
 	for (let attempt = 0; attempt < 100; attempt += 1) {
 		const candidate = newId('g');
@@ -333,7 +341,9 @@ export function parseStoreJson(text: string): ParseResult {
 		return {
 			store: createStore(),
 			warnings: [],
-			error: `资源树 JSON 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`,
+			error: t('资源树 JSON 不是合法 JSON：{detail}', {
+				detail: error instanceof Error ? error.message : String(error),
+			}),
 		};
 	}
 	return normalizeStore(value);
@@ -383,7 +393,7 @@ export function addGroup(store: ResourceTreeStore, parentId: string | null | und
 	if (depth > MAX_DEPTH) {
 		return { store, node: undefined };
 	}
-	const node: ResourceGroupNode = { type: 'group', id: newId('g'), name: cleanName(name, '未命名分组'), children: [] };
+	const node: ResourceGroupNode = { type: 'group', id: newId('g'), name: cleanName(name, t('未命名分组')), children: [] };
 	target.children.push(node);
 	return { store: next, node };
 }
@@ -427,7 +437,7 @@ export function renameNode(store: ResourceTreeStore, id: string, name: string): 
 	if (!target) {
 		return store;
 	}
-	const cleaned = cleanName(name, target.node.type === 'folder' ? folderNameFromPath(target.node.path) : '未命名分组');
+	const cleaned = cleanName(name, target.node.type === 'folder' ? folderNameFromPath(target.node.path) : t('未命名分组'));
 	const updated: ResourceTreeNode = target.node.type === 'folder'
 		? { ...target.node, name: cleaned }
 		: { ...target.node, name: cleaned };

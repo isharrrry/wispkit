@@ -1,4 +1,5 @@
 import { createPanZoom } from './shared/panzoom.js';
+import { t } from './shared/i18n.js';
 
 function readConfig() {
 	const meta = document.getElementById('wispkit-config');
@@ -58,22 +59,22 @@ const panZoom = createPanZoom(viewport, image, {
 	size: isVector ? vectorSize : undefined,
 });
 
-const buttonName = { left: '左键', middle: '中键', right: '右键' }[config.dragButton ?? 'right'];
+const buttonName = t({ left: '左键', middle: '中键', right: '右键' }[config.dragButton ?? 'right']);
 
 function updateHint() {
-	const kind = isVector ? '矢量图 · ' : '';
-	hint.textContent = `${kind}${Math.round(panZoom.scale * 100)}% · 滚轮缩放 · ${buttonName}拖动平移 · 双击复位`;
+	const kind = isVector ? `${t('矢量图')} · ` : '';
+	hint.textContent = `${kind}${Math.round(panZoom.scale * 100)}% · ${t('滚轮缩放')} · ${t('{button}拖动平移', { button: buttonName })} · ${t('双击复位')}`;
 }
 
 function showError() {
 	viewport.classList.remove('loading');
-	hint.textContent = '图片加载失败';
+	hint.textContent = t('图片加载失败');
 	if (errorTitle) {
-		errorTitle.textContent = format ? `${format.toUpperCase()} 图片无法显示` : '图片无法显示';
+		errorTitle.textContent = format ? t('{format} 图片无法显示', { format: format.toUpperCase() }) : t('图片无法显示');
 	}
 	if (errorDetail) {
-		errorDetail.textContent = DECODE_HINTS[format]
-			?? '图片解码失败：文件可能已损坏，或当前内核不支持该格式。可以交给系统默认应用打开。';
+		errorDetail.textContent = t(DECODE_HINTS[format]
+			?? '图片解码失败：文件可能已损坏，或当前内核不支持该格式。可以交给系统默认应用打开。');
 	}
 	if (errorPanel) {
 		errorPanel.hidden = false;

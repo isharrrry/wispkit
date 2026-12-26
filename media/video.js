@@ -1,3 +1,5 @@
+import { t } from './shared/i18n.js';
+
 const format = (document.body?.dataset?.format || '').toLowerCase();
 const video = document.getElementById('wispkit-video');
 const errorPanel = document.getElementById('wispkit-video-error');
@@ -17,7 +19,7 @@ const ERROR_MESSAGES = {
 
 function formatDuration(value) {
 	if (!Number.isFinite(value) || value <= 0) {
-		return '未知时长';
+		return t('未知时长');
 	}
 	const total = Math.round(value);
 	const hours = Math.floor(total / 3600);
@@ -31,16 +33,16 @@ function formatDuration(value) {
 function showError() {
 	const code = video?.error?.code;
 	if (errorTitle) {
-		errorTitle.textContent = `${format ? format.toUpperCase() : '视频'} 无法播放`;
+		errorTitle.textContent = t('{format} 无法播放', { format: format ? format.toUpperCase() : t('视频') });
 	}
 	if (errorDetail) {
-		errorDetail.textContent = ERROR_MESSAGES[code] ?? '视频加载失败：请尝试用系统默认播放器打开。';
+		errorDetail.textContent = t(ERROR_MESSAGES[code] ?? '视频加载失败：请尝试用系统默认播放器打开。');
 	}
 	if (errorPanel) {
 		errorPanel.hidden = false;
 	}
 	if (hint) {
-		hint.textContent = '播放失败';
+		hint.textContent = t('播放失败');
 	}
 }
 
@@ -50,9 +52,9 @@ function onLoadedMetadata() {
 	}
 	const width = video?.videoWidth ?? 0;
 	const height = video?.videoHeight ?? 0;
-	const size = width > 0 && height > 0 ? `${width}×${height}` : '分辨率未知';
+	const size = width > 0 && height > 0 ? `${width}×${height}` : t('分辨率未知');
 	if (hint) {
-		hint.textContent = `${format ? format.toUpperCase() : '视频'} · ${size} · ${formatDuration(video?.duration)}`;
+		hint.textContent = `${format ? format.toUpperCase() : t('视频')} · ${size} · ${formatDuration(video?.duration)}`;
 	}
 }
 

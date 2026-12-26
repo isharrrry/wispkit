@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { renderXamlPage, type XamlPageOptions } from '../xaml/page';
+import { currentLocale, setLocale } from '../i18n';
 import { strictContentSecurityPolicy } from '../util/csp';
 import { dispatchWheel, installDom, loadMediaModule } from './helpers/dom';
 
@@ -111,6 +112,22 @@ describe('xaml/page', () => {
 		});
 		assert.ok(html.includes('请先创建同名 .xaml'));
 		assert.ok(!html.includes('clr-namespace'), '覆盖后不该再出现默认提示');
+	});
+
+	it('默认错误提示按当前界面语言取，不是模块加载时定死的英文', () => {
+		const original = currentLocale();
+		const failed = { imageSrc: undefined, result: { ok: false, errorType: 'X', error: 'boom' } as XamlPageOptions['result'] };
+		const hintOf = (html: string): string => /class="wispkit-xaml-error-hint">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '';
+		try {
+			setLocale('zh-cn');
+			assert.ok(hintOf(basePage(failed)).includes('常见原因'), '中文界面应显示中文提示');
+			setLocale('en');
+			const hint = hintOf(basePage(failed));
+			assert.ok(hint.includes('Common causes'), '英文界面应显示英文提示');
+			assert.ok(!hint.includes('常见原因'), '英文界面的提示区不该再出现中文');
+		} finally {
+			setLocale(original);
+		}
 	});
 
 	it('页面里没有重复 id（曾因 lightbox 容器与按钮撞名，getElementById 取到了按钮）', () => {

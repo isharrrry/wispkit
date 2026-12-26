@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { createStore, parseStoreJson, serializeStore, type ResourceTreeStore } from './model';
 import { isInside, type WorkspaceFolderLike } from './paths';
+import { t } from '../i18n';
 import {
 	DEFAULT_STORAGE_RELATIVE,
 	decodeStoreText,
@@ -78,7 +79,7 @@ export function currentStorageResolution(): StorageResolution {
 	const resolution = resolveStoragePath(configuredStoragePath(), workspaceFolderLikes());
 	if (!resolution.path) {
 		return {
-			error: resolution.error ?? '无法确定资源树文件的存储位置。',
+			error: resolution.error ?? t('无法确定资源树文件的存储位置。'),
 			usedDefault: resolution.usedDefault,
 		};
 	}
@@ -95,7 +96,7 @@ export function currentStorageUri(): vscode.Uri | undefined {
 /** 视图标题旁的简短说明：优先显示工作区相对路径。 */
 export function storageDescription(uri: vscode.Uri | undefined): string {
 	if (!uri) {
-		return '未打开工作区';
+		return t('未打开工作区');
 	}
 	if (uri.scheme === 'file') {
 		// 多根时带根名：否则标题里只有 `.WispkitView/resource-tree.json`，
@@ -127,7 +128,7 @@ export async function readStore(uri: vscode.Uri): Promise<LoadResult> {
 			exists: false,
 			store: createStore(),
 			warnings: [],
-			error: `无法访问资源树文件 ${uri.fsPath || uri.toString()}：${errorText(error)}`,
+			error: t('无法访问资源树文件 {uri}：{detail}', { uri: uri.fsPath || uri.toString(), detail: errorText(error) }),
 		};
 	}
 	if (stat.type & vscode.FileType.Directory) {
@@ -135,7 +136,7 @@ export async function readStore(uri: vscode.Uri): Promise<LoadResult> {
 			exists: true,
 			store: createStore(),
 			warnings: [],
-			error: `资源树路径是一个目录：${uri.fsPath || uri.toString()}。wispkit.resourceTree.file 必须指向一个 JSON 文件。`,
+			error: t('资源树路径是一个目录：{uri}。wispkit.resourceTree.file 必须指向一个 JSON 文件。', { uri: uri.fsPath || uri.toString() }),
 		};
 	}
 	let bytes: Uint8Array;
@@ -146,7 +147,7 @@ export async function readStore(uri: vscode.Uri): Promise<LoadResult> {
 			exists: true,
 			store: createStore(),
 			warnings: [],
-			error: `读取资源树文件失败：${errorText(error)}`,
+			error: t('读取资源树文件失败：{detail}', { detail: errorText(error) }),
 		};
 	}
 	const parsed = parseStoreJson(decodeStoreText(bytes));

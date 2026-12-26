@@ -24,14 +24,16 @@ describe('media/graph3d.js 前端契约', () => {
 
 	it('Esc 取消合并时状态栏也更新为「已取消合并」', () => {
 		const js = source();
-		assert.ok(/event\.key === 'Escape'[\s\S]{0,220}setStatus\('已取消合并。'\)/.test(js),
+		assert.ok(/event\.key === 'Escape'[\s\S]{0,220}setStatus\(\s*t\('已取消合并。'\)\s*\)/.test(js),
 			'Esc 处理器里必须同步 setStatus');
 	});
 
 	it('合并提示按实际同名节点数生成，而不是固定文案', () => {
 		const js = source();
 		assert.ok(/merged\.mergedNodeCount > 0/.test(js), '合并状态提示必须区分有没有同名节点');
-		assert.ok(/合并了 \$\{merged\.mergedNodeCount\} 个同名节点/.test(js));
+		// 文案走 t() 之后数量是命名占位符，而不是模板串插值 —— 断言"文案里有 {count}"且"传入的是实际数量"
+		assert.ok(/合并了 \{count\} 个同名节点/.test(js), '文案里必须有数量占位符');
+		assert.ok(/count:\s*merged\.mergedNodeCount/.test(js), '占位符要填实际同名节点数');
 	});
 
 	it('节点文字用 Sprite、气泡高透明、左右键与滚轮交互齐全', () => {

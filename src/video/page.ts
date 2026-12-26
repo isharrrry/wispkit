@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 
 export interface VideoPageOptions {
 	readonly title: string;
@@ -17,27 +19,28 @@ export interface VideoPageOptions {
  */
 export function renderVideoPage(options: VideoPageOptions): string {
 	return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
+	${i18nMetaTag()}
 	<title>${escapeHtml(options.title)}</title>
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
 </head>
 <body class="wispkit-video" data-format="${escapeAttribute(options.format)}">
 	<div class="wispkit-video-toolbar">
 		<span class="wispkit-video-title" title="${escapeAttribute(options.title)}">${escapeHtml(options.title)}</span>
-		<button type="button" id="wispkit-video-open-external" title="交给操作系统的默认播放器">系统播放器打开</button>
-		<button type="button" id="wispkit-video-copy-path" title="把视频的绝对路径复制到剪贴板">复制路径</button>
+		<button type="button" id="wispkit-video-open-external" title="${escapeAttribute(t('交给操作系统的默认播放器'))}">${escapeHtml(t('系统播放器打开'))}</button>
+		<button type="button" id="wispkit-video-copy-path" title="${escapeAttribute(t('把视频的绝对路径复制到剪贴板'))}">${escapeHtml(t('复制路径'))}</button>
 	</div>
 	<div class="wispkit-video-stage" id="wispkit-video-stage">
 		<video id="wispkit-video" src="${escapeAttribute(options.videoSrc)}" controls preload="metadata" playsinline draggable="false"></video>
 		<div class="wispkit-video-error" id="wispkit-video-error" hidden>
 			<div class="wispkit-video-error-card">
-				<p class="wispkit-video-error-title" id="wispkit-video-error-title">无法播放这个视频</p>
+				<p class="wispkit-video-error-title" id="wispkit-video-error-title">${escapeHtml(t('无法播放这个视频'))}</p>
 				<p class="wispkit-video-error-detail" id="wispkit-video-error-detail"></p>
-				<p class="wispkit-video-error-hint">可以点右上角「系统播放器打开」，或用其它工具转码成 MP4（H.264 / AAC）后再浏览。</p>
+				<p class="wispkit-video-error-hint">${escapeHtml(t('可以点右上角「系统播放器打开」，或用其它工具转码成 MP4（H.264 / AAC）后再浏览。'))}</p>
 			</div>
 		</div>
 	</div>

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { t } from './i18n';
 import { enumerateStorageNodes } from './storage/enumerate';
 import {
 	isStorageDevice,
@@ -80,7 +81,7 @@ export class StorageTreeProvider implements vscode.TreeDataProvider<StorageNode>
 			item.tooltip = element.tooltipText;
 			item.command = {
 				command: 'wispkit.resourceTree.openFolder',
-				title: '浏览文件夹',
+				title: t('浏览文件夹'),
 				arguments: [element],
 			};
 			return item;
@@ -130,9 +131,9 @@ export class StorageTreeProvider implements vscode.TreeDataProvider<StorageNode>
 					? devices
 					: [makeInfoNode(
 						'storage:empty',
-						'未检测到存储器',
-						'系统没有返回可用的磁盘或挂载点',
-						'可能是权限不足、运行在容器中，或系统没有任何已挂载的卷。',
+						t('未检测到存储器'),
+						t('系统没有返回可用的磁盘或挂载点'),
+						t('可能是权限不足、运行在容器中，或系统没有任何已挂载的卷。'),
 					)];
 				this.roots = nodes;
 				this.loadedAt = Date.now();
@@ -145,8 +146,8 @@ export class StorageTreeProvider implements vscode.TreeDataProvider<StorageNode>
 				if (token === this.loadToken) {
 					this.roots = [makeInfoNode(
 						STORAGE_ERROR_ID,
-						'无法读取系统存储器',
-						'点击标题栏的刷新按钮重试',
+						t('无法读取系统存储器'),
+						t('点击标题栏的刷新按钮重试'),
 						message,
 					)];
 					this.loadedAt = Date.now();
@@ -178,10 +179,10 @@ export class StorageTreeProvider implements vscode.TreeDataProvider<StorageNode>
 			const devices = nodes.filter(isStorageDevice).length;
 			if (nodes.some(node => isStorageInfo(node) && node.id === STORAGE_ERROR_ID)) {
 				// 错误细节已经在视图正文里；这里只提示去查看，不重复长文案。
-				void vscode.window.showWarningMessage('刷新存储器失败，详情见「存储器」视图正文。');
+				void vscode.window.showWarningMessage(t('刷新存储器失败，详情见「存储器」视图正文。'));
 				return;
 			}
-			void vscode.window.showInformationMessage(`存储器已刷新：${devices} 个设备。`);
+			void vscode.window.showInformationMessage(t('存储器已刷新：{count} 个设备。', { count: devices }));
 		}
 	}
 
@@ -196,10 +197,10 @@ export class StorageTreeProvider implements vscode.TreeDataProvider<StorageNode>
 		if (!this.view) {
 			return;
 		}
-		this.view.message = error ? `无法读取系统存储器：${error}` : undefined;
+		this.view.message = error ? t('无法读取系统存储器：{error}', { error }) : undefined;
 		this.view.description = error
 			? undefined
-			: deviceCount > 0 ? `${deviceCount} 个设备` : undefined;
+			: deviceCount > 0 ? t('{count} 个设备', { count: deviceCount }) : undefined;
 	}
 
 	private fire(): void {
@@ -234,7 +235,9 @@ export function registerStorageView(): vscode.Disposable {
 		vscode.commands.registerCommand('wispkit.storage.refresh', () => {
 			void provider.refresh(true).catch(error => {
 				console.error('[wispkit-storage] 刷新失败：', error);
-				void vscode.window.showErrorMessage(`刷新存储器失败：${error instanceof Error ? error.message : String(error)}`);
+				void vscode.window.showErrorMessage(t('刷新存储器失败：{error}', {
+					error: error instanceof Error ? error.message : String(error),
+				}));
 			});
 		}),
 	);

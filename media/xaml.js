@@ -11,6 +11,7 @@
 import { highlightToHtml } from '../src/xaml/highlight';
 import { createLightbox } from './shared/lightbox.js';
 import { createPanZoom } from './shared/panzoom.js';
+import { t } from './shared/i18n.js';
 
 const MIN_CODE_WIDTH = 160;
 /** 拖拽上限按布局宽度取比例，别把渲染区挤没。 */
@@ -328,20 +329,20 @@ let renderCounter = 0;
 
 function saveText() {
 	if (!hostApi || !editorElement) {
-		setStatus('无法保存：宿主不可用');
+		setStatus(t('无法保存：宿主不可用'));
 		return false;
 	}
-	setStatus('正在保存…');
+	setStatus(t('正在保存…'));
 	hostApi.postMessage({ type: 'wispkit.saveText', requestId: `save-${++saveCounter}`, text: editorText() });
 	return true;
 }
 
 function requestRender() {
 	if (!hostApi || !editorElement) {
-		setStatus('无法渲染：宿主不可用');
+		setStatus(t('无法渲染：宿主不可用'));
 		return false;
 	}
-	setStatus('正在渲染…');
+	setStatus(t('正在渲染…'));
 	hostApi.postMessage({ type: 'wispkit.renderXaml', requestId: `render-${++renderCounter}`, text: editorText() });
 	return true;
 }
@@ -354,11 +355,11 @@ function setStatus(text) {
 
 function updateStatus(result) {
 	if (!result || result.ok !== true) {
-		setStatus(`渲染失败${result?.errorType ? ` · ${result.errorType}` : ''}`);
+		setStatus(result?.errorType ? t('渲染失败 · {type}', { type: result.errorType }) : t('渲染失败'));
 		return;
 	}
 	setStatus([
-		'渲染成功',
+		t('渲染成功'),
 		result.root ? `root=${result.root}` : '',
 		result.width && result.height ? `${result.width}×${result.height}` : '',
 		result.mode ? `mode=${result.mode}` : '',
@@ -386,10 +387,10 @@ function showError(result) {
 	}
 	errorPanel.removeAttribute('hidden');
 	if (errorTypeElement) {
-		errorTypeElement.textContent = result?.errorType || '未知错误类型';
+		errorTypeElement.textContent = result?.errorType || t('未知错误类型');
 	}
 	if (errorMessageElement) {
-		errorMessageElement.textContent = result?.error || '渲染器没有给出原因';
+		errorMessageElement.textContent = result?.error || t('渲染器没有给出原因');
 	}
 }
 
@@ -497,7 +498,7 @@ window.addEventListener('message', event => {
 		return;
 	}
 	if (message.type === 'wispkit.saveResult') {
-		setStatus(message.ok ? '已保存' : `保存失败：${message.error || '未知原因'}`);
+		setStatus(message.ok ? t('已保存') : t('保存失败：{reason}', { reason: message.error || t('未知原因') }));
 		if (message.ok) {
 			setDirty(false);
 		}

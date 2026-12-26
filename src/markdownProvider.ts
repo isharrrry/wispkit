@@ -17,6 +17,7 @@ import {
 	type MarkdownThemeMode,
 } from './markdown/theme';
 import { runMediaAction, type MediaRequest } from './mediaActions';
+import { t } from './i18n';
 import { strictContentSecurityPolicy } from './util/csp';
 import { escapeHtml } from './util/html';
 import { openWebviewLinkSafely } from './util/linkOpen';
@@ -259,7 +260,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
 	}
 
 	private renderRenderError(error: string | undefined): string {
-		return `<div class="wispkit-render-error"><p>Wispkit 无法渲染该文档。</p><pre>${escapeHtml(error ?? '未知错误')}</pre></div>`;
+		return `<div class="wispkit-render-error"><p>${escapeHtml(t('Wispkit 无法渲染该文档。'))}</p><pre>${escapeHtml(error ?? t('未知错误'))}</pre></div>`;
 	}
 
 	/** 编辑模式的落盘：整篇替换，走 WorkspaceEdit 以便进入正常的撤销栈。 */
@@ -272,7 +273,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
 		const edit = new vscode.WorkspaceEdit();
 		edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(current.length)), text);
 		if (!await vscode.workspace.applyEdit(edit)) {
-			throw new Error('VS Code 拒绝写入该文件（可能只读或已被外部修改）');
+			throw new Error(t('VS Code 拒绝写入该文件（可能只读或已被外部修改）'));
 		}
 	}
 
@@ -297,7 +298,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
 					: vscode.window.showWarningMessage(result.message));
 			}
 		} catch (error) {
-			void vscode.window.showWarningMessage(`Wispkit 操作失败：${error instanceof Error ? error.message : String(error)}`);
+			void vscode.window.showWarningMessage(t('Wispkit 操作失败：{error}', { error: error instanceof Error ? error.message : String(error) }));
 		}
 	}
 }

@@ -1,5 +1,6 @@
 import { parseMermaid } from '../graph3d/mermaid';
 import { kindLabel, type GraphKind } from '../graph3d/types';
+import { t } from '../i18n';
 
 /**
  * `.mmd` 预览页顶部要显示的状态：图种 + 节点 / 边数量。
@@ -29,5 +30,5 @@ export function mermaidFileStatus(source: string): MermaidFileStatus {
 }
 
 export function statusLabel(status: MermaidFileStatus): string {
-	return `${status.kindName} · ${status.nodeCount} 节点 · ${status.edgeCount} 边`;
+	return t('{kind} · {nodes} 节点 · {edges} 边', { kind: status.kindName, nodes: status.nodeCount, edges: status.edgeCount });
 }

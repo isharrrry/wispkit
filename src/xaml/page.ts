@@ -1,4 +1,6 @@
 import { escapeAttribute, escapeHtml } from '../util/html';
+import { currentLocale, t } from '../i18n';
+import { i18nMetaTag } from '../i18n/webview';
 import { highlightToHtml, type HighlightLanguage } from './highlight';
 import type { XamlRenderResult } from './renderer';
 
@@ -53,14 +55,15 @@ export function renderHighlight(code: string, language: HighlightLanguage): stri
 }
 
 function renderStatus(result: XamlRenderResult, renderTargetName?: string): string {
-	const target = renderTargetName ? `渲染对象 ${renderTargetName}` : undefined;
+	const target = renderTargetName ? t('渲染对象 {name}', { name: renderTargetName }) : undefined;
 	if (!result.ok) {
-		return [`渲染失败${result.errorType ? ` · ${result.errorType}` : ''}`, target]
+		const failure = result.errorType ? t('渲染失败 · {type}', { type: result.errorType }) : t('渲染失败');
+		return [failure, target]
 			.filter((part): part is string => Boolean(part))
 			.join(' · ');
 	}
 	const parts = [
-		'渲染成功',
+		t('渲染成功'),
 		result.root ? `root=${result.root}` : undefined,
 		result.width && result.height ? `${result.width}×${result.height}` : undefined,
 		result.mode ? `mode=${result.mode}` : undefined,
@@ -71,14 +74,21 @@ function renderStatus(result: XamlRenderResult, renderTargetName?: string): stri
 
 function renderErrorPanel(result: XamlRenderResult, hint: string): string {
 	return `<div class="wispkit-xaml-error" id="wispkit-xaml-error"${result.ok ? ' hidden' : ''}>
-			<h2 class="wispkit-xaml-error-title">渲染失败</h2>
-			<p class="wispkit-xaml-error-type" id="wispkit-xaml-error-type">${escapeHtml(result.errorType ?? '未知错误类型')}</p>
-			<pre class="wispkit-xaml-error-message" id="wispkit-xaml-error-message">${escapeHtml(result.error ?? '渲染器没有给出原因')}</pre>
+			<h2 class="wispkit-xaml-error-title">${escapeHtml(t('渲染失败'))}</h2>
+			<p class="wispkit-xaml-error-type" id="wispkit-xaml-error-type">${escapeHtml(result.errorType ?? t('未知错误类型'))}</p>
+			<pre class="wispkit-xaml-error-message" id="wispkit-xaml-error-message">${escapeHtml(result.error ?? t('渲染器没有给出原因'))}</pre>
 			<p class="wispkit-xaml-error-hint">${hint}</p>
 		</div>`;
 }
 
-const DEFAULT_ERROR_HINT = '常见原因：<code>x:Class</code> 指向的类型没有编译进程序集 · XAML 里绑定了事件处理器而代码里没有 · 引用了自定义控件（<code>clr-namespace</code> / <code>assembly=</code>）。给渲染器补上目标程序集（<code>--assembly</code>）后重试。';
+/**
+ * 默认错误提示。**不要做成模块级常量**：本模块在 `activate()` 的 `setLocale()` 之前就被
+ * import，常量在这里求值会把语言永远固定成英文（中文界面下提示变成英文）。
+ * 放到函数里，每次渲染页面时按当前语言取。
+ */
+function defaultErrorHint(): string {
+	return t('常见原因：<code>x:Class</code> 指向的类型没有编译进程序集 · XAML 里绑定了事件处理器而代码里没有 · 引用了自定义控件（<code>clr-namespace</code> / <code>assembly=</code>）。给渲染器补上目标程序集（<code>--assembly</code>）后重试。');
+}
 
 /**
  * 工具栏图标：内联 SVG sprite，一次放进页面，前端用 `<use href="#wispkit-icon-x">` 引用。
@@ -148,14 +158,15 @@ export function renderXamlPage(options: XamlPageOptions): string {
 	const layoutMode = (options.config.codeVisible === false ? 'preview' : 'both') as XamlLayoutMode;
 	const showCode = layoutMode !== 'preview';
 	const showPreview = layoutMode !== 'code';
-	const errorHint = options.errorHint ?? DEFAULT_ERROR_HINT;
+	const errorHint = options.errorHint ?? defaultErrorHint();
 
 	return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
+	${i18nMetaTag()}
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-xaml-config" data-wispkit="${escapeAttribute(JSON.stringify({ ...options.config, language: options.language, layoutMode }))}">
 	<link rel="stylesheet" type="text/css" href="${escapeAttribute(options.runtimeStyle)}">
@@ -164,18 +175,18 @@ export function renderXamlPage(options: XamlPageOptions): string {
 	${xamlIconSprite()}
 	<div class="wispkit-xaml-shell">
 		<div class="wispkit-xaml-toolbar" role="toolbar" aria-label="Wispkit XAML">
-			${toolbarButton('wispkit-xaml-save', 'save', '保存', '保存到文件（Ctrl+S）')}
-			${toolbarButton('wispkit-xaml-rerender', 'rerender', '重新渲染', '用编辑区当前内容重新渲染')}
-			${toolbarButton('wispkit-xaml-lightbox-button', 'lightbox', '放大查看', '全屏放大查看渲染结果')}
-			${toolbarButton('wispkit-xaml-fit', 'fit', '适应窗口', '缩放到适应窗口')}
+			${toolbarButton('wispkit-xaml-save', 'save', t('保存'), t('保存到文件（Ctrl+S）'))}
+			${toolbarButton('wispkit-xaml-rerender', 'rerender', t('重新渲染'), t('用编辑区当前内容重新渲染'))}
+			${toolbarButton('wispkit-xaml-lightbox-button', 'lightbox', t('放大查看'), t('全屏放大查看渲染结果'))}
+			${toolbarButton('wispkit-xaml-fit', 'fit', t('适应窗口'), t('缩放到适应窗口'))}
 			<span class="wispkit-xaml-toolbar-separator" role="separator"></span>
-			<div class="wispkit-xaml-layout-group" role="group" aria-label="布局">
-				${layoutButton('wispkit-xaml-layout-all', 'both', layoutMode, 'layout-all', '都显示', '左右并排：源码 + 渲染')}
-				${layoutButton('wispkit-xaml-layout-code', 'code', layoutMode, 'layout-code', '收纳右侧', '只显示源码，收纳渲染区')}
-				${layoutButton('wispkit-xaml-layout-preview', 'preview', layoutMode, 'layout-preview', '收纳左侧', '只显示渲染，收纳源码区')}
+			<div class="wispkit-xaml-layout-group" role="group" aria-label="${escapeAttribute(t('布局'))}">
+				${layoutButton('wispkit-xaml-layout-all', 'both', layoutMode, 'layout-all', t('都显示'), t('左右并排：源码 + 渲染'))}
+				${layoutButton('wispkit-xaml-layout-code', 'code', layoutMode, 'layout-code', t('收纳右侧'), t('只显示源码，收纳渲染区'))}
+				${layoutButton('wispkit-xaml-layout-preview', 'preview', layoutMode, 'layout-preview', t('收纳左侧'), t('只显示渲染，收纳源码区'))}
 			</div>
 			<span class="wispkit-xaml-toolbar-spacer"></span>
-			<span class="wispkit-xaml-dirty" id="wispkit-xaml-dirty" role="status" hidden>未保存</span>
+			<span class="wispkit-xaml-dirty" id="wispkit-xaml-dirty" role="status" hidden>${escapeHtml(t('未保存'))}</span>
 			<span class="wispkit-xaml-status" id="wispkit-xaml-status">${escapeHtml(renderStatus(options.result, options.renderTargetName))}</span>
 		</div>
 		<div class="wispkit-xaml-layout" id="wispkit-xaml-layout">
@@ -183,22 +194,22 @@ export function renderXamlPage(options: XamlPageOptions): string {
 				<div class="wispkit-xaml-gutter" id="wispkit-xaml-gutter" aria-hidden="true">${renderGutter(options.code)}</div>
 				<div class="wispkit-xaml-editor-wrap" id="wispkit-xaml-editor-wrap">
 					<pre class="wispkit-xaml-highlight" id="wispkit-xaml-highlight" aria-hidden="true"><code id="wispkit-xaml-highlight-code">${renderHighlight(options.code, options.language)}</code></pre>
-					<textarea class="wispkit-xaml-editor" id="wispkit-xaml-editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="源码">${escapeHtml(options.code)}</textarea>
+					<textarea class="wispkit-xaml-editor" id="wispkit-xaml-editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="${escapeAttribute(t('源码'))}">${escapeHtml(options.code)}</textarea>
 				</div>
 			</div>
-			<div class="wispkit-xaml-splitter" id="wispkit-xaml-splitter" role="separator" aria-orientation="vertical" title="拖动调整源码栏宽度，双击复位"${showCode && showPreview ? '' : ' hidden'}></div>
+			<div class="wispkit-xaml-splitter" id="wispkit-xaml-splitter" role="separator" aria-orientation="vertical" title="${escapeAttribute(t('拖动调整源码栏宽度，双击复位'))}"${showCode && showPreview ? '' : ' hidden'}></div>
 			<div class="wispkit-xaml-preview-pane" id="wispkit-xaml-preview-pane"${showPreview ? '' : ' hidden'}>
 				<div class="wispkit-xaml-viewport" id="wispkit-xaml-viewport"${hasImage ? '' : ' hidden'}>${image}</div>
 				${renderErrorPanel(options.result, errorHint)}
 			</div>
 		</div>
 	</div>
-	<div class="wispkit-xaml-lightbox" id="wispkit-xaml-lightbox" role="dialog" aria-modal="true" aria-label="放大查看" hidden>
+	<div class="wispkit-xaml-lightbox" id="wispkit-xaml-lightbox" role="dialog" aria-modal="true" aria-label="${escapeAttribute(t('放大查看'))}" hidden>
 		<div class="wispkit-xaml-lightbox-bar">
 			<span class="wispkit-xaml-lightbox-title" id="wispkit-xaml-lightbox-title"></span>
 			<span class="wispkit-xaml-lightbox-zoom" id="wispkit-xaml-lightbox-zoom"></span>
-			${toolbarButton('wispkit-xaml-lightbox-reset', 'reset', '复位', '复位（双击画面亦可）')}
-			${toolbarButton('wispkit-xaml-lightbox-close', 'close', '关闭', '关闭（Esc）')}
+			${toolbarButton('wispkit-xaml-lightbox-reset', 'reset', t('复位'), t('复位（双击画面亦可）'))}
+			${toolbarButton('wispkit-xaml-lightbox-close', 'close', t('关闭'), t('关闭（Esc）'))}
 		</div>
 		<div class="wispkit-xaml-lightbox-body" id="wispkit-xaml-lightbox-body">
 			<div class="wispkit-xaml-lightbox-stage" id="wispkit-xaml-lightbox-stage"></div>

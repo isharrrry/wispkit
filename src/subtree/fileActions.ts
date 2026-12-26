@@ -7,6 +7,8 @@
  * 这一层负责其中可以脱离文件系统测试的部分（名字校验、冲突去重、粘贴目标计算）。
  */
 
+import { t } from '../i18n';
+
 export type ClipboardOp = 'copy' | 'cut';
 
 export interface ClipboardState {
@@ -22,26 +24,26 @@ const RESERVED_NAMES = new Set([
 ]);
 
 /**
- * 校验用户输入的新名称。返回 `undefined` 表示合法，否则是给用户看的中文原因。
+ * 校验用户输入的新名称。返回 `undefined` 表示合法，否则是给用户看的原因。
  */
 export function validateEntryName(name: string): string | undefined {
 	const trimmed = name.trim();
 	if (!trimmed) {
-		return '名称不能为空。';
+		return t('名称不能为空。');
 	}
 	if (trimmed === '.' || trimmed === '..') {
-		return '名称不能是 . 或 ..';
+		return t('名称不能是 . 或 ..');
 	}
 	if (/[\\/]/.test(trimmed)) {
-		return '名称里不能有路径分隔符（\\ 或 /）。';
+		return t('名称里不能有路径分隔符（\\ 或 /）。');
 	}
 	if (/[<>:"|?*\u0000-\u001f]/.test(trimmed)) {
-		return '名称里不能有 < > : " | ? * 或控制字符。';
+		return t('名称里不能有 < > : " | ? * 或控制字符。');
 	}
 
 	const stem = trimmed.split('.')[0]?.toUpperCase() ?? '';
 	if (RESERVED_NAMES.has(stem)) {
-		return `${stem} 是 Windows 保留名，换一个。`;
+		return t('{name} 是 Windows 保留名，换一个。', { name: stem });
 	}
 	return undefined;
 }
@@ -75,13 +77,13 @@ export function uniqueName(existing: ReadonlySet<string>, desired: string): stri
 	const extension = hasExtension ? desired.slice(dot) : '';
 
 	for (let n = 1; n <= 999; n += 1) {
-		const suffix = n === 1 ? ' 副本' : ` 副本 ${n}`;
+		const suffix = n === 1 ? t(' 副本') : t(' 副本 {n}', { n });
 		const candidate = `${stem}${suffix}${extension}`;
 		if (!taken.has(normalizeFileNameForComparison(candidate))) {
 			return candidate;
 		}
 	}
-	return `${stem} 副本 ${existing.size + 1}${extension}`;
+	return `${stem}${t(' 副本 {n}', { n: existing.size + 1 })}${extension}`;
 }
 
 /**
@@ -135,8 +137,9 @@ export function describeClipboard(state: ClipboardState | undefined): string | u
 	if (!state || state.paths.length === 0) {
 		return undefined;
 	}
-	const verb = state.op === 'cut' ? '剪切' : '复制';
-	return `剪贴板：已${verb} ${state.paths.length} 项`;
+	return state.op === 'cut'
+		? t('剪贴板：已剪切 {count} 项', { count: state.paths.length })
+		: t('剪贴板：已复制 {count} 项', { count: state.paths.length });
 }
 
 /**
@@ -144,7 +147,7 @@ export function describeClipboard(state: ClipboardState | undefined): string | u
  */
 export function deleteConfirmation(count: number, first: string): string {
 	if (count === 1) {
-		return `确定删除 ${first} 吗？可以从回收站恢复。`;
+		return t('确定删除 {name} 吗？可以从回收站恢复。', { name: first });
 	}
-	return `确定删除这 ${count} 项吗？可以从回收站恢复。`;
+	return t('确定删除这 {count} 项吗？可以从回收站恢复。', { count });
 }

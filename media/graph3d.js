@@ -5,6 +5,12 @@ import { mergeElements } from '../src/graph3d/merge';
 import { resolveLeftSelection, resolveRightSelection } from '../src/graph3d/selection';
 import { fitLabelText, preWrapLabel, LONG_LABEL_WIDTH } from '../src/graph3d/textLayout';
 import { displayWidth, kindLabel } from '../src/graph3d/types';
+import { setLocale } from '../src/i18n';
+import { currentLocale, t } from './shared/i18n.js';
+
+// `src/graph3d/*` 里的文案走 `src/i18n`，它自己不知道页面语言 —— 把页面拿到的语言交给它，
+// 两个 `t` 才会说同一种话。
+setLocale(currentLocale());
 
 /**
  * 3D 可视化浏览器前端。
@@ -59,6 +65,7 @@ const ui = {
 	mergedPane: byId('wispkit-3d-merged'),
 };
 
+/** 布局算法的 key → 中文原文；翻译在取用时做，模块顶层不能调 `t()`。 */
 const ALGORITHM_LABELS = {
 	auto: '自动（按拓扑）',
 	compact: '紧凑分层',
@@ -69,6 +76,10 @@ const ALGORITHM_LABELS = {
 	force: '3D 力导向',
 	'force-mutex': '互斥 · 3D 力导向',
 };
+
+function algorithmLabel(value) {
+	return t(ALGORITHM_LABELS[value] ?? ALGORITHM_LABELS.auto);
+}
 
 const state = {
 	elements: [],
@@ -159,7 +170,7 @@ function populateSelect(select) {
 	select.textContent = '';
 	const empty = document.createElement('option');
 	empty.value = '-1';
-	empty.textContent = '（不选）';
+	empty.textContent = t('（不选）');
 	select.appendChild(empty);
 	state.elements.forEach((element, index) => {
 		const option = document.createElement('option');
@@ -788,13 +799,17 @@ class GraphViewer {
 		if (this.statsEl) {
 			const note = this.element.note ? ` · ${this.element.note}` : '';
 			const mutex = layout.mutex
-				? ` · 互斥：左核「${shortLabel(layout.mutex.leftCoreLabel)}」· 右核「${shortLabel(layout.mutex.rightCoreLabel)}」`
+				? ` · ${t('互斥：左核「{left}」· 右核「{right}」', { left: shortLabel(layout.mutex.leftCoreLabel), right: shortLabel(layout.mutex.rightCoreLabel) })}`
 				: '';
-			const dangling = layout.danglingEdgeCount > 0 ? ` · ${layout.danglingEdgeCount} 悬空` : '';
-			this.statsEl.textContent = `${kindLabel(this.element.kind)} · ${layout.nodes.length} 节点 · ${layout.edges.length} 边${dangling}${mutex}${note}`;
+			const dangling = layout.danglingEdgeCount > 0 ? ` · ${t('{count} 悬空', { count: layout.danglingEdgeCount })}` : '';
+			this.statsEl.textContent = t('{kind} · {nodes} 节点 · {edges} 边', {
+				kind: kindLabel(this.element.kind),
+				nodes: layout.nodes.length,
+				edges: layout.edges.length,
+			}) + dangling + mutex + note;
 		}
 		if (layout.nodes.length === 0) {
-			this.showEmpty(this.element.note || '这个图元素没有可显示的节点。');
+			this.showEmpty(this.element.note || t('这个图元素没有可显示的节点。'));
 			return;
 		}
 
@@ -1017,7 +1032,7 @@ class GraphViewer {
 			this.tooltip.textContent = '';
 			const title = document.createElement('div');
 			title.className = 'wispkit-3d-tooltip-title';
-			title.textContent = node.label || '节点';
+			title.textContent = node.label || t('节点');
 			const body = document.createElement('div');
 			body.className = 'wispkit-3d-tooltip-body';
 			body.textContent = node.comment;
@@ -1240,7 +1255,7 @@ function updatePanes() {
 		if (ui.mergedPane) {
 			ui.mergedPane.hidden = false;
 		}
-		setButtonLabel(ui.merge, '取消合并');
+		setButtonLabel(ui.merge, t('取消合并'));
 		if (ui.merge) {
 			ui.merge.dataset.active = 'true';
 		}
@@ -1267,13 +1282,13 @@ function updatePanes() {
 	if (state.merge && !both) {
 		state.merge = false;
 	}
-	setButtonLabel(ui.merge, '合并左右');
+	setButtonLabel(ui.merge, t('合并左右'));
 	if (ui.merge) {
 		delete ui.merge.dataset.active;
 		ui.merge.disabled = !both;
 		ui.merge.title = both
-			? '把左右两个图元素合并为一个 3D，同名节点会合并'
-			: '左右两侧都选中图元素后才能合并';
+			? t('把左右两个图元素合并为一个 3D，同名节点会合并')
+			: t('左右两侧都选中图元素后才能合并');
 	}
 	if (ui.mergedPane) {
 		ui.mergedPane.hidden = true;
@@ -1302,7 +1317,7 @@ function updatePanes() {
 		if (leftViewer) {
 			leftViewer.setVisible(true);
 			leftViewer.setElement(undefined, state.spacing);
-			leftViewer.showEmpty('请选择图元素；如果文档里没有图元素，插入 ```mermaid 代码块或包含 ├── 的 ASCII 树后点「刷新」。');
+			leftViewer.showEmpty(t('请选择图元素；如果文档里没有图元素，插入 ```mermaid 代码块或包含 ├── 的 ASCII 树后点「刷新」。'));
 		}
 	}
 	if (ui.splitter) {
@@ -1357,12 +1372,12 @@ function applyElements(elements, message) {
 	populateSelect(ui.rightSelect);
 	syncSelects();
 	updatePanes();
-	setStatus(message || `已重新解析：${state.elements.length} 个图元素`, 'ok');
+	setStatus(message || t('已重新解析：{count} 个图元素', { count: state.elements.length }), 'ok');
 }
 
 function elementCounts() {
 	const totalNodes = state.elements.reduce((sum, element) => sum + elementSizeInfo(element).nodeCount, 0);
-	return `${state.elements.length} 个图元素 · ${totalNodes} 个节点`;
+	return t('{elements} 个图元素 · {nodes} 个节点', { elements: state.elements.length, nodes: totalNodes });
 }
 
 function setupToolbar() {
@@ -1372,7 +1387,7 @@ function setupToolbar() {
 	ui.merge?.addEventListener('click', () => {
 		const both = Boolean(elementAt(state.leftIndex) && elementAt(state.rightIndex));
 		if (!both) {
-			setStatus('需要左右两侧都选中图元素才能合并。', 'error');
+			setStatus(t('需要左右两侧都选中图元素才能合并。'), 'error');
 			return;
 		}
 		state.merge = !state.merge;
@@ -1380,10 +1395,10 @@ function setupToolbar() {
 		if (state.merge) {
 			const merged = mergeElements(elementAt(state.leftIndex), elementAt(state.rightIndex));
 			setStatus(merged.mergedNodeCount > 0
-				? `已合并左右图元素：合并了 ${merged.mergedNodeCount} 个同名节点，比例与间隔仍可调。`
-				: '已合并左右图元素：两侧没有同名节点，已放在同一个 3D 场景里。');
+				? t('已合并左右图元素：合并了 {count} 个同名节点，比例与间隔仍可调。', { count: merged.mergedNodeCount })
+				: t('已合并左右图元素：两侧没有同名节点，已放在同一个 3D 场景里。'));
 		} else {
-			setStatus('已取消合并。');
+			setStatus(t('已取消合并。'));
 		}
 	});
 
@@ -1393,7 +1408,7 @@ function setupToolbar() {
 				viewer.resetView();
 			}
 		}
-		setStatus('视角已复位。');
+		setStatus(t('视角已复位。'));
 	});
 
 	let spacingTimer;
@@ -1409,7 +1424,7 @@ function setupToolbar() {
 					viewer.setSpacing(state.spacing);
 				}
 			}
-			setStatus(`已按 ${state.spacing.toFixed(2)}× 间隔重新布局。`);
+			setStatus(t('已按 {ratio}× 间隔重新布局。', { ratio: state.spacing.toFixed(2) }));
 		}, 90);
 	});
 
@@ -1420,9 +1435,9 @@ function setupToolbar() {
 			viewer?.setAlgorithm(state.algorithm);
 		}
 		const mutexHint = (state.algorithm === 'compact-mutex' || state.algorithm === 'force-mutex') && !state.merge
-			? '（互斥效果只在合并左右图后生效）'
+			? ` ${t('（互斥效果只在合并左右图后生效）')}`
 			: '';
-		setStatus(`已切换到「${ALGORITHM_LABELS[state.algorithm]}」布局并重新绘制。${mutexHint}`);
+		setStatus(t('已切换到「{algorithm}」布局并重新绘制。{hint}', { algorithm: algorithmLabel(state.algorithm), hint: mutexHint }));
 	});
 
 	ui.edgeLabels?.addEventListener('change', () => {
@@ -1430,21 +1445,21 @@ function setupToolbar() {
 		for (const viewer of Object.values(state.viewers)) {
 			viewer?.setShowEdgeLabels(state.showEdgeLabels);
 		}
-		setStatus(state.showEdgeLabels ? '已显示数据流名称。' : '已隐藏数据流名称。');
+		setStatus(state.showEdgeLabels ? t('已显示数据流名称。') : t('已隐藏数据流名称。'));
 	});
 
 	ui.refresh?.addEventListener('click', () => {
 		if (!vscodeApi) {
-			setStatus('刷新需要在 VS Code 的 3D 浏览面板中使用。', 'error');
+			setStatus(t('刷新需要在 VS Code 的 3D 浏览面板中使用。'), 'error');
 			return;
 		}
 		ui.refresh.disabled = true;
-		setButtonLabel(ui.refresh, '刷新中…');
+		setButtonLabel(ui.refresh, t('刷新中…'));
 		post({ type: 'wispkit.graph3d.refresh' });
 		setTimeout(() => {
 			if (ui.refresh) {
 				ui.refresh.disabled = false;
-				setButtonLabel(ui.refresh, '刷新');
+				setButtonLabel(ui.refresh, t('刷新'));
 			}
 		}, 8000);
 	});
@@ -1500,7 +1515,7 @@ function setupToolbar() {
 		if (event.key === 'Escape' && state.merge) {
 			state.merge = false;
 			updatePanes();
-			setStatus('已取消合并。');
+			setStatus(t('已取消合并。'));
 		}
 	});
 }
@@ -1514,7 +1529,7 @@ function setupMessages() {
 		if (message.type === 'wispkit.graph3d.elements') {
 			if (ui.refresh) {
 				ui.refresh.disabled = false;
-				setButtonLabel(ui.refresh, '刷新');
+				setButtonLabel(ui.refresh, t('刷新'));
 			}
 			applyElements(message.elements, message.message);
 			return;
@@ -1522,9 +1537,9 @@ function setupMessages() {
 		if (message.type === 'wispkit.graph3d.error') {
 			if (ui.refresh) {
 				ui.refresh.disabled = false;
-				setButtonLabel(ui.refresh, '刷新');
+				setButtonLabel(ui.refresh, t('刷新'));
 			}
-			setStatus(typeof message.message === 'string' ? message.message : '刷新失败。', 'error');
+			setStatus(typeof message.message === 'string' ? message.message : t('刷新失败。'), 'error');
 		}
 	});
 }
@@ -1606,9 +1621,9 @@ function start() {
 	if (ui.edgeLabels) {
 		ui.edgeLabels.checked = state.showEdgeLabels;
 	}
-	const title = payload.fileName ? `3D 可视化浏览：${payload.fileName}` : '3D 可视化浏览';
+	const title = payload.fileName ? t('3D 可视化浏览：{name}', { name: payload.fileName }) : t('3D 可视化浏览');
 	document.title = title;
-	setStatus(state.elements.length > 0 ? elementCounts() : '文档中没有找到 ASCII 树或 Mermaid 图元素。', state.elements.length > 0 ? 'ok' : 'error');
+	setStatus(state.elements.length > 0 ? elementCounts() : t('文档中没有找到 ASCII 树或 Mermaid 图元素。'), state.elements.length > 0 ? 'ok' : 'error');
 	window.addEventListener('resize', () => {
 		Object.values(state.viewers).forEach(viewer => viewer?.resize());
 	});

@@ -6,6 +6,8 @@
  * 点击定位时会把目标标题滚进视野并把对应目录项展开+高亮。
  */
 
+import { t } from './i18n.js';
+
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 const ACTIVE_OFFSET_PX = 24;
 const DEFAULT_WIDTH = 240;
@@ -331,7 +333,7 @@ export function createTableOfContents(options) {
 			twisty.type = 'button';
 			twisty.className = 'wispkit-toc-twisty';
 			twisty.tabIndex = -1;
-			twisty.setAttribute('aria-label', '展开或折叠子层级');
+			twisty.setAttribute('aria-label', t('展开或折叠子层级'));
 			twisty.setAttribute('aria-expanded', 'true');
 			// 内联 SVG 箭头（sprite 由页面提供）。折叠态由 CSS 旋转同一个图标表达 ——
 			// `<use>` 的 href 换不了，旋转比塞两个图标简单。

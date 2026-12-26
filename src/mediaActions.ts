@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
+import { t } from './i18n';
 import {
 	decodeDataUri,
 	findMediaSource,
@@ -80,7 +81,7 @@ async function saveBuffer(
 		return { ok: false };
 	}
 	await vscode.workspace.fs.writeFile(target, buffer);
-	return { ok: true, message: `已保存到 ${target.fsPath}` };
+	return { ok: true, message: t('已保存到 {path}', { path: target.fsPath }) };
 }
 
 function suggestedName(source: MediaSource | undefined, kind: MediaKind, fallbackExtension: string): string {
@@ -105,7 +106,7 @@ async function editDrawio(
 	context: MediaActionContext,
 ): Promise<MediaActionResult> {
 	if (typeof source.body !== 'string') {
-		return { ok: false, message: '没能在源码里定位这段 drawio 内容。' };
+		return { ok: false, message: t('没能在源码里定位这段 drawio 内容。') };
 	}
 
 	const directory = vscode.Uri.joinPath(context.storageDir, 'drawio');
@@ -127,7 +128,7 @@ async function editDrawio(
 			+ original.slice(bodyStart + source.body!.length);
 		const offset = document.getText().indexOf(original);
 		if (offset < 0) {
-			void vscode.window.showWarningMessage('源文档已改动，未自动回写 drawio 内容。');
+			void vscode.window.showWarningMessage(t('源文档已改动，未自动回写 drawio 内容。'));
 			return;
 		}
 		const edit = new vscode.WorkspaceEdit();
@@ -138,13 +139,13 @@ async function editDrawio(
 		);
 		await vscode.workspace.applyEdit(edit);
 		await document.save();
-		void vscode.window.showInformationMessage('drawio 改动已写回文档。');
+		void vscode.window.showInformationMessage(t('drawio 改动已写回文档。'));
 	});
 	context.subscriptions.push(subscription);
 
 	return {
 		ok: true,
-		message: hasDrawioExtension ? undefined : '未检测到 drawio 扩展，已用默认编辑器打开临时文件。',
+		message: hasDrawioExtension ? undefined : t('未检测到 drawio 扩展，已用默认编辑器打开临时文件。'),
 	};
 }
 
@@ -157,22 +158,22 @@ export async function runMediaAction(
 
 	if (request.action === 'copyText') {
 		if (!source) {
-			return { ok: false, message: '没能在源码里定位这段内容。' };
+			return { ok: false, message: t('没能在源码里定位这段内容。') };
 		}
-		return copyToClipboard(source.text, '已复制原始文本。');
+		return copyToClipboard(source.text, t('已复制原始文本。'));
 	}
 
 	if (request.action === 'copyPath') {
 		const target = source?.target ?? request.src;
 		if (!target) {
-			return { ok: false, message: '这幅图没有独立文件（可能是内嵌 data: 数据）。' };
+			return { ok: false, message: t('这幅图没有独立文件（可能是内嵌 data: 数据）。') };
 		}
-		return copyToClipboard(target, '已复制路径。');
+		return copyToClipboard(target, t('已复制路径。'));
 	}
 
 	if (request.action === 'editDrawio') {
 		if (!source) {
-			return { ok: false, message: '没能在源码里定位这段 drawio 内容。' };
+			return { ok: false, message: t('没能在源码里定位这段 drawio 内容。') };
 		}
 		return editDrawio(document, source, context);
 	}
@@ -188,19 +189,19 @@ export async function runMediaAction(
 				return { ok: false };
 			}
 			await vscode.workspace.fs.copy(uri, target, { overwrite: true });
-			return { ok: true, message: `已保存到 ${target.fsPath}` };
+			return { ok: true, message: t('已保存到 {path}', { path: target.fsPath }) };
 		}
 
 		const decoded = request.data ? decodeDataUri(request.data) : undefined;
 		if (!decoded) {
-			return { ok: false, message: '这幅图既没有本地文件也没有内嵌数据，无法另存。' };
+			return { ok: false, message: t('这幅图既没有本地文件也没有内嵌数据，无法另存。') };
 		}
 		const extension = /^data:image\/(\w+)/.exec(request.data ?? '')?.[1] ?? 'png';
-		return saveBuffer(decoded, suggestedName(source, request.kind, extension), '图片', [extension, 'png']);
+		return saveBuffer(decoded, suggestedName(source, request.kind, extension), t('图片'), [extension, 'png']);
 	}
 
 	if (!request.data) {
-		return { ok: false, message: '没有拿到图像数据，无法另存。' };
+		return { ok: false, message: t('没有拿到图像数据，无法另存。') };
 	}
 	return saveBuffer(Buffer.from(request.data, 'utf8'), suggestedName(source, request.kind, 'svg'), 'SVG', ['svg']);
 }
