@@ -271,7 +271,7 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 - **AC-R11.16** — **当**选择「在内置终端打开」「在 VS Code 中打开」或「在系统资源管理器中打开」，**则**它们都由 Wispkit 自己实现，不依赖任何第三方扩展提供的同名命令；选中的是文件时，落点是它所在的目录，选中的是文件夹时是文件夹本身。「在 VS Code 中打开」应当在新窗口里打开而不弹出询问，「在系统资源管理器中打开」应当打开目录本身（与「在系统文件管理器中显示」的定位语义不同）。
 - **AC-R11.17** — **当**选择「移动到…」，**则**选中项被移动到所选目录；同一卷内优先改名，跨卷改名失败时退化为复制后删除；把条目移动到它自己或它的某个子目录里被拒绝并说明原因。
 
-**证据。** [视图与交互 → 子树面板](views-and-interaction.zh-CN.md#子树面板wispkitsubtree)；素材在 `demo/R11-subtree/`；`src/test/explorerCommandsLabels.test.ts` 覆盖 `AC-R11.15`，`src/test/subtreeHostActionsContract.test.ts` 覆盖 `AC-R11.16` 与 `AC-R11.17` 的宿主实现；探针结果见[构建与验证](build-and-verify.zh-CN.md)。
+**证据。** [视图与交互 → 子树面板](views-and-interaction.zh-CN.md#子树面板wispkitsubtree)；素材在 `demo/R11-subtree/`；`tests/unit/regression/package/explorerCommandsLabels.test.ts` 覆盖 `AC-R11.15`，`tests/unit/regression/subtree/subtreeHostActionsContract.test.ts` 覆盖 `AC-R11.16` 与 `AC-R11.17` 的宿主实现；探针结果见[构建与验证](build-and-verify.zh-CN.md)。
 
 ### R13  独立 Mermaid 文件视图
 
@@ -372,7 +372,7 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 - **AC-R18.5** — **当**当前语言没有页面所要字符串的译文，**则**出现默认语言的文字；不得以消息键、命令标识符或空标签代替。
 - **AC-R18.6** — **当**一条用户可见字符串被加进源码却没有加进每一份已携带的语言包，**则**自动检查失败，而不是让这个缺口溜进发布版。
 
-**证据。** [视图与交互 → 右侧操作区的三类操作](views-and-interaction.zh-CN.md#右侧操作区的三类操作)；[架构 → 本地化层](architecture.zh-CN.md#本地化层)；`src/test/localizationCoverage.test.ts` 在两棵源码树与清单包上强制 `AC-R18.6`；[配置参考](configuration.zh-CN.md)；残留的测量缺口是[已知限制](limitations.zh-CN.md)的未验证项 19。
+**证据。** [视图与交互 → 右侧操作区的三类操作](views-and-interaction.zh-CN.md#右侧操作区的三类操作)；[架构 → 本地化层](architecture.zh-CN.md#本地化层)；`tests/unit/regression/i18n/localizationCoverage.test.ts` 在两棵源码树与清单包上强制 `AC-R18.6`；[配置参考](configuration.zh-CN.md)；残留的测量缺口是[已知限制](limitations.zh-CN.md)的未验证项 19。
 
 ### R19  Windows 快捷方式与可执行文件用属性页代替盲目启动
 
@@ -394,7 +394,7 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 - **AC-R19.10** — **当**从 Wispkit 启动一个快捷方式，**则**原样使用它内部记录的工作目录。
 - **AC-R19.11** — **当**要求任一属性页解析超过规定大小上限的文件，**则**它说明原因，而不是显示一个空白页。
 
-**证据。** [视图与交互 → 快捷方式属性页](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink)与[可执行文件属性页](views-and-interaction.zh-CN.md#可执行文件属性页wispkitexecutable)；四个设置见[配置参考 → Windows 快捷方式与可执行文件](configuration.zh-CN.md#windows-快捷方式与可执行文件)；单元用例在 `src/test/shellLink*.test.ts` 与 `src/test/peParse.test.ts`。目前没有 `demo/R19-*/` 验收夹具集，因此这条需求暂时只由单元用例与清单检查判定。
+**证据。** [视图与交互 → 快捷方式属性页](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink)与[可执行文件属性页](views-and-interaction.zh-CN.md#可执行文件属性页wispkitexecutable)；四个设置见[配置参考 → Windows 快捷方式与可执行文件](configuration.zh-CN.md#windows-快捷方式与可执行文件)；单元用例在 `tests/unit/regression/shell-link/shellLink*.test.ts` 与 `tests/unit/regression/executable/peParse.test.ts`。目前没有 `demo/R19-*/` 验收夹具集，因此这条需求暂时只由单元用例与清单检查判定。
 
 ## 4. 横切约束
 
@@ -465,12 +465,14 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 | 段落编辑 | `R15` | 单元用例 + 真机探针 | [构建与验证](build-and-verify.zh-CN.md#测试体系)；[README 实测表](../README.zh-CN.md#实测过的行为) |
 | 文档内查找 | `R16` | CDP 探针 | [README 实测表](../README.zh-CN.md#实测过的行为) |
 | 正文缩放 | `R17` | CDP 探针 | [README 实测表](../README.zh-CN.md#实测过的行为) |
-| 本地化 | `R18` | 清单检查 + 覆盖率检查 | [配置参考](configuration.zh-CN.md)；`src/test/localizationCoverage.test.ts`、`src/test/i18n.test.ts`；[已知限制](limitations.zh-CN.md)的未验证项 19 |
-| 快捷方式与可执行文件属性页 | `R19` | 单元用例 + 清单检查 | [视图与交互 → 快捷方式属性页](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink)与[可执行文件属性页](views-and-interaction.zh-CN.md#可执行文件属性页wispkitexecutable)；设置在[配置参考 → Windows 快捷方式与可执行文件](configuration.zh-CN.md#windows-快捷方式与可执行文件)；`src/test/shellLink*.test.ts`、`src/test/peParse.test.ts` |
+| 本地化 | `R18` | 清单检查 + 覆盖率检查 | [配置参考](configuration.zh-CN.md)；`tests/unit/regression/i18n/localizationCoverage.test.ts`、`tests/unit/regression/i18n/i18n.test.ts`；[已知限制](limitations.zh-CN.md)的未验证项 19 |
+| 快捷方式与可执行文件属性页 | `R19` | 单元用例 + 清单检查 | [视图与交互 → 快捷方式属性页](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink)与[可执行文件属性页](views-and-interaction.zh-CN.md#可执行文件属性页wispkitexecutable)；设置在[配置参考 → Windows 快捷方式与可执行文件](configuration.zh-CN.md#windows-快捷方式与可执行文件)；`tests/unit/regression/shell-link/shellLink*.test.ts`、`tests/unit/regression/executable/peParse.test.ts` |
+| 独立本地 Web / CLI 宿主（重构后新增，不在 `R` 编号内） | — | 单元 + 契约 + Edge E2E | [架构 → 宿主能力矩阵](architecture.zh-CN.md#宿主能力矩阵实现与验证状态)；`tests/contract/http/router.test.ts`、`tests/e2e/standalone.e2e.mjs` 与 `tests/e2e/artifacts/`；证据级别与缺口见[已知限制](limitations.zh-CN.md) |
+| DSH 插件 `wispkit-dsh`——仅 3D 工具（独立包，不在 `R` 编号内） | — | 自检 + 隔离真机 DSH 探针 | [架构 → 宿主能力矩阵](architecture.zh-CN.md#宿主能力矩阵实现与验证状态)；`tests/dsh/selftest.mjs`、`tests/artifacts/acceptance/dsh/legacy-verify-v2/`；缺口见[已知限制](limitations.zh-CN.md) |
 
-**撰写本文时直接实测到的数字：** 75 个测试文件 / **1225** 条通过用例（`npm test`）、9 个 webview bundle、一个约 835 KB 的 3D bundle、19 个配置项、9 个自定义编辑器、2 个已贡献视图、61 条只读默认通配符、**956** 条界面消息键以三种语言各一份携带、**196** 个被打包的内容条目（`vsce ls`；`wispkit-0.2.20.vsix` 含 198 个归档条目，约 1.92 MB）。
+**文档收尾同步时直接实测到的数字（2026-12-26，Node v24.24.0）：** **144** 个测试文件 / **1,647** 条通过用例（`npx vitest run`：144 个文件通过、1,647 条用例通过、0 失败）、12 个 webview bundle、一个约 837 KB（856,982 字节）的 3D bundle、19 个配置项、9 个自定义编辑器、2 个已贡献视图、61 条只读默认通配符、各非中文词表 **958** 条界面消息键（EN 与 ES 键集合完全一致；中文即键）、**77** 个归档文件 / 2.93 MB（`npm run package` → `dist/wispkit-0.2.20.vsix`；vsce 汇总 `(77 files, 2.93 MB)`；`out/` 含 `extension.cjs`、`wispkit.cjs` 与 `out/web/` 25 个文件；另产出 `dist/wispkit-cli-0.2.20.tgz` 28 文件 / 约 1.5 MB 与 `dist/wispkit-dsh-0.1.0.tgz` 11 文件 / 约 288 KB）。`npm run typecheck` 同时运行 `tsc --noEmit`（src）与 `tsc -p tsconfig.tests.json`（tests），均 0 错；独立的 `npm run typecheck:tests` 同样退出 0。安全加固新增 `tests/contract/http/security.test.ts` 19 条契约：服务端触达的每条路径都做 `realpath` + 根校验，rename/new 名称拒绝分隔符 / `..` / 绝对路径 / NUL，写入拒绝符号链接目标，服务保留目录 `.wispkit` 拒绝用户文件写入，`newFile`/`newFolder` 拒绝已存在目标，JSON 请求体上限 2 MiB → 413，Mermaid 标题与源码转义防 `</script>` / HTML 注入，**独立端已禁用自定义工具执行**：`wispkit.subtree.tool` 一律返回 `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`；即使在根内预置 `tools.json` 并发送 `label`/`command` 请求也仍被拒绝且不执行。独立端 `.lnk` 保存由 5 条单测加 Windows 真机 smoke 覆盖（临时 `.lnk` 目标 `notepad` → `calc` 并成功读回）。强化后的独立端 E2E 通过 11 个阶段、6 张截图已刷新（子树真实行 `rows > 0`、资源树完整 `addGroup → rename → export → import → remove`、主题经真实 `emulateMedia({ colorScheme: 'dark' })` 响应；`/favicon.ico` 回 204，脚本打印任何 404 响应 URL 列表——本次为空——所有非 favicon 控制台/页面错误断言为 0）；DSH 插件自检 23/23（新增 `/wispkit/api/list?root` 根外与符号链接逃逸拒绝）、隔离真机 DSH 的 v2 汇总 16/16、上游可编辑文档探针 16/16——见[构建与验证](build-and-verify.zh-CN.md)。
 
-**持有这些数字的文档已在新增本文档的同一次改动里对齐。** [README](../README.zh-CN.md#构建与实测环境)、[构建与验证](build-and-verify.zh-CN.md#测试体系)、[架构](architecture.zh-CN.md#规模)与[索引](index.zh-CN.md)现在给出同一组总数。基线在此记录一次，是为了让需求契约说清「实测」指的是什么；其余文档不得与之不一致。
+**持有这些数字的文档已在文档收尾同步里对齐。** [README](../README.zh-CN.md#构建与实测环境)、[构建与验证](build-and-verify.zh-CN.md#测试体系)、[架构](architecture.zh-CN.md#规模)与[索引](index.zh-CN.md)现在给出同一组总数。本文档早先记录的基线（75 个测试文件 / 1,225 条用例；198 个归档条目 / 1.92 MB）测于架构重构之前，已被取代。`R1`–`R19` 契约约束的是 VS Code 扩展；独立宿主与 DSH 插件是重构后的新增能力，在此仅为可追溯性登记，不分配新的 `R` 编号，其已验证 / 未验证边界见[架构](architecture.zh-CN.md#宿主能力矩阵实现与验证状态)与[已知限制](limitations.zh-CN.md)。
 
 ## 6. 缓期与排除
 
@@ -550,3 +552,13 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 - **[§5](#5-验证映射)中记录的数字差异**是被陈述出来的，而不是被更正的 —— 更正它们属于拥有那些数字的文档。
 - **`R19` 是本次改动新分配的编号**，对应此前已交付但没有编号的 Windows 快捷方式与可执行文件属性页。它沿用 `R10` 的 `option` 优先级形态，而不是抢占默认打开处理；它的验收素材集仍为空，这一点写在证据行里，而不是靠暗示。
 - **`R18` 在本次改动里从清单面扩展到了 web 视图**，因为此前扩展只本地化了命令面板，而它绘制的每一张页面都停在单一语言。随这次扩展新增的三条判据（`AC-R18.4`–`AC-R18.6`）就是「产品而不只是外壳」的可观察形态；`AC-R18.6` 正是覆盖率检查存在、而不是靠评审习惯的理由。`R11` 新增 `AC-R11.14` 与 `AC-R11.15`，分别对应按扩展分组贡献命令，以及永不显示无法解析的标签。
+
+- **架构重构后的文档收尾同步（2026-12-26）** 把重构前的实测基线替换为 143 个测试文件 / 1,640 条用例与 93 个归档文件 / 2.98 MB 的 VSIX，把旧测试证据引用迁到 `tests/unit/regression/**`，并为独立本地 Web/CLI 宿主与 DSH 插件 `wispkit-dsh` 增加两行可追溯性记录，不分配新的 `R` 编号。`R1`–`R19` 的契约正文本身未改。
+
+- **第二次同步（2026-12-26，同一工作区）** 登记独立端 `.lnk` 保存已在 Windows 实现（新增 5 条单测 + Windows 真机 smoke；非 Windows 返回明确错误），以及测试类型修复（历史夹具 363 个错误 → 0；`npm run typecheck` 现为 `tsc --noEmit && tsc -p tsconfig.tests.json`）。当前实测总数为 143 个测试文件 / 1,640 条用例与 93 个归档文件 / 2.98 MB 的 VSIX；`R1`–`R19` 未改。
+
+- **第三次同步（2026-12-26，同一工作区）** 登记独立端安全加固（`tests/contract/http/security.test.ts` 19 条契约、服务端触达路径统一 `realpath` + 根校验、条目名校验、符号链接写入拒绝、`.wispkit` 保留目录保护、新建拒绝覆盖已存在目标、JSON 请求体上限 2 MiB → 413、Mermaid `</script>` / `<img>` 转义、**独立端禁用自定义工具执行**——`wispkit.subtree.tool` 一律返回错误，即使根内预置 `tools.json` 并发送 `label`/`command` 也不执行任何东西）、E2E 强化（子树真实行、资源树完整往返、`emulateMedia` 主题、`/favicon.ico` 回 204、打印 404 URL 列表——本次为空、所有非 favicon 错误断言为 0）、DSH 自检 23/23 与 `/wispkit/api/list?root` 校验，以及当前总数 143 个测试文件 / 1,640 条用例与 93 个归档文件 / 2.98 MB 的 VSIX。`R1`–`R19` 未改。
+
+- **第四次同步（2026-12-26，最终布局整理）** 按 NodeJS 规范收口为“一份源码 + 唯一构建出口 `out/` + 唯一发布出口 `dist/`”：DSH 源码迁入 `src/adapters/inbound/dsh/`、发布壳 `packages/wispkit-dsh/`、测试 `tests/dsh/`，DSH 生成物 `out/dsh-plugin/`；`media/` 只留手写源码、浏览器产物 `out/web/`；历史 VSIX 归档 `archive/vsix/`（21 个），重构前自检扩展归档 `archive/selftest/`；`tools/check-layout.mjs` 防回潮并检查文档旧路径；`tools/acceptance/` 提供自动化门禁、真实 VS Code GUI（1.151.1 / 1.137.0 / 1.71.2，各 21/21 步 + 截图 + UIA）、可见 Edge 独立端（22/22）与隔离可见 DSH（25/25）验收。验收中发现并修复 4 处独立端缺陷（页面桥脚本晚于运行时脚本、二进制属性页 CSP 缺 `connect-src`、存储器子行类型不匹配、对比视图 `navigate/up/refresh` 与右侧根目录越界），新增 7 条回归测试（评审又补齐 compare 子目录读不改写栏根、HTML 桥在用户 head 脚本/CSP 之前、独立只读页不渲染解锁按钮、子树行 parentPath 指向父目录）；当前总数为 144 个测试文件 / 1,647 条用例、227 模块 / 686 依赖、77 个归档文件 / 2.93 MB 的 VSIX 与 11 文件 / 288 KB 的 DSH tgz。`R1`–`R19` 未改。
+
+- **第五次同步（2026-12-28，开源发布准备）** 将本地验证证据目录迁到无前导点的 `tests/artifacts/`（gitignored，脚本、门禁与三语文档同步更新）；新增独立 CLI 发行壳 `packages/wispkit-cli/` 与 `npm run package:cli` / `package:all`，`dist/` 现在产出三件发布物（77 文件 / 2.93 MB VSIX、28 文件 / 约 1.5 MB CLI tarball、11 文件 / 约 288 KB DSH tarball）；新增三语安装部署指南 `docs/installation`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue/PR 模板与 tag 触发的 Release workflow；README 增补徽章与三类安装入口；自动化门禁扩到 14 项（含 `package:cli` 与 `cli-install` 临时前缀全局安装 smoke），docs-check 为 29 docs / 9 topics × 3 languages。`R1`–`R19` 未改。

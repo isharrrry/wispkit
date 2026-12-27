@@ -8,7 +8,7 @@
  * 全屏放大复用 shared/lightbox.js —— 三个视图的行为保持一致。
  */
 
-import { highlightToHtml } from '../src/xaml/highlight';
+import { highlightToHtml } from '../src/ui/xaml/highlight.js';
 import { createLightbox } from './shared/lightbox.js';
 import { createPanZoom } from './shared/panzoom.js';
 import { t } from './shared/i18n.js';

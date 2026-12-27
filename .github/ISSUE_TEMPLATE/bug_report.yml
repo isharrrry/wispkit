@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem in the VS Code extension, standalone CLI or DSH plugin
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do **not** include security vulnerabilities here — follow [SECURITY.md](https://github.com/isharrrry/wispkit/blob/master/SECURITY.md) instead.
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - VS Code extension
+        - Standalone local Web / CLI (wispkit-cli)
+        - DSH plugin (wispkit-dsh)
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Wispkit version
+      placeholder: "0.2.20"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "Windows 11, VS Code 1.151.1 / Node 24.24.0 / DSH 0.3.0-rc.5 + dsh-ide-code 1.19.2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal fixtures and actions that trigger the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include screenshots, console output or logs if possible (remove any session tokens).
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and the Known limitations page before opening this report.
+          required: true
+        - label: This report contains no sensitive data or session tokens.
+          required: true

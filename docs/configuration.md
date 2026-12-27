@@ -117,7 +117,7 @@ Every setting is defined under `contributes.configuration` in `package.json`; th
 
 - Type `string[]`, default `["name","size","type","mtime","ctime","owner"]`.
 - Enum: `name` `ext` `size` `mtime` `ctime` `atime` `owner` `mode` `type`.
-- **The array order is the column order.** Invalid values are filtered out, duplicates are removed, and an empty result falls back to the default (pure logic in `src/subtree/columns.ts`, unit-tested).
+- **The array order is the column order.** Invalid values are filtered out, duplicates are removed, and an empty result falls back to the default (pure logic in `src/application/subtree/model/columns.ts`, unit-tested).
 - Two columns are known to be always empty: `atime` (access time) and `mode` (POSIX permission bits) — VS Code's `FileStat` does not expose them, so they display `-`.
 
 ### `wispkit.subtree.tools`

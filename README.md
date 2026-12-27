@@ -4,12 +4,19 @@
 [![Release](https://img.shields.io/github/v/release/isharrrry/wispkit)](https://github.com/isharrrry/wispkit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-install-007ACC)](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit)
+[![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.71-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit)
+[![Node](https://img.shields.io/badge/Node-%5E22.22.2%20%7C%20%5E24.15%20%7C%20%3E%3D26-339933?logo=nodedotjs&logoColor=white)](docs/installation.md#requirements)
+[![Tests](https://img.shields.io/badge/tests-1%2C647%20passing-brightgreen)](docs/test-and-quality.md)
+[![Docs](https://img.shields.io/badge/docs-EN%20%7C%20ZH--CN%20%7C%20ES-blue)](docs/index.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 **English** | [中文](README.zh-CN.md) | [Español](README.es.md)
 
 > Browsing enhancements for VS Code. It **never patches VS Code or modifies a single file of it** — nine custom editors carry Markdown / Mermaid / images / videos / HTML / XAML / read-only text / Windows shortcuts / executables, plus a custom resource management view in the Activity Bar, an Explorer subtree panel and a 3D graph browser for Markdown and Mermaid.
 
 The extension host is plain TypeScript (`engines.vscode: ^1.71.0`), developed and verified on Windows. The XAML view ships a framework-dependent .NET renderer and needs the .NET 10 Windows Desktop runtime; the other eight views have no native dependency.
+
+The same repository also builds a **standalone local Web/CLI tool**: `out/wispkit.cjs` (bin `wispkit`) serves a loopback-only local Web UI with `wispkit open <file>`, `wispkit web [--root …]` or `wispkit serve <file|dir>`, and can be run with `node out/wispkit.cjs --help` after `npm run compile`. It reuses the shared front end but is not the VS Code extension: VS Code-ecosystem integrations are not available there. `npm run package:cli` also packages it as an installable tarball (`dist/wispkit-cli-0.2.20.tgz`, `npm install -g …`). A separate package under [`packages/wispkit-dsh/`](packages/wispkit-dsh/README.md) (package name `wispkit-dsh`, Chinese README) brings the 3D graph tool into DSH through the `dsh-ide-code` API v2. See [Architecture → Multi-host architecture](docs/architecture.md#multi-host-architecture) and the [host capability matrix](docs/architecture.md#host-capability-matrix-implementation-and-verification-status).
 
 ## What problem it solves
 
@@ -29,26 +36,36 @@ The extension host is plain TypeScript (`engines.vscode: ^1.71.0`), developed an
 
 ## Quick start
 
-```bash
-npm install
-npm run compile     # tsc + esbuild (9 webview bundles)
-npm test            # mocha, pure logic, no VS Code instance
-npm run package     # produces wispkit-<version>.vsix
-```
-
-GitHub Actions CI runs the same gate on every push and pull request: `npm ci` → `npm run lint` → `npm run compile` → `npm test` (see [build and verify](docs/build-and-verify.md#ci)).
-
-Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit):
+### Build from source
 
 ```bash
-code --install-extension harrrry.wispkit
+npm ci
+npm run compile        # tsc + esbuild + staging: out/web, out/extension.cjs, out/wispkit.cjs, out/dsh-plugin, out/wispkit-cli
+npm test               # compile + vitest run: 144 files / 1,647 cases, no VS Code instance
+npm run test:e2e       # standalone local Web + system Edge (headless), 11 stages / 6 screenshots
+npm run verify         # full automated gate suite (same order as CI), 14 gates
+npm run package:all    # build all three release artifacts into dist/
 ```
 
-Or build the VSIX locally and install it:
+GitHub Actions CI runs the same gates on every push and pull request (see [build and verify](docs/build-and-verify.md#ci)).
+
+### Install a release artifact
+
+| Host | Artifact | Install |
+|---|---|---|
+| VS Code extension | `dist/wispkit-0.2.20.vsix` or the [Marketplace](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit) | `code --install-extension harrrry.wispkit`, or `code --install-extension .\dist\wispkit-0.2.20.vsix --force` |
+| Standalone local Web/CLI | `dist/wispkit-cli-0.2.20.tgz` | `npm install -g .\dist\wispkit-cli-0.2.20.tgz`, then `wispkit --help` |
+| DSH plugin `wispkit-dsh` | `dist/wispkit-dsh-0.1.0.tgz` | `dsh plugin --profile web add <path>\dist\wispkit-dsh-0.1.0.tgz` (needs `dsh-ide-code` API v2) |
+
+Prerequisites, verification steps, upgrade/uninstall and troubleshooting are in **[Installation and deployment](docs/installation.md)**. Try the standalone tool from a checkout without installing:
 
 ```powershell
-code --install-extension .\wispkit-0.2.20.vsix --force
+node .\out\wispkit.cjs --help
+node .\out\wispkit.cjs open .\docs\architecture.md
+node .\out\wispkit.cjs web --root . --open
 ```
+
+Build and self-test the DSH plugin from the repository root (it reuses the root `node_modules`): `node packages\wispkit-dsh\scripts\build.mjs` then `node tests\dsh\selftest.mjs` → `23 passed, 0 failed`.
 
 The XAML view ships its renderer as prebuilt binaries: `tools/xaml-render/bin/Release/net10.0-windows/` is committed and packaged into the VSIX as a **runtime dependency, not a build artifact**. Do not delete or regenerate it for a release; rebuild only after changing the renderer source:
 
@@ -79,14 +96,16 @@ dotnet build -c Release
 |---|---|
 | What is promised, and how each promise is judged | [Requirements and acceptance criteria](docs/requirements.md) |
 | Quality objectives, test levels and their blind spots, the merge gate, defect grading | [Test and quality constraints](docs/test-and-quality.md) |
-| Layers, module responsibilities, one complete data flow | [Architecture](docs/architecture.md) |
-| Interaction, gestures and message contracts of the nine views, custom resource management, the subtree panel and 3D graph browsing | [Views and interaction](docs/views-and-interaction.md) |
+| Layered core, module responsibilities, the three hosts (VS Code, standalone local Web/CLI, DSH plugin), one complete data flow, capability matrix | [Architecture](docs/architecture.md) |
+| Interaction, gestures and message contracts of the nine views, custom resource management, the subtree panel and 3D graph browsing; standalone pages and the DSH 3D tool | [Views and interaction](docs/views-and-interaction.md) |
 | Field-level reference for the 19 settings, `Wispkit.json`, tool placeholders | [Configuration](docs/configuration.md) |
-| Build, tests, real-machine probes, packaging | [Build and verify](docs/build-and-verify.md) |
+| Installing, upgrading and troubleshooting any of the three deliverables | [Installation and deployment](docs/installation.md) |
+| Build, tests, standalone Edge E2E, DSH plugin self-test and isolated real-DSH evidence, real-machine probes, packaging | [Build and verify](docs/build-and-verify.md) |
+| Using the standalone local Web/CLI tool, the DSH plugin, and what each host can and cannot do | [Architecture → Multi-host architecture](docs/architecture.md#multi-host-architecture); [`packages/wispkit-dsh/README.md`](packages/wispkit-dsh/README.md) (中文) |
 | What it cannot do, what was never verified | [Known limitations](docs/limitations.md) |
 | How it was built step by step, and every pitfall hit | [Development notes](docs/development-notes.zh-CN.md) (中文) |
 
-**Documentation rule**: every topic under `docs/` exists in English, Chinese and Spanish — **any edit updates all three in the same change** (variants are faithful translations, not summaries). The single exception is `docs/development-notes.zh-CN.md`, an internal engineering log kept in Chinese only. Unverified items are labelled explicitly in [Known limitations](docs/limitations.md) instead of being presented as guarantees.
+**Documentation rule**: every topic under `docs/` exists in English, Chinese and Spanish — **any edit updates all three in the same change** (variants are faithful translations, not summaries). The only exceptions are two internal engineering records kept in Chinese only: `docs/development-notes.zh-CN.md` and `docs/nodejs-spec-refactor.zh-CN.md` (excluded from the VSIX). Unverified items are labelled explicitly in [Known limitations](docs/limitations.md) instead of being presented as guarantees.
 
 ## Maintaining this repository
 
@@ -100,6 +119,7 @@ dotnet build -c Release
 | A test count, a VSIX size or any measured result | [Test and quality constraints](docs/test-and-quality.md) **and** [Build and verify](docs/build-and-verify.md) | A number must come from a command that was actually run, never from an estimate; the gate and the figure are recorded in two files that have to move together |
 | Any document | The Chinese and Spanish variants, **in the same change** | A single-language document is a defect in its own right |
 | A new view or capability | An `R` number allocated in [Requirements](docs/requirements.md) **first**, then the implementation | The number is the requirement's identity; allocating it afterwards makes the fixture mapping retroactive |
+| A host's capability, a standalone page or a DSH registration | The [host capability matrix](docs/architecture.md#host-capability-matrix-implementation-and-verification-status), the matching [limitations](docs/limitations.md) entry, and the internal refactor record | A "complete / basic / not implemented" status is only worth writing if it names the evidence, and the three lists must not diverge |
 
 The topic table above and the one in the [documentation index](docs/index.md) must be revised together: the index may break a topic into finer-grained rows, but no topic may appear in one table and be missing from the other.
 
@@ -107,15 +127,19 @@ The topic table above and the one in the [documentation index](docs/index.md) mu
 
 | Item | Value |
 |---|---|
-| Node / npm | **^22.22.2 / ^24.15.0 / >=26** (what jsdom 30 accepts); CI pins 22.22.2 and runs `npm ci` → lint → compile → test on Windows |
+| Node / npm | **^22.22.2 / ^24.15.0 / >=26** (what jsdom 30 accepts); CI pins 22.22.2 and runs `npm ci` → lint → typecheck → check:arch → compile → test on Windows |
 | TypeScript | 5.7 |
-| esbuild | 0.24 (9 webview bundles; `graph3d` is minified separately) |
-| Tests | mocha + jsdom, **1225 passing**, 75 test files |
-| 3D bundle | `media/dist/graph3d.js`, about 835 KB (three.js included, minified) |
-| Interface languages | English / Simplified Chinese / Spanish, **956 message keys** in each non-Chinese table |
-| Lint | eslint 9, **0 errors** |
-| VSIX | 198 archive entries / ~1.92 MB (docs, the three READMEs and the screenshots included) |
-| Measured VS Code | **1.137.0** (Windows) |
+| esbuild | 0.24 (12 webview bundles + CJS `out/extension.cjs` + self-contained CJS `out/wispkit.cjs`; `graph3d` is minified separately; copies `out/web/mermaid-lib.js`) |
+| Typecheck | `npm run typecheck` = `tsc --noEmit && tsc -p tsconfig.tests.json` — **0 errors** in both `src/` and `tests/` (measured); `npm run typecheck:tests` is the standalone alias and also exits 0. The historical 363 fixture type errors were repaired; test typings are now part of the main gate |
+| Tests | vitest + jsdom, **1,647 passing**, **144 test files**, 0 failed (unit: application 30/192, adapters 28/168, ui 7/32, composition 2/10, regression 72/1,201; contract 5/44) |
+| Standalone E2E | `npm run test:e2e` — exit 0, **11 stages**, **6 screenshots refreshed** in `tests/e2e/artifacts/` (random loopback port); subtree asserts real rows (`rows > 0`), resource tree asserts the full `addGroup → rename → export → import → remove` flow, theme asserts a real `emulateMedia({ colorScheme: 'dark' })` response; `/favicon.ico` is answered 204, the script prints any 404 response URL list (none this run) and asserts every non-favicon console/page error is 0 |
+| DSH plugin | `wispkit-dsh` self-test **23 passed / 0 failed** (adds outside-root `root` and symlink/junction escape rejection for `/wispkit/api/list?root`); isolated real DSH + Edge v2 summary **16/16** steps (console errors 0); upstream `editableDocument` probe **16/16** (updated with two no-auto-save checks) — see limitations for what is not automated |
+| 3D bundle | `out/web/graph3d.js`, about 837 KB (856,982 bytes; three.js included, minified) |
+| Interface languages | English / Simplified Chinese / Spanish, **958 message keys** in each non-Chinese table (EN and ES key sets identical); manifest bundles 92 keys each |
+| Lint | eslint 9, **0 errors, 6 warnings** (`curly`, in tests) |
+| VSIX | **77 archive files / 2.93 MB** (`npm run package` → `dist/wispkit-0.2.20.vsix`; `docs/` 33, `out/` 27 = `extension.cjs` + `wispkit.cjs` + 25 files under `out/web/`, `tools/` 5, `resources/` 1; `packages/`, `media/`, `tests/` and `src/` are excluded) |
+| CLI package | **28 files / about 1.5 MB** (`npm run package:cli` → `dist/wispkit-cli-0.2.20.tgz`; `wispkit.cjs` + 25 files under `web/` + manifest + README; global install into a clean temporary npm prefix is verified by `tools/acceptance/check-cli-install.mjs`) |
+| Measured VS Code | **1.151.1, 1.137.0 and 1.71.2** — fourth-round real GUI acceptance (`tools/acceptance/vscode-gui.mjs`) passed **21/21 steps** on each: 9 custom editors + 2 views, readonly associations and native interception after reload, 13 CDP screenshots + Windows UIA snapshots per edition (`tests/artifacts/acceptance/real-host/vscode-*`); the pre-refactor 1.137.0 probes remain as historical evidence |
 
 ## Screenshots
 
@@ -143,7 +167,7 @@ Captured from a real VS Code 1.137.0 Extension Development Host, using the `demo
 
 ## Measured behaviour
 
-Every row below ran in a real VS Code, not a design intent:
+The first block of rows (through custom resource management) are historical recordings from real VS Code 1.137.0 windows **before** the architecture refactor; they were not re-run against the refactored CJS bundle. The last rows were measured on 2026-12-26 for the new hosts:
 
 | Verification | Result |
 |---|---|
@@ -158,8 +182,12 @@ Every row below ran in a real VS Code, not a design intent:
 | Image / video browsing (real VS Code 1.137.0 + CDP probe) | SVG / WebP / AVIF decode; SVG wheel zoom changes the layout size (400→440px) without blurring; HEIC shows the decode-failure panel; MP4 loads metadata at 160×90 / 2s and `currentTime` advances during playback; a corrupt MKV shows the error-code-4 fallback; "Copy path" reaches the clipboard; probe **17/17** |
 | Markdown zoom / find / large-document performance (real VS Code 1.137.0 dev host + CDP probe 12/12) | A 243 KB document with 400 headings, 100 tables and 27 mermaid diagrams virtualizes automatically; all 27 diagrams render correctly and are not skipped by virtualization; toolbar step zoom and Ctrl+0 reset work; Ctrl+F finds 2416 matches through the CSS Highlight API (0 `<mark>` in the DOM) and previous/next counts are correct; a far TOC jump lands within 0.04 px, and within 0.75 px at 200% zoom |
 | Custom resource management (real VS Code 1.137.0 + packaged-VSIX re-check) | Activity Bar / empty-tree hints, the six title-bar entries, adding from the Explorer context menu, arbitrary-depth add/rename/move/delete, internal and external drag and drop, cycle rejection, opening the subtree panel, the virtual-group click notice, the three warning states, refresh state preservation, external-deletion warnings, configuration switching, refresh after an external edit, invalid JSON not overwritten, and import / export / open JSON all passed; 0 extension-host or webview exceptions |
+| Standalone local Web/CLI (Node v24.24.0 + system Edge headless, `npm run test:e2e`) | Launch `out/wispkit.cjs web` on a random loopback port; shell + file tree; Markdown heading/body/toolbar; `POST /api/message` `wispkit.save` returns `ok: true` and the file on disk is really rewritten (API-level, not a UI click); image `naturalWidth > 0`; read-only text; 3D canvas created; Mermaid library loaded; **subtree table rendered with real rows (`rows > 0`)**; **resource-tree full `addGroup → rename → export → import (replace) → remove` round-trip via `/api/resource-tree`** (the following export no longer contains the imported node); theme switch after `page.emulateMedia({ colorScheme: 'dark' })` reads back `dark`. Exit 0, 11 stages, 6 screenshots refreshed; output includes `404 URL 列表: (无)` and `控制台非 favicon 错误数: 0` — `/favicon.ico` is fulfilled with 204, any 404 response URL would be printed (none here), and every non-favicon console/page error is asserted to be 0 |
+| Standalone security hardening (19 contract cases + source review) | `tests/contract/http/security.test.ts` **19/19**: `delete` absolute/`../` escape rejected with file intact; `rename` names with `../` or absolute paths rejected; `moveTo`/`drop`/`cut`/`copy` outside-root sources rejected; system open outside root rejected; a `tools.json` written under the root plus a `label`/`command` tool request is still refused with nothing executed; `saveText` through a root-internal file symlink pointing outside is refused; `newFile` with a symlink target is refused; `saveText`/`newFile` into the reserved `.wispkit` directory are refused; `newFile`/`newFolder` create `root/dir1` and `root/dir1/child` inside the root; an outside-root directory is rejected; `/view` outside root rejected; an in-root image loads while an outside image is rejected; `</script>` and `<img>` are escaped on the Mermaid page. Every `subtree.fileAction` source/target, `saveText`/`newFile`/`newFolder` parents, `graph3d.refresh` `filePath`, `systemTerminal` folder and local `openExternal`/`copyPathToClipboard` paths are `realpath` + root checked; entry names reject separators/`..`/absolute/NUL; writes refuse symbolic-link targets; `newFile`/`newFolder` refuse existing targets; JSON bodies capped at 2 MiB → 413; **standalone custom tool execution is disabled** — `wispkit.subtree.tool` always returns `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`; no tools file is read and no tool process is launched |
+| Standalone `.lnk` save (Windows real-machine smoke + `tests/unit/adapters/inbound/http/binary-save.test.ts`, 5 cases) | On Windows a temporary `.lnk` TargetPath changed from `notepad` to `calc` and was read back successfully. Unit cases: a clear non-Windows error (`只有 Windows`), outside-root rejection, malformed shortcut bytes, Windows success where `ShortcutWriter` receives the target-path edit, and the no-change `info` result without invoking the writer. Reuses `PowerShellShortcutWriter` / `diffShortcutEdits`; the path goes through the root `realpath` whitelist. Not a browser-E2E click-through; non-Windows is unit-tested only |
+| DSH plugin `wispkit-dsh` (self-test + isolated DSH profile + Edge, `tests/artifacts/acceptance/dsh/legacy-verify-v2/`, gitignored but kept locally) | Self-test 23/23 (adds outside-root `root` rejection and symlink/junction escape rejection for `/wispkit/api/list?root`). Real DSH v2 summary 16/16: `apiVersion=2`, all listed `capabilities` true, tool `wispkit.graph3d` / command `wispkit.openGraph3d` / panel `wispkit.panel` / menu `wispkit.openGraph3d.menu@explorerEntry` registered, activity-bar entry and sidebar panel file list `["demo.md","demo.mmd"]`, clicking `demo.md` opens the 3D tool tab with a WebGL canvas and a non-empty `__wispkitGraph3dSelftest` layout (`totalNodes: 6`), `executeCommand` opens the tool; 0 console errors; 8 screenshots refreshed. Upstream `dsh-ide-code` editable-document probe 16/16 (updated): revision r1→r2, dirty true, two new checks wait 1200 ms and confirm no auto-save (`saveCalls` still 0, dirty still true), close confirmation observed, disk sentinel unchanged — this is an API probe plugin, not a Wispkit feature. Fourth-round visible DSH acceptance (`tools/acceptance/dsh-visible.mjs`) passed **25/25**, covering the real command palette and Explorer right-click, evidence in `tests/artifacts/acceptance/real-host/dsh-visible/`; Electron native shortcuts (no Electron host in the web form) and installation outside the isolated profile remain not automated |
 
-No row is an estimate. Unverified items are listed in [Known limitations](docs/limitations.md).
+No row is an estimate. Unverified items, including what the new hosts do not cover, are listed in [Known limitations](docs/limitations.md).
 
 ## Known limitations (summary)
 
@@ -172,9 +200,12 @@ No row is an estimate. Unverified items are listed in [Known limitations](docs/l
 7. **3D browsing is topology only**: it does not reproduce Mermaid themes or styling; unsupported diagram types fall back to chaining lines; each Markdown file is capped at 200 graph elements and each graph at 600 nodes; WebGL is required.
 8. **Custom resource management**: virtual groups have no disk counterpart; absolute paths outside the workspace break on another machine; there is no file watcher, so external edits need a manual refresh and the last writer wins; symlinks and broken links were verified on a real machine on 2026-10-26, while the permission-denied boundary (stat still succeeds on local NTFS) is documented on the limitations page; multi-root workspaces were verified on a real machine on 2026-10-26 (see the limitations page); for remote / virtual file systems, this machine has no Remote-SSH / WSL / Dev Containers / Remote Tunnels environment, so atomic writes were only checked on an SMB loopback share (see unverified item 13 on the limitations page).
 9. **HEIF / HEIC and some video containers cannot be decoded in place**: decoding is delegated to VS Code's Chromium runtime; HEIF needs libheif (several MB), and TIFF / JXL / MKV / AVI / WMV / FLV / RMVB mostly have no runtime decoder. Following the "no large dependencies" rule, those formats only get the "open in system app / player" fallback; MP4 (H.264/AAC) and WebM (VP8/VP9) really play.
+10. **The standalone local Web/CLI host is a subset, not a VS Code replacement**: VS Code-ecosystem integrations (`markdown.api.render` / third-party preview scripts / drawio, `vscode://` links, extension commands, drag-out to Explorer, save-as / drawio host actions) are not available; Markdown/Mermaid-in-Markdown lacks contributed scripts; HTML is a relaxed-CSP page served same-origin with no iframe sandbox — open only trusted HTML and never expose the session token to untrusted content; the read-only page truncates the preview after reading the file; `.lnk` rewriting works only on Windows (non-Windows returns a clear error; the path is confined by the root `realpath` whitelist); XAML renders only on Windows with the shipped `.NET` renderer; storage lists devices/mounts read-only and the resource tree/storage pages are basic (items 35–40). Server-side hardening: every file-action path and `/view`, `graph3d.refresh`, `systemTerminal`, local open/copy are `realpath` + root checked, rename/new names reject separators/`..`/absolute/NUL, writes refuse symbolic-link targets, the server-reserved `.wispkit` directory rejects user file writes, `newFile`/`newFolder` refuse existing targets, JSON bodies are capped at 2 MiB → 413, and Mermaid title/source are escaped. **Custom tool execution is disabled in the standalone host**: `wispkit.subtree.tool` always returns `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`; no tools file is read, no template is expanded and no process is launched (item 40).
+11. **The DSH plugin only brings the 3D graph tool**: `wispkit-dsh` registers a read-only tool page, one command, one sidebar panel and one file-tree menu; no Markdown/Mermaid 2D/image/video/HTML/XAML/read-only/binary views are registered; it depends on `dsh-ide-code` API v2 and reads only `.md/.markdown/.mmd/.mermaid` plus relative images under `WISPKIT_ROOTS`; `/wispkit/api/list?root` is `realpath`-validated inside the allowed roots (outside 403 / missing 404 / not a directory 400) and symlink/junction escapes are rejected; self-test 23/23; the fourth-round visible DSH acceptance passed 25/25 covering real command-palette execution and Explorer right-click; Electron native shortcuts (no Electron host in the web form) and installation outside the isolated profile remain unautomated (items 41–42).
+12. **Refactor verification boundaries**: in the fourth round the refactored VSIX was installed in real VS Code 1.151.1 / 1.137.0 / 1.71.2 GUIs and opened 9 custom editors, 2 views and readonly mode (21/21 steps each); standalone visible Edge acceptance passed 22/22 and isolated visible DSH 25/25 (see [Build and verify](docs/build-and-verify.md)). Still missing: real Linux/macOS hosts and some deep interactions (see unverified items 24–29). Typecheck is no longer a gap: `npm run typecheck` includes both `src/` and `tests/` and reports 0 errors.
 
-All 27 items plus the unverified list are in [Known limitations](docs/limitations.md).
+All 42 capability-limit items plus the 29 unverified items are in [Known limitations](docs/limitations.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md); security reports follow [SECURITY.md](SECURITY.md); community expectations are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

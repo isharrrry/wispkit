@@ -1,0 +1,37 @@
+{
+  "name": "wispkit-cli",
+  "version": "0.2.20",
+  "description": "Wispkit standalone local Web/CLI: browse Markdown, Mermaid, images, video, HTML, XAML, .lnk/.exe properties, subtrees and 3D graphs in a loopback-only local Web UI.",
+  "license": "MIT",
+  "author": "Wispkit contributors",
+  "homepage": "https://github.com/isharrrry/wispkit#readme",
+  "bugs": {
+    "url": "https://github.com/isharrrry/wispkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/isharrrry/wispkit.git",
+    "directory": "packages/wispkit-cli"
+  },
+  "keywords": [
+    "wispkit",
+    "markdown",
+    "mermaid",
+    "3d",
+    "viewer",
+    "cli",
+    "local-web"
+  ],
+  "bin": {
+    "wispkit": "./wispkit.cjs"
+  },
+  "main": "./wispkit.cjs",
+  "files": [
+    "wispkit.cjs",
+    "web",
+    "README.md"
+  ],
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}

@@ -28,7 +28,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | Mermaid browsing | `wispkit.mermaid` | double-click `.mmd` / `.mermaid` | `default` (takes over) |
 | 3D visualization browsing | `wispkit.graph3d` (webviewPanel) | right-click `.md` / `.markdown` / `.mmd` / `.mermaid` in the Explorer → "3D visualization browsing"; or the command palette | not an editor |
 
-The `wispkit.openWith` command picks a view by extension (`viewTypeFor` in `src/extension.ts`); when nothing matches it shows "Wispkit has no view for this file type".
+The `wispkit.openWith` command picks a view by extension (`viewTypeFor` in `src/adapters/inbound/vscode/commands/open-with.ts`); when nothing matches it shows "Wispkit has no view for this file type".
 
 ## Markdown view (`wispkit.markdown`)
 
@@ -74,7 +74,7 @@ When the body has roughly 4000 elements, or 40 tables / code blocks / diagrams, 
 
 "Zoom in" is a **modal that fills the main window**, supporting wheel zoom and right-button drag pan (the same panzoom implementation as the image view); `Esc` or clicking the backdrop closes it.
 
-The front end reports only `{ action, kind, index, alt?, src? }`; **the real path and the source are fetched by the host from the original Markdown** (`src/media/parse.ts`, pure functions, 20 unit tests). Images additionally cross-check with `alt`, so an off-by-one index can still be recovered.
+The front end reports only `{ action, kind, index, alt?, src? }`; **the real path and the source are fetched by the host from the original Markdown** (`src/application/shared/media/parse.ts`, pure functions, 20 unit tests). Images additionally cross-check with `alt`, so an off-by-one index can still be recovered.
 
 ### drawio in-place editing
 
@@ -126,7 +126,7 @@ Saving goes through a `WorkspaceEdit` that replaces the whole document and lands
 
 The font family, size and line height of the built-in `markdown.css` read the variables `--markdown-font-family` / `--markdown-font-size` / `--markdown-line-height`. Wispkit feeds the `markdown.preview.*` settings into them, so the body matches the built-in preview character for character.
 
-The conversion copies the built-in one (`documentRenderer.ts:211-213`): `fontSize` is suffixed with `px`, while `lineHeight` is **emitted as-is** (a number means a multiple of the font size; the built-in default is 1.6). Suffixing `lineHeight` with `px` makes the line height `1.6px`, and the body, code blocks and table of contents all overlap — that is a pit this project actually hit, and `src/test/markdownPage.test.ts` carries a regression assertion for it. Do **not** write the `font` shorthand on `body`: it would override those three variables.
+The conversion copies the built-in one (`documentRenderer.ts:211-213`): `fontSize` is suffixed with `px`, while `lineHeight` is **emitted as-is** (a number means a multiple of the font size; the built-in default is 1.6). Suffixing `lineHeight` with `px` makes the line height `1.6px`, and the body, code blocks and table of contents all overlap — that is a pit this project actually hit, and `tests/unit/regression/markdown/markdownPage.test.ts` carries a regression assertion for it. Do **not** write the `font` shorthand on `body`: it would override those three variables.
 
 ## Image view (`wispkit.image`)
 
@@ -167,7 +167,7 @@ The zoom step comes from `wispkit.zoom.wheelStep` (default 1.1); the same panzoo
 
 - Uses a **relaxed CSP**: inline scripts and http(s) resources are allowed — browsing HTML inherently needs the page's own scripts to run.
 - Rewrites `href="vscode://file/<path>[:<line>]"` into `command:vscode.open?<args>` and enables `enableCommandUris` on the webview; unrewritten `vscode://` links are also on the host allow-list. This is the **script-free fallback**: if the page's own CSP blocks the injected script, these two kinds of links still work.
-- Injects `media/dist/html.js` (`<script defer>`) as a **link router**: it intercepts `<a>` clicks in the `document` bubble phase and sends the raw `href` back to the extension via `wispkit.openLink`. Relative links no longer get resolved by `<base>` into a webview resource URL and handed to the system browser; `#anchor`, `command:` and schemes the shell already supports (`http(s)` / `mailto` / non-file `vscode:`) are left alone.
+- Injects `out/web/html.js` (`<script defer>`) as a **link router**: it intercepts `<a>` clicks in the `document` bubble phase and sends the raw `href` back to the extension via `wispkit.openLink`. Relative links no longer get resolved by `<base>` into a webview resource URL and handed to the system browser; `#anchor`, `command:` and schemes the shell already supports (`http(s)` / `mailto` / non-file `vscode:`) are left alone.
 - The page's own click handlers run first; a link whose default was already prevented (common in SPAs) is not taken over.
 
 ## XAML view (`wispkit.xaml`)
@@ -193,7 +193,7 @@ When rendering fails, the page shows an error panel with common causes instead o
 
 Double-click a `.mmd` / `.mermaid` file. The host hands the whole source to VS Code's built-in Mermaid preview script; the page is just one toolbar plus the diagram:
 
-- the badge shows the diagram kind and node / edge counts (same parser as the 3D panel, `src/graph3d/mermaid.ts`);
+- the badge shows the diagram kind and node / edge counts (same parser as the 3D panel, `src/application/graph3d/model/mermaid.ts`);
 - **3D visualization browsing** hands the diagram to `wispkit.graph3d`; the dropdown contains a single entry `1. title · kind · N nodes / M edges`;
 - **Source** opens the same file in an ordinary text editor beside the preview;
 - **Refresh** re-reads the file and re-renders; text changes in an editor are applied in place after a 300 ms debounce.
@@ -356,7 +356,7 @@ Each **folder row** in the Explorer has two icons on its right: "Show" on the le
 - **Configurable columns**: rendered strictly in the order of `wispkit.subtree.columns`; header and data rows share the `--wispkit-col-*` variables so they stay aligned. Unavailable properties show `-` instead of crashing (`atime` and POSIX permission bits are always `-`).
 - **File icons**: `.lnk` and `.exe` rows show the icon embedded in the file itself — on Windows through the same shell association Explorer draws icons with, so a shortcut shows the icon of the program it points at rather than a generic link glyph. Everything else falls back to the user's icon theme, then to the built-in sprites; when the real icon cannot be read the theme icon is used, never a placeholder.
 - **Type-ahead**: press a letter or a digit to jump to the first entry starting with it; pressing the same character again walks down the list and wraps around. Latin letters, digits and Chinese names all match by plain prefix — Chinese uses the text the input method commits, and no pinyin table is involved. Set `wispkit.subtree.typeAhead` to `false` to turn it off.
-- **Sorting**: click a header to sort by that column; the pure logic lives in `src/subtree/sort.ts`.
+- **Sorting**: click a header to sort by that column; the pure logic lives in `src/application/subtree/model/sort.ts`.
 
 ### The three kinds of actions in the action area
 
@@ -508,3 +508,36 @@ Comments are attached to nodes and shown in a tooltip when hovering a bubble; th
 | `media/shared/toc.js` | Markdown view | build the tree, highlight the current section, collapse |
 | `media/shared/contextmenu.js` | Markdown / subtree | menu positioning, hit testing, closing |
 | `media/shared/paragraph.js` | Markdown edit mode | paragraph ↔ source-line mapping and slicing |
+
+## Standalone local Web / CLI views (`out/wispkit.cjs`)
+
+The standalone host serves the shared front-end bundles from a loopback HTTP server. There is no `vscode` object: `handlers/view.ts` injects an `acquireVsCodeApi` shim whose `postMessage` becomes `POST /api/message` (with the page's `path` added) and whose `getState` / `setState` are no-ops. The shell at `/` (opened by `wispkit open`, `wispkit serve`, or `wispkit web --open`) has a sidebar capability switcher, recents in `localStorage`, a `/api/tree` file tree and a system-following light/dark theme. It is a browser page, not the VS Code Activity Bar. View routing: `--view <kind>` wins; otherwise a directory becomes `subtree` and a file is routed by extension. The complete security model and route table are in [Architecture](architecture.md#standalone-local-web-cli-host-outwispkitcjs); this table records only the interaction surface.
+
+| Standalone page | How it opens | Interaction and limits in this host |
+|---|---|---|
+| Shell | `/`, `wispkit open`, `wispkit web --open` | sidebar capability switcher, recent files, one-level file tree from `/api/tree`; clicking a file navigates to `/view?path=…`; theme toggle writes `data-theme`; token is taken from the printed URL and stored as an HttpOnly cookie |
+| Markdown | `.md` / `.markdown`, or `--view markdown` | body from `markdown-it` (`html: false`, relative images rewritten to `/file`) plus the shared `media/markdown.js` front end: TOC, zoom, find, theme, media context menu. Edit mode sends `wispkit.save`, handled server-side (`saveText` within the root). **Not available**: third-party preview scripts / styles, `markdown.api.render`, drawio editing, Mermaid inside Markdown. E2E checks heading, body, toolbar and an API-level save (direct POST, not a UI click) |
+| Mermaid 2D | `.mmd` / `.mermaid`, or `--view mermaid` | dedicated page loads `/assets/mermaid-lib.js` and calls `window.mermaid.render`; buttons 渲染 / 源码 / 3D visualization browsing (navigates to `graph3d`). E2E only asserts that `#stage` exists and `window.mermaid` is defined |
+| Image | known image extensions, or `--view image` | shared image page over `/file?path=…`: wheel zoom, drag pan, double-click fit; toolbar / menu only copy path or open external; "Save as" is not handled. E2E checks the image decodes (`naturalWidth > 0`) |
+| Video | known video extensions, or `--view video` | shared `<video>` page over `/file`, which supports single-range `Range` requests (206 with `Content-Range`, 416 for an invalid range); system-player fallback uses the external opener. Playback UI itself is not in the E2E |
+| HTML | `.html` / `.htm`, or `--view html` | `buildHtmlFromSource` with the relaxed CSP, `<base>` on `/dir/?p=<dir>&r=` so relative CSS / JS / images resolve through the loopback server; no `vscode://` link routing and no iframe sandbox. **Open only trusted HTML and never expose the session token to untrusted content**: a script running in the page shares the server origin, while file actions it can request remain confined to the root whitelist and custom tool execution is disabled in the standalone host |
+| XAML | `.xaml` / `.xaml.cs`, or `--view xaml` | on Windows with `tools/xaml-render/bin/Release/net10.0-windows/XamlRender.exe` found relative to the cwd, the same `.NET` renderer produces a PNG shown beside the highlighted source; otherwise the page shows the source and the failure reason (no render). Preview temp files go to `<root>/.wispkit/xaml-render` |
+| Read-only text | any other extension, or `--view readonly` | shared read-only page with line numbers / highlighting; the adapter reads the file and then truncates the preview to 64 KB / 800 lines; there is no unlock-to-native-editor button and no global read-only mode |
+| `.lnk` / `.exe` property page | `.lnk` / `.exe`, or `--view binary` | parse and display the property sections; "open with system" posts `wispkit.binary.openSystem`. On Windows `.lnk` the page renders the edit form (`allowEdit: true`) and saving works: the submit posts `wispkit.binary.save`; the server checks the `.lnk` against the root `realpath` whitelist, diffs only changed fields (target path / arguments / working directory / description) and rewrites through `PowerShellShortcutWriter`, replying `已保存，属性已刷新。` (no change → `没有需要保存的改动。`). On non-Windows the form is not rendered and a save request is refused with `只有 Windows 能改写快捷方式。`. Windows real-machine smoke passed (temporary `.lnk` target `notepad` → `calc`, read back); unit cases cover the non-Windows error, root escape, malformed bytes, success and no-change; the browser E2E does not click this form |
+| Subtree | a directory, or `--view subtree` | fixed columns name / size / type / mtime; sort, read, new file/folder, rename, cut/copy/paste, delete, move, open via the system opener. Every source/target path of these actions is `realpath` + root checked, and rename/new names reject separators, `..`, absolute paths and NUL. Writes refuse symbolic-link targets (`拒绝写入符号链接`), `newFile`/`newFolder` refuse already-existing targets, and user file actions into the server-reserved `.wispkit` directory are rejected (`不能写入 .wispkit 保留目录`). **Custom tool execution is disabled in the standalone host**: `wispkit.subtree.tool` always returns `{ type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' }`; no tools configuration is read, no `${path}`/`${folder}` template is expanded and no process is launched (custom tools remain VS Code-only). System-terminal messages exist and check the folder against the root; E2E asserts real subtree rows (`rows > 0`) but does not click file operations or the terminal. No tool-configuration UI, no icon themes, no drag-out. Message names are listed in [Architecture](architecture.md#standalone-local-web-cli-host-outwispkitcjs) |
+| Compare | `--view compare` with a directory path | two-pane directory view: left = the given directory, right = the allow-listed root `realRoot` (fixed in round 4; the old user-home right pane was outside the whitelist and rejected); shared sorting and file actions via messages, with sources/targets root checked; `navigate/up/refresh` implemented; `/api/diff?left=&right=` returns a unified diff (3 context lines) for two root-confined text files. Visible-Edge acceptance (22/22) covers the two panes and typed-path navigation; the headless E2E does not |
+| Storage / resource tree | `--view storage` | lists local devices and mount points read-only; below it a standalone resource-tree editor (add group/folder, rename, move up/down, add child, delete, export JSON, import replace/merge) persisted at `<root>/.wispkit/resource-tree.json`. The strengthened E2E asserts the full `addGroup → rename → export → import (replace) → remove` round-trip; mount/unmount is not provided |
+| 3D graph | `.md` / `.mmd` with `--view graph3d`, or the Mermaid page's 3D button | shared graph3d page loading the three.js bundle `/assets/graph3d.js`; left/right selection, merge, layout and camera gestures match the VS Code panel; WebGL is required; E2E only checks that a canvas is created |
+
+## DSH plugin interaction (`wispkit-dsh`)
+
+The DSH plugin registers its entries through the `dsh-ide-code` `ideCode` service (API v2, `inject: ['ideCode']`). All four registrations are wrapped in `ctx.effect`, so Cordis removes them when the plugin unloads. The page itself is the same graph3d page, rendered by the Host at `/wispkit/page?file=<path>&theme=<dark|light>` and embedded in the tool tab's iframe.
+
+| Entry | ID | Interaction |
+|---|---|---|
+| Tool | `wispkit.graph3d` | a read-only 3D graph tool tab: manual path input, dark / light theme toggle, the graph3d left/right graph pickers, merge and camera gestures, node images from relative files. No file editing or saving |
+| Sidebar panel | `wispkit.panel` | Wispkit entry in the activity bar; when expanded it lists allowed `.md` / `.mmd` files returned by `/wispkit/api/list`; clicking a file calls `api.openTool('wispkit.graph3d', { file })`. Verified by the recorded real-DSH probe (file list `["demo.md","demo.mmd"]`, click opens the 3D tab) |
+| Command | `wispkit.openGraph3d` | opens the tool, optionally with the active file. In round 4 `tools/acceptance/dsh-visible.mjs` typed and executed it in the real command palette via `Ctrl+Shift+P` (25/25); programmatic `executeCommand` also works |
+| File-tree menu | `wispkit.openGraph3d.menu` (`location: 'explorerEntry'`) | "Open with Wispkit 3D graph" on a file-tree entry; the relative path is joined to the workspace root by the client and validated by the Host against `WISPKIT_ROOTS` (outside → 403). Round 4 clicked the real Explorer context menu to open the tool (25/25); Electron native shortcuts remain unexercised |
+
+Theme switching flips between dark and light page rendering inside the tool. The plugin does not persist tool or panel state, so after reloading DSH the tool has to be opened again. Only the 3D tool is registered: there is no Markdown preview, Mermaid 2D, image, video, HTML, XAML, read-only, binary, subtree, compare, resource-tree or storage view in DSH. Native Electron shortcuts (`shortcuts` capability) remain unexercised (the web form has no Electron host); the fourth-round visible DSH acceptance passed 25/25 covering the real command palette and Explorer context menu, with evidence in `tests/artifacts/acceptance/real-host/dsh-visible/`. Evidence for this pass: `selftest.mjs` **23/23** (adds outside-root `root` rejection and symlink / junction escape rejection for `/wispkit/api/list?root`), `tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` **16/16**, and the upstream editable-document probe `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json` **16/16** (revision r1→r2, dirty true, no auto-save after 1200 ms, close confirmation, disk sentinel unchanged); the editable-document flow belongs to the `dsh-ide-code` API v2 probe plugin, not to Wispkit. `tests/artifacts/acceptance/dsh/legacy-verify/` and `tests/artifacts/acceptance/dsh/legacy-verify-v2/` are gitignored but kept on disk as local artefacts. Build, install into an isolated profile and evidence details are in [Build and verify](build-and-verify.md#dsh-plugin-packageswispkit-dsh-wispkit-dsh) and the [plugin README](../packages/wispkit-dsh/README.md) (Chinese).

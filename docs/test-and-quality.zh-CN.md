@@ -35,10 +35,10 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 
 | # | 目标 | 由什么强制 |
 | :--- | :--- | :--- |
-| **QO-1** | **绝不修改 VS Code 本身**。不改本仓之外的任何文件，任何行为都不依赖补丁。 | 只通过九个 `CustomEditorProvider` 注册与贡献视图实现；交付物是一份只含本扩展的 VSIX |
-| **QO-2** | **严格的内容安全**。webview 里的任何东西都不得加载远程资源，也不得运行没有 nonce 的内联脚本。 | 每个 webview 页面的 Strict CSP，并在页面测试中断言 |
-| **QO-3** | **只读意味着没有被加载**。只读模式读取字节预算内的内容，不创建文本文档。 | 单元测试中的截断断言与「不创建文档」断言 |
-| **QO-4** | **零第三方运行时依赖**。扩展宿主层是跑在自带 Node 上的纯 TypeScript。 | 清单里的依赖列表；唯一原生前置是 XAML 视图所需的 .NET 运行时 |
+| **QO-1** | **绝不修改 VS Code 本身**。不改本仓之外的任何文件，任何行为都不依赖补丁。 | 只通过九个 `CustomEditorProvider` 注册与贡献视图实现；VS Code 交付物是一份含本扩展的 VSIX。独立 CLI/Web bundle 也随该 VSIX 分发；`packages/wispkit-dsh/` 是独立发布包（源码在 `src/adapters/inbound/dsh/`） |
+| **QO-2** | **除已记录的 HTML 例外外，内容安全必须严格**。Markdown / XAML / 只读 / 3D / 子树 / 对比 / 外壳页面里的任何东西都不得加载远程资源，也不得运行没有 nonce 的内联脚本；HTML 视图与独立端 HTML 页面按设计使用宽松策略，因为浏览 HTML 就需要页面自带脚本运行。 | 每个此类页面的 Strict CSP，并在页面测试中断言；独立端 HTTP 层沿用同一严格策略并加 `connect-src 'self'`。HTML 例外记录在 §10 / 限制页 |
+| **QO-3** | **在 VS Code 里只读意味着没有被加载**。VS Code 只读模式读取字节预算内的内容，不创建文本文档。独立端只读页面只承诺截断后的预览：它当前的端口先读整份文件再截断。 | VS Code 的截断与「不创建文档」单元断言；独立端读取器不宣称前缀 IO |
+| **QO-4** | **VS Code bundle 不新增第三方运行时包；独立端 bundle 内联其声明的运行时依赖**。VS Code 宿主层是跑在自带 Node 上的纯 TypeScript；独立 CLI/Web 工具在清单声明 `markdown-it`、`diff`、`mermaid` 为运行时依赖并打进 `out/wispkit.cjs`；唯一原生前置是 XAML 视图所需的 .NET 运行时。 | 清单里的依赖列表；`out/extension.cjs` 只把 `vscode` 留作 external；三个运行时包自包含在 `out/wispkit.cjs` |
 | **QO-5** | **平台下限是契约**。不得使用比声明的 `engines.vscode` 下限更新的 API。 | 对着下限的类型定义编译；用了更新的 API 就编不过 |
 | **QO-6** | **诚实标注**。未验证的必须写成未验证。 | §10 的残余清单、`limitations.md`、以及 README 的已知限制 |
 
@@ -48,15 +48,17 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 
 | 层级 | 施加对象 | 能证明 | 看不见 |
 | :--- | :--- | :--- | :--- |
-| **T1 — 纯逻辑** | 在普通 Node 里用 mocha 跑逻辑。任何触碰编辑器 API 的东西都隔离在单独文件，好让其余部分无需实例即可测试。 | HTML 生成、CSP 文本、树构建、链接解析、配置解析、格式化、高亮 | 真实渲染；CSP 是否真的挡住了什么；第三方脚本是否真的运行 |
+| **T1 — 纯逻辑 / 单测** | 在普通 Node 里用 **vitest 3.2.4** 跑逻辑与适配器（面向页面的用例用 jsdom）。任何触碰编辑器 API 的东西都隔离在适配器 / 端口之后，好让其余部分无需实例即可测试；fake `vscode` 对象在 `tests/helpers`。 | HTML 生成、CSP 文本、树构建、链接解析、配置解析、格式化、高亮、application 用例、HTTP 路由/鉴权/路径守卫、存储解析 | 真实 VS Code 渲染；CSP 是否真的挡住了什么；第三方脚本是否真的运行；真实 Chromium 布局 |
 | **T2 — 前端产物** | 把生成的 webview 页面当数据检查 | 页面里该有的元素、nonce 与属性确实在 | 浏览器会不会拿它们做出正确的事 |
 | **T3 — 真机探针** | 真实 VS Code 窗口内的一个临时自检扩展，可配置等待时间并在页面里注入 | 真实渲染、CSP 是否放行、贡献脚本是否真的执行、手势与布局行为 | 探针没有插桩的任何东西；它不在每次改动时都跑 |
 | **T4 — 样例回放** | 手工或由探针打开 `demo/R<n>-*` 夹具 | 有文档的场景仍然按文档所述工作 | 没有夹具的场景 |
 | **T5 — 一致性** | 对文档集做跨语言与链接检查 | 三个语言版本保持等价、没有断链 | 内容是否属实 |
 | **T6 — CI** | 干净检出，单个 runner | 门禁可以从零复现 | 未使用的 runner 上的平台行为 |
+| **T7 — 独立端浏览器 E2E** | 随机回环端口上的 `out/wispkit.cjs web` + 由 `playwright-core` 控制的真实系统 Edge（headless） | 列出的独立端阶段在真实浏览器里渲染成功：外壳、文件树、Markdown 正文/工具栏、API 级保存、图片解码（`naturalWidth > 0`）、只读文本、3D canvas 已创建、Mermaid 库已加载、**子树表格渲染出真实行（`rows > 0`）**、**资源树经 `/api/resource-tree` 的完整 `addGroup → rename → export → import → remove`（且随后导出不再包含导入节点）**，以及**真实 `emulateMedia({ colorScheme: 'dark' })` 主题响应**。`/favicon.ico` 由 Playwright 路由回 HTTP 204；脚本打印任何 404 响应 URL 列表（本次为空），并断言所有非 favicon 控制台/页面错误为 0 | VS Code webview；视频播放 UI、HTML 正常路径、XAML、二进制属性页、对比 UI、`.lnk` 保存表单、系统终端、存储器设备列表；独立端已禁用自定义工具执行；安全攻击（路径逃逸、保留目录与符号链接写入、请求体上限、Mermaid 注入）由契约层测试而非本浏览器套件覆盖；11 个阶段没有断言的其它内容 |
 
-决定性的盲区：**T1 跑在 jsdom 里，而 jsdom 既不执行 CSP，也不加载第三方脚本。** 因此任何关于安全
-策略或贡献脚本的主张都必须走到 T3，否则就要标注为未验证。这是整张表里最重要的一条边界。
+决定性的盲区：**T1 跑在 Node / jsdom 里，而它们既不执行 CSP，也不加载第三方脚本。** 因此任何关于安全
+策略或贡献脚本的主张都必须走到 T3（或独立端 HTTP 边界的专门测试），否则就要标注为未验证。T7 只对它
+断言的阶段证明真实浏览器行为，不是安全策略测试。这是整张表里最重要的一条边界。
 
 ## 4. 什么算证据
 
@@ -81,8 +83,8 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 ## 5. 充分性
 
 1. `requirements.md` 里的每条需求至少到达 §3 的某一级，且覆盖关系在 §7 点名。
-2. 关于 webview 的每一类主张——渲染、内容安全、贡献脚本、手势——要么在 T3 施加过，要么在 §10 登记
-   为未验证。只有 T1 的结果永远不算够。
+2. 关于 webview 的每一类主张——渲染、内容安全、贡献脚本、手势——要么在 T3（VS Code）/ T7（列出的独立端
+   阶段）施加过，要么在 §10 / 限制页登记为未验证。只有 T1 的结果永远不算够。
 3. 每个写在文档里的场景都有可回放的 `demo/R<n>-*` 夹具，或被明确标为没有。
 4. 每个解析外部输入的部件（配置文件、工具占位符、磁盘上的 JSON）除正常路径外都配一条拒绝用例。
 5. runner 报告的用例数等于设计的用例数。被跳过或静默丢弃的用例不是通过。
@@ -96,9 +98,10 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 | :--- | :--- | :--- |
 | Node.js | 测试栈接受的版本区间，最低支持版本在 CI 中固定 | 下限由测试所用的 DOM 实现决定，而非扩展本身 |
 | VS Code | 声明的 `engines.vscode` 下限 | 真机验证时用的是更新的版本；两者都记在 `build-and-verify.md` |
-| .NET | **10 Windows Desktop 运行时**，仅 XAML 视图 | 框架依赖型渲染器；其余六个视图不需要任何原生件 |
+| .NET | **10 Windows Desktop 运行时**，仅 XAML 视图 | 框架依赖型渲染器；其余八个视图不需要任何原生件 |
 | CI runner | Windows，是刻意选的 | 若干测试契约断言 Windows 路径语义，POSIX runner 会失败，尽管扩展本身跨平台 |
-| 门禁顺序 | 安装、lint、编译、测试——固定 | lint 在测试之前，因为测试命令会再编译一次，事后发现的 lint 失败会被报成测试失败 |
+| 门禁顺序 | 安装、lint、typecheck、check:arch、编译、测试——固定 | lint / typecheck / check:arch 在测试之前，因为测试命令会再编译一次，事后发现的失败会被报成测试失败 |
+| 浏览器（仅 E2E） | 系统 Microsoft Edge + `playwright-core` headless | 不进 CI，也不在主门禁内；`npm run test:e2e` 是本轮在 Windows 上手工跑的 |
 
 精确版本与命令原文由 `build-and-verify.md` 持有。本表只记录质量论证所依赖的部分。
 
@@ -124,9 +127,11 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 | Markdown 段落原地编辑 | R15 | T1、T3 | 真实窗口探针；无夹具目录 |
 | Markdown 文档内查找 | R16 | T1、T2、T3 | 真实窗口探针；无夹具目录 |
 | Markdown 正文缩放 | R17 | T1、T3 | 真实窗口探针；无夹具目录 |
-| 扩展自身界面与页面的本地化 | R18 | T1、T5 | 清单包与 `src/i18n/messages`；`localizationCoverage.test.ts` |
+| 扩展自身界面与页面的本地化 | R18 | T1、T5 | 清单包与 `src/application/shared/i18n/messages`；`localizationCoverage.test.ts` |
 | 内容安全策略 | 横切 | T1、T2、T3 | 在页面测试中断言；并在真实窗口验证过 |
 | 文档等价性 | 横切 | T5 | 本套文档 |
+| 独立本地 Web / CLI 宿主（重构后新增，不在 `R` 编号内） | — | T1、T2、T7 | `tests/contract/http/router.test.ts`、`tests/unit/adapters/inbound/{cli,http}/**`、`tests/unit/application/standalone/**`、`tests/e2e/standalone.e2e.mjs` 与 `tests/e2e/artifacts/`；能力矩阵见[架构](architecture.zh-CN.md#宿主能力矩阵实现与验证状态) |
+| DSH 插件 `wispkit-dsh`——仅 3D 工具（独立包，不在 `R` 编号内） | — | T1 自检 + 隔离真机 DSH 探针 | `tests/dsh/selftest.mjs`（23/23）、`tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json`（16/16）、`tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json`（16/16，上游 `dsh-ide-code` API 探针）；不进 VSIX |
 
 有两处编号例外是刻意的，任何对本表的改写都必须保留：**`R7` 已退役、不出现在任何位置**——它原本
 分配的能力后来被拆成两项，编号被腾空而不是改派；**`R12` 不是一项独立能力**，它指名为 `R6` 生成的
@@ -136,8 +141,9 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 
 ## 8. 准入与准出
 
-**准入。** 依赖按提交在仓库中的锁文件安装完毕，构建产物来自当前源码。测试跑的是构建产物，忘记
-重新构建就等于在测昨天的代码。
+**准入。** 依赖按提交在仓库中的锁文件安装完毕。vitest 直接转译并运行 TypeScript 测试源，所以
+`npm test` 测的总是当前源码；它包含的 compile 仍会重新生成 webview bundle 与两个 CJS 入口 bundle，
+而 E2E、自检与打包证据依赖的正是这些产物。
 
 **准出。** 每一步都跑，按下列顺序，不允许短路：
 
@@ -145,8 +151,14 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 | :--- | :--- | :--- |
 | 1 | 按锁文件安装 | 完成且不改动锁文件 |
 | 2 | Lint | 退出码为零 |
-| 3 | 编译 | 两个阶段都成功；前端 bundle 被重新生成 |
-| 4 | 测试 | 零失败，且报告的用例总数与 §9 一致 |
+| 3 | 类型检查 | `npm run typecheck` 退出码为零：`tsc --noEmit`（src）与 `tsc -p tsconfig.tests.json`（tests）两段都通过 |
+| 4 | 架构检查 | `depcruise src` 退出码为零，无违规无循环 |
+| 5 | 编译 | 两个阶段都成功；产出 12 个 webview bundle、`out/extension.cjs`、`out/wispkit.cjs` 与 `out/web/mermaid-lib.js` |
+| 6 | 测试 | 零失败，且报告的用例总数与 §9 一致 |
+
+`npm run test:e2e`、`node tests/dsh/selftest.mjs` 与 `node tools/docs-check.mjs` 是六步 CI
+门禁之外另行记录的检查。`npm run typecheck:tests` 是第 3 步中测试那半段的独立别名，同样退出码 0；
+测试类型错误不再是旁路问题，而会让主门禁失败。
 
 **不允许有条件通过。** 门禁失败就报失败，并给出步骤与计数行。没有「重跑到绿」这一步；一个已知
 不稳定的测试是 §10 里的缺陷。
@@ -157,28 +169,40 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 
 1. 数字必须能在写明的环境上、用写明的命令重算出来。否则删除而不是加限定语。
 2. 一条记录带日期、运行时版本与计数输出行。
-3. 数字变化时，持有它的文档必须在同一次提交里变化。
+3. 数字变化时，持有它的文档必须在同一次改动里变化。
 
-记录时间 **2026-11-09**，Node **v24.16.0**，包版本 **0.2.20**：
+记录时间 **2026-12-26**，Windows，Node **v24.24.0**，npm **11.21.3**，包版本 **0.2.20**
+（独立端安全加固、E2E 强化与 DSH 探针更新后的最终同步；下表每一行都在本工作区重新实测）：
 
 | 测量项 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| Lint | `npm run lint` | 退出码为零，无发现 |
-| 用例 | `npm test` | **1225 passing**，0 失败，墙钟 10 秒 |
-| 测试文件 | 在源码树中计数 | **75 个测试文件** |
-| 平台 | — | Windows，本地开发机 |
-| VSIX 内容 | `npm run package` | **198 个文件、1.92 MB**（`wispkit-0.2.20.vsix`，198 个归档条目） |
-| 界面消息键 | 合并 8 个域词表后在 `src/i18n/messages` 中计数 | **956 个键**，英文与西班牙文词表各一份 |
+| Lint | `npm run lint` | 退出码 0：**0 error、6 warning**（`curly`，都在测试里） |
+| 类型检查 | `npm run typecheck`（`tsc --noEmit && tsc -p tsconfig.tests.json`） | 退出码 0，无输出：`src/**` 段与 `tests/**` 段都干净 |
+| 测试类型 | `npm run typecheck:tests`（`tsc -p tsconfig.tests.json`） | 退出码 0：测试夹具的历史错误（Phase B 快照时 363 个）已修到 **0**；同一检查现在是 `npm run typecheck` 的后半段 |
+| 架构检查 | `npm run check:arch` | 退出码 0：`✔ no dependency violations found (227 modules, 686 dependencies cruised)` |
+| 用例 | `npm test` / `npx vitest run --reporter=json` | **1,647 passing**，0 失败，**144 个测试文件全部通过（144/144）**；JSON 断言 1,647 通过 / 0 失败 |
+| 测试文件 | 在 `tests/**/*.test.ts` 中计数 | **144 个测试文件**（unit 139 + contract 5） |
+| 测试构成 | 同一份 JSON 按目录汇总 | application 30 / 192；adapters 28 / 168；ui 7 / 32；composition 2 / 10；regression 72 / 1,201；contract 5 / 44 |
+| 平台 | — | Windows，本地开发机（CI runner 是 Node 22.22.2；本轮跑在 Node 24.24.0 上） |
+| VSIX 内容 | `npm run package` → `dist/wispkit-0.2.20.vsix` | **77 个归档文件、2.93 MB**（`DONE Packaged: … (77 files, 2.93 MB)`）；`out/` 共 27 个文件：`extension.cjs`、`wispkit.cjs` 与 `out/web/` 下 25 个浏览器/静态文件；`docs/` 33、`tools/` 5、`resources/` 1；`packages/`、`media/`、`tests/`、`src/` 与 `tsconfig.tests.json` 均排除 |
+| CLI / DSH 发行包 | `node tools/acceptance/check-package.mjs` | `wispkit-cli-0.2.20.tgz` **28 个文件 / 约 1.5 MB**（`wispkit.cjs` + `web/` 25 个 + 清单 + README）；`wispkit-dsh-0.1.0.tgz` **11 个文件 / 约 288 KB**；`dist/` 恰为三个发布物；`check-cli-install.mjs` 验证临时前缀全局安装、`--version`/`--help` 与 `wispkit web` 首页/鉴权 |
+| 界面消息键 | 在编译产物 `out/node/application/shared/i18n/messages/index.js` 上计数 | **EN 958 个键、ES 958 个键**，键集合完全一致；清单包各 92 个键 |
+| 独立端 E2E | `npm run test:e2e` | 退出码 0，`E2E 全部通过 ✓`，11 个阶段，6 张截图已刷新（本次 `http://127.0.0.1:<port>/?token=e2e-token`）；输出包含 `404 URL 列表: (无)` 与 `控制台非 favicon 错误数: 0` —— `/favicon.ico` 回 204，任何 404 响应 URL 会被打印（本次没有），所有非 favicon 控制台/页面错误断言为 0；子树真实行（`rows > 0`）、资源树完整往返与 `emulateMedia` 主题响应都被断言 |
+| 独立端 `.lnk` 保存 | `npm test`（`tests/unit/adapters/inbound/http/binary-save.test.ts` 5 条）+ Windows 真机 smoke | 单测：非 Windows 明确报错（`只有 Windows`）、越界路径被拒、坏字节解析失败、Windows 成功且 `ShortcutWriter` 收到目标路径改动、无改动返回 `info` 且不调用 writer。Windows 真机 smoke：把临时 `.lnk` 的 TargetPath 从 `notepad` 改为 `calc` 并成功读回。复用 `PowerShellShortcutWriter` / `diffShortcutEdits`，路径经根 `realpath` 白名单校验。浏览器 E2E 未操作该表单 |
+| 独立端安全加固 | `npm test`（`tests/contract/http/security.test.ts` 19 条）+ `router.ts` / `handlers/message.ts` / `handlers/view.ts` / `ui/standalone/shell.ts` 源码核对 | 19 条安全契约：`delete` 绝对路径/`../` 逃逸被拒且文件未删；`rename` 名称含 `../` 或绝对路径被拒；`moveTo`/`drop`/`cut`/`copy` 根外源被拒；系统打开根外被拒；根内写入 `tools.json` 并发起带 `label`/`command` 的工具请求仍被拒且不执行；`saveText` 经根内指向根外的文件符号链接被拒；`newFile` 目标为符号链接被拒；`saveText`/`newFile` 写入保留目录 `.wispkit` 内被拒；`newFile`/`newFolder` 在根内创建 `root/dir1` 与 `root/dir1/child`；根外目录被拒；`/view` 根外被拒；根内图片正常加载、根外图片被拒；Mermaid 页 `</script>` 与 `<img>` 被转义。所有 `subtree.fileAction` 源/目标、`saveText`/`newFile`/`newFolder` 父目录、`graph3d.refresh` 的 `filePath`、`systemTerminal` folder、本地 `openExternal`/`copyPathToClipboard` 路径都经 `realpath` + 根校验；条目名拒绝分隔符/`..`/绝对路径/NUL；写入拒绝符号链接目标；`newFile`/`newFolder` 拒绝已存在目标；JSON 请求体上限 2 MiB → 413；**独立端已禁用自定义工具执行**——`wispkit.subtree.tool` 一律返回 `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`，不读取任何 tools 配置、不启动工具进程。不是正式外部安全审计；浏览器 E2E 不发动攻击 |
+| DSH 插件 |
+| 文档 | `node tools/docs-check.mjs` | `docs-check: OK (29 docs, 9 topics x 3 languages)` |
 
-**本次记录最初发现的一处不一致，已解决。** `build-and-verify.md` 曾写着 **57 个测试文件 /
-952 个用例**，那组数字早于 3D、资源树与原地编辑这几轮工作。它已在新增本文档的同一次改动里对齐到
-上表的计数。
+**本次记录最初发现的一处不一致，已解决。** 本文档早先版本记录的是 75 个文件 / 1,225 条用例与
+198 个文件 / 1.92 MB 的 VSIX。那组数字对重构前的 mocha 构建成立；重构把测试套件迁到 vitest，也改变了
+bundle 布局与文档集。上表取代它们，是当前记录。
 
 **覆盖率是测试，不是评审习惯。** 本地化让这件事变得具体：一条从未被提取的字符串照常编译、照常过
 lint、照常通过所有行为测试，所以门禁必须去检查源码，而不是等人注意到。`localizationCoverage.test.ts`
 遍历 `src/` 与 `media/` 里的 `t(` 调用点，键在英文或西班牙文词表中缺失即失败，并比对
-`package.nls.json`、`package.nls.zh-cn.json` 与 `package.nls.es.json` 的键集合。它位于第 4 步之内，
-所以一条未翻译的字符串会和一处坏掉的行为一样让门禁失败。
+`package.nls.json`、`package.nls.zh-cn.json` 与 `package.nls.es.json` 的键集合。它现在位于
+`tests/unit/regression/i18n/localizationCoverage.test.ts`，在第 6 步之内，所以一条未翻译的字符串会和
+一处坏掉的行为一样让门禁失败。
 
 ## 10. 缺陷与残余问题
 
@@ -197,6 +221,10 @@ lint、照常通过所有行为测试，所以门禁必须去检查源码，而�
 | R-3 | XAML 渲染器是静态快照，没有数据上下文也没有消息循环；空的 Blazor 宿主是正确的，不是失败 | 严重 | 已接受——作为限制写明，不当作缺陷 |
 | R-4 | CI runner 只有 Windows；POSIX 行为没有任何自动化证据 | 严重 | 已接受——在 §11 记为风险 |
 | R-5 | 真机探针不在门禁内；只在 webview 改动需要时才跑 | 严重 | 已接受——T3 是刻意的动作，不是自动动作 |
+| R-6 | 重构后的 CJS bundle（`out/extension.cjs`）第四轮已在真实 VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI 中安装并打开 9 个自定义编辑器 + 2 个视图、验证只读模式（`tools/acceptance/vscode-gui.mjs`，各 21/21 步）；编辑保存 / drawio / 拖拽等深度交互仍未逐项点击 | 严重 | 大部分已关闭——证据在 `tests/artifacts/acceptance/real-host/vscode-*`；剩余深度交互边界见[已知限制](limitations.zh-CN.md) |
+| R-7 | `npm run typecheck:tests` 曾因历史夹具类型问题为非零（Phase B 快照时 363 个） | 一般 | 已关闭——在未放宽 strict 的前提下修复到 0；`typecheck` 现在同时运行 `tsc --noEmit` 与 `tsc -p tsconfig.tests.json`，两段均退出 0 |
+| R-8 | 新宿主扩大了攻击面：独立端在回环上用 bearer token 鉴权（无 TLS），HTML 视图放行页面脚本，`.lnk` 保存会调用 Windows 脚本宿主；DSH 插件读取 `WISPKIT_ROOTS` 下的文件 | 严重 | 已加固：服务端触达的每条路径都做 `realpath` + 根校验（所有子树文件动作、save/new 的父目录、`/view`、`graph3d.refresh`、`systemTerminal` folder、对比、本地 `openExternal`/`copyPathToClipboard`）；rename/new 名称拒绝分隔符/`..`/绝对路径/NUL；写入拒绝符号链接目标；服务保留目录 `.wispkit` 拒绝用户文件写入；`newFile`/`newFolder` 拒绝已存在目标；JSON 请求体上限 2 MiB → 413；Mermaid 标题/源码转义，防 `</script>` 与 HTML 注入；**独立端直接拒绝自定义工具执行**（`wispkit.subtree.tool` 返回错误；不读取 tools 文件、不启动任何进程）；DSH `/wispkit/api/list?root` 校验 root 并拒绝符号链接/junction 逃逸。19 条安全契约加上 `.lnk` 保存、token、Range、路径守卫与路由测试覆盖这些边界。未覆盖：HTML 页面仍是同源宽松 CSP、无 iframe 沙箱——只打开可信 HTML 且绝不暴露 token；能偷到 token 的本机恶意进程；**本地预置的 NTFS 硬链接不受 `realpath` / `lstat` 防护**——根内硬链接与根外文件共享 inode，经 `saveText` 覆盖会同时修改根外内容；创建硬链接需要本地文件系统写权限，远端 HTML/API 无法创建，登记为非阻断边界；理论上 `lstat` → 写入的 TOCTOU 竞态也仍存在；没有正式独立安全审计 |
+| R-9 | Linux / macOS 适配器（存储探测、系统打开、终端启动、路径语义）只由注入 IO 的测试驱动，没有在真实 Linux / macOS 宿主上跑过 | 严重 | 已接受——记为未验证；CI 仍只有 Windows |
 
 R-3 与 R-4 也出现在 README 的已知限制与 `limitations.md` 中。这些清单互相矛盾时，以更严格的那条
 为准，直到其中一份被改正。
@@ -211,6 +239,11 @@ R-3 与 R-4 也出现在 README 的已知限制与 `limitations.md` 中。这些
 | webview 无法把自己的资源 URL 反查成路径 | 宿主与 webview 对「是哪一个元素」产生分歧 | 宿主从文档正文重新读取路径；图片另做一次属性交叉校验 | 媒体只能按索引与类型识别，陈旧的页面可能定位错误 |
 | 文档计数漂移 | 读者相信了过时的数字 | §9 的记录规则 | 依赖变更纪律；R-1 说明它确实会滑 |
 | 把夹具当成测试 | 用「demo 里能跑」替代断言 | 每个场景既有 `demo/R<n>-*` 夹具，也有可测时的测试 | 人工回放终究是人工的 |
+| 重构后的双格式 bundle 与源码行为不一致 | vitest 全绿但 VS Code 或 CLI 在激活时失败 | `npm run compile`、Node + `vscode` 桩 `require('./out/extension.cjs')`、`node out/wispkit.cjs --help`、`npm run test:e2e`、VSIX 归档检查两个 `.cjs` | 还没有真实 VS Code 激活，也没有真实 Node 18 运行；`target: node18` 对 VS Code 1.71 宿主的兼容是静态推断而非实测 |
+| 独立端运行时依赖漂移 | esbuild 不再内联某个依赖时，`out/wispkit.cjs` 在无 `node_modules` 的机器上崩 | 依赖在 `package.json` 声明（`markdown-it`、`diff`、`mermaid`）并由 esbuild 打进 bundle；CLI 烟测与 E2E 在存在 `node_modules` 的仓库里启动 bundle，所以自包含是依据 bundle 配置推断的，不是干净机器实测 | 没有在无本仓库的机器上做全局安装 / `npm pack` 运行 |
+| 新宿主的大多数视图缺少真机覆盖 | 独立端或 DSH 路径在单测里看着完整，却从未真实绘制或点击过 | 只有列出的 E2E / DSH 产物称为已验证；能力矩阵把其余格子标为基础、未实现或未验证 | 视频、HTML、XAML、二进制属性页、对比、存储器设备列表的纯浏览器交互；DSH 命令面板 UI / 右键菜单 / 原生快捷键 |
+| 独立端快捷方式改写行为异常 | 保存静默无效、越出根目录，或在非 Windows 上看起来可用 | 复用 VS Code 的 `diffShortcutEdits` / `PowerShellShortcutWriter`；5 条单测锁定非 Windows 报错、越界拒绝、坏字节、Windows 成功与无改动 info；Windows 真机 smoke 把临时 `.lnk` 目标从 `notepad` 改为 `calc` 并读回 | 表单未走浏览器 E2E 点击；非 Windows 拒绝仅单测；writer 依赖 Windows 脚本宿主，未在其他 Windows 版本复跑 |
+| 独立端加固回退或被绕过 | 路径逃逸、保留目录被篡改、符号链接写入逃逸、请求体洪水，或经 Mermaid 页面脚本注入 | 所有服务端触达路径共用 `realpath` + 根校验；19 条安全契约锁定子树路径逃逸、`/view` 逃逸、根内预置 `tools.json` 后工具请求仍被拒、`.wispkit` 保留目录写入被拒、符号链接写入被拒、根外新建被拒与 `</script>`/`<img>` 转义；写入拒绝符号链接；独立端根本不执行工具；请求体在 `router.ts` 中封顶 2 MiB 并返回 413；HTML 视图仍由显式的可信内容警告兜底 | HTML 页面仍以同源宽松 CSP 运行且无 iframe 沙箱，信任内容一旦选错服务端不会隔离它；E2E 只断言无非 favicon 错误并打印 404 URL 列表，不是渗透测试；没有独立安全审计或模糊测试；本地预置的 NTFS 硬链接（与根外文件同 inode，覆盖根内名字会改根外内容；需本地写权限，远端无法创建）与理论上的 `lstat` → 写入 TOCTOU 是登记在限制页第 36 条的非阻断残余；`systemTerminal` 仍会经 `processRunner` 启动系统终端（folder 已根校验，启动超时 15 秒），未经 E2E 实测 |
 
 ## 12. 变更协议
 

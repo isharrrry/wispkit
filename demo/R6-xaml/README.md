@@ -56,7 +56,7 @@
 `03-data-display.xaml` 最开始右列用的是 `ListView` + `GridView`，渲染直接失败：
 
 ```
-Access to the path 'C:\Users\PC\AppData\Local\Temp\WPF\<随机名>' is denied.
+Access to the path 'C:\Users\<user>\AppData\Local\Temp\WPF\<随机名>' is denied.
 ```
 
 `GridView` 的列头初始化会让 WPF 往 `%TEMP%\WPF\` 写临时文件；在**受限环境**（沙箱、受控文件夹访问等）下这一步被拒，整个渲染就挂。换成 `TabControl` 后一切正常。真实桌面一般没这个限制 —— 但如果哪天渲染莫名失败、且错误里出现 `%TEMP%\WPF`，就是这条。

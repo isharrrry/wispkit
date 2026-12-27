@@ -4,9 +4,10 @@
 	"description": "Browsing enhancements for Markdown, images, videos, HTML and XAML: preview-script injection with nonce/CSP, table of contents, default wheel zoom, right-drag pan, media context menu (save as / copy path / copy source), drawio block editing, and in-editor link navigation (relative paths, vscode://file, line numbers).",
 	"version": "0.2.20",
 	"publisher": "harrrry",
-	"author": "None",
+	"author": "Wispkit contributors",
 	"license": "MIT",
-	"icon": "media/icon.png",
+	"icon": "out/web/icon.png",
+	"type": "module",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/isharrrry/wispkit.git"
@@ -37,7 +38,10 @@
 	"extensionKind": [
 		"workspace"
 	],
-	"main": "./out/extension.js",
+	"main": "./out/extension.cjs",
+	"bin": {
+		"wispkit": "./out/wispkit.cjs"
+	},
 	"activationEvents": [
 		"onCustomEditor:wispkit.markdown",
 		"onCustomEditor:wispkit.mermaid",
@@ -67,7 +71,7 @@
 				{
 					"id": "wispkit",
 					"title": "Wispkit",
-					"icon": "media/wispkit-activity.svg"
+					"icon": "out/web/wispkit-activity.svg"
 				}
 			]
 		},
@@ -1005,24 +1009,45 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run compile",
-		"compile": "tsc -p ./ && node esbuild.mjs",
+		"compile": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\" && tsc -p ./ && node esbuild.mjs && node packages/wispkit-dsh/scripts/build.mjs && node packages/wispkit-cli/scripts/build.mjs",
 		"watch": "tsc -watch -p ./",
-		"lint": "eslint src",
-		"test": "npm run compile && mocha \"out/test/**/*.test.js\"",
-		"package": "vsce package --baseContentUrl https://github.com/isharrrry/wispkit/blob/master --baseImagesUrl https://github.com/isharrrry/wispkit/raw/master"
+		"typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json",
+		"typecheck:tests": "tsc -p tsconfig.tests.json",
+		"lint": "eslint .",
+		"check:arch": "depcruise src --config .dependency-cruiser.cjs",
+		"check:layout": "node tools/check-layout.mjs",
+		"docs:check": "node tools/docs-check.mjs",
+		"verify": "node tools/acceptance/run-gates.mjs after",
+		"build:dsh": "node packages/wispkit-dsh/scripts/build.mjs",
+		"build:cli": "node packages/wispkit-cli/scripts/build.mjs",
+		"test:dsh": "node tests/dsh/selftest.mjs",
+		"test:unit": "vitest run tests/unit",
+		"test:contract": "vitest run tests/contract",
+		"test:e2e": "node esbuild.mjs && node tests/e2e/standalone.e2e.mjs",
+		"test": "npm run compile && vitest run",
+		"package": "node tools/package-vsix.mjs",
+		"package:dsh": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm run build:dsh && npm pack ./out/dsh-plugin --pack-destination dist",
+		"package:cli": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm run build:cli && npm pack ./out/wispkit-cli --pack-destination dist",
+		"package:all": "npm run compile && npm run package && npm run package:dsh && npm run package:cli"
 	},
 	"devDependencies": {
 		"@types/jsdom": "^30.0.0",
-		"@types/mocha": "^9.1.1",
 		"@types/node": "^22.10.0",
 		"@types/vscode": "1.71.0",
 		"@vscode/vsce": "^3.2.1",
+		"dependency-cruiser": "^18.9.1",
 		"esbuild": "^0.24.0",
 		"eslint": "^9.15.0",
 		"jsdom": "^30.1.3",
-		"mocha": "^10.8.2",
+		"playwright-core": "^1.66.1",
 		"three": "^0.186.1",
 		"typescript": "^5.7.2",
-		"typescript-eslint": "^8.16.0"
+		"typescript-eslint": "^8.16.0",
+		"vitest": "^3.2.4"
+	},
+	"dependencies": {
+		"diff": "^10.0.1",
+		"markdown-it": "^15.2.1",
+		"mermaid": "^13.0.0"
 	}
 }

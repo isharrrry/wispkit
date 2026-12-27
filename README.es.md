@@ -4,12 +4,19 @@
 [![Release](https://img.shields.io/github/v/release/isharrrry/wispkit)](https://github.com/isharrrry/wispkit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-install-007ACC)](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit)
+[![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.71-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit)
+[![Node](https://img.shields.io/badge/Node-%5E22.22.2%20%7C%20%5E24.15%20%7C%20%3E%3D26-339933?logo=nodedotjs&logoColor=white)](docs/installation.es.md#requisitos)
+[![Tests](https://img.shields.io/badge/tests-1%2C647%20passing-brightgreen)](docs/test-and-quality.es.md)
+[![Docs](https://img.shields.io/badge/docs-EN%20%7C%20ZH--CN%20%7C%20ES-blue)](docs/index.es.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [English](README.md) | [中文](README.zh-CN.md) | **Español**
 
 > Mejoras de navegación para VS Code. **Nunca parchea VS Code ni modifica ninguno de sus archivos**: nueve editores personalizados gestionan Markdown / Mermaid / imágenes / vídeos / HTML / XAML / texto de solo lectura / accesos directos de Windows / ejecutables, más una vista de gestión de recursos personalizada en la barra de actividades, un panel de subárbol en el Explorador y un navegador 3D de gráficos para Markdown y Mermaid.
 
 El host de la extensión es TypeScript puro (`engines.vscode: ^1.71.0`), desarrollado y verificado en Windows. La vista XAML incluye un renderizador .NET framework-dependent y requiere el runtime .NET 10 Windows Desktop; las otras ocho vistas no tienen dependencias nativas.
+
+El mismo repositorio construye además una **herramienta local Web/CLI independiente**: `out/wispkit.cjs` (bin `wispkit`) sirve una interfaz Web local limitada al bucle local, con `wispkit open <archivo>`, `wispkit web [--root …]` o `wispkit serve <archivo|dir>`, y puede ejecutarse con `node out/wispkit.cjs --help` tras `npm run compile`. Reutiliza el front-end compartido, pero no es la extensión de VS Code: las integraciones del ecosistema de VS Code no están disponibles allí. `npm run package:cli` también lo empaqueta como tarball instalable (`dist/wispkit-cli-0.2.20.tgz`, `npm install -g …`). Un paquete separado en [`packages/wispkit-dsh/`](packages/wispkit-dsh/README.md) (nombre `wispkit-dsh`, README en chino) lleva la herramienta de grafo 3D a DSH a través de la API v2 de `dsh-ide-code`. Véanse [Arquitectura → Arquitectura multi-host](docs/architecture.es.md#arquitectura-multi-host) y la [matriz de capacidades por host](docs/architecture.es.md#matriz-de-capacidades-por-host-implementación-y-estado-de-verificación).
 
 ## Qué problema resuelve
 
@@ -29,28 +36,38 @@ El host de la extensión es TypeScript puro (`engines.vscode: ^1.71.0`), desarro
 
 ## Inicio rápido
 
-```bash
-npm install
-npm run compile     # tsc + esbuild (9 bundles de webview)
-npm test            # mocha, lógica pura, sin instanciar VS Code
-npm run package     # genera wispkit-<version>.vsix
-```
-
-La CI de GitHub Actions ejecuta la misma puerta en cada push y pull request: `npm ci` → `npm run lint` → `npm run compile` → `npm test` (véase [compilación y verificación](docs/build-and-verify.es.md#ci)).
-
-Instálala desde el [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit):
+### Compilar desde el código fuente
 
 ```bash
-code --install-extension harrrry.wispkit
+npm ci
+npm run compile        # tsc + esbuild + staging: out/web, out/extension.cjs, out/wispkit.cjs, out/dsh-plugin, out/wispkit-cli
+npm test               # compile + vitest run: 144 archivos / 1.647 casos, sin instanciar VS Code
+npm run test:e2e       # Web local independiente + Edge del sistema (headless), 11 etapas / 6 capturas
+npm run verify         # puertas automáticas completas (mismo orden que CI), 14 puertas
+npm run package:all    # construye los tres artefactos de publicación en dist/
 ```
 
-O construye el VSIX localmente e instálalo:
+GitHub Actions CI ejecuta las mismas puertas en cada push y pull request (véase [Compilación y verificación](docs/build-and-verify.es.md#ci)).
+
+### Instalar un artefacto de publicación
+
+| Host | Artefacto | Instalación |
+|---|---|---|
+| Extensión de VS Code | `dist/wispkit-0.2.20.vsix` o [Marketplace](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit) | `code --install-extension harrrry.wispkit`, o `code --install-extension .\dist\wispkit-0.2.20.vsix --force` |
+| Web local / CLI independiente | `dist/wispkit-cli-0.2.20.tgz` | `npm install -g .\dist\wispkit-cli-0.2.20.tgz`, luego `wispkit --help` |
+| Plugin DSH `wispkit-dsh` | `dist/wispkit-dsh-0.1.0.tgz` | `dsh plugin --profile web add <ruta>\dist\wispkit-dsh-0.1.0.tgz` (necesita `dsh-ide-code` API v2) |
+
+Requisitos, pasos de verificación, actualización/desinstalación y solución de problemas están en **[Instalación y despliegue](docs/installation.es.md)**. Prueba la herramienta independiente desde el checkout sin instalarla:
 
 ```powershell
-code --install-extension .\wispkit-0.2.20.vsix --force
+node .\out\wispkit.cjs --help
+node .\out\wispkit.cjs open .\docs\architecture.es.md
+node .\out\wispkit.cjs web --root . --open
 ```
 
-La vista XAML distribuye su renderizador como binarios precompilados: `tools/xaml-render/bin/Release/net10.0-windows/` está versionado y se empaqueta en el VSIX como **dependencia de ejecución, no como artefacto de compilación**. No lo borres ni lo regeneres para publicar; recompílalo solo si cambias el código del renderizador:
+Compila y autoprueba el plugin DSH desde la raíz del repositorio (reutiliza el `node_modules` raíz): `node packages\wispkit-dsh\scripts\build.mjs` y luego `node tests\dsh\selftest.mjs` → `23 passed, 0 failed`.
+
+La vista XAML distribuye su renderizador como binarios precompilados: `tools/xaml-render/bin/Release/net10.0-windows/` está versionado y se empaqueta en el VSIX como **dependencia de ejecución, no artefacto de compilación**. No lo borres ni lo regeneres para una publicación; solo reconstruye tras cambiar el código del renderizador:
 
 ```powershell
 cd tools\xaml-render
@@ -79,14 +96,17 @@ dotnet build -c Release
 |---|---|
 | Qué se promete y cómo se juzga cada promesa | [Requisitos y criterios de aceptación](docs/requirements.es.md) |
 | Objetivos de calidad, niveles de prueba y sus puntos ciegos, la puerta de integración, clasificación de defectos | [Restricciones de prueba y calidad](docs/test-and-quality.es.md) |
-| Capas, responsabilidades de módulos, un flujo de datos completo | [Arquitectura](docs/architecture.es.md) |
-| Interacción, gestos y contratos de mensajes de las nueve vistas, la gestión de recursos personalizada, el panel de subárbol y la navegación 3D de gráficos | [Vistas e interacción](docs/views-and-interaction.es.md) |
+| Núcleo en capas, responsabilidades de módulos, los tres hosts (VS Code, Web/CLI local independiente, plugin DSH), un flujo de datos completo, matriz de capacidades | [Arquitectura](docs/architecture.es.md) |
+| Interacción, gestos y contratos de mensajes de las nueve vistas, la gestión de recursos personalizada, el panel de subárbol y la navegación 3D de gráficos; páginas independientes y herramienta 3D de DSH | [Vistas e interacción](docs/views-and-interaction.es.md) |
 | Referencia a nivel de campo de los 19 ajustes, `Wispkit.json`, marcadores de herramientas | [Configuración](docs/configuration.es.md) |
-| Compilación, pruebas, sondas en máquina real, empaquetado | [Compilación y verificación](docs/build-and-verify.es.md) |
+| Instalar, actualizar y resolver problemas de los tres entregables (VSIX / tarball CLI / tarball DSH) | [Instalación y despliegue](docs/installation.es.md) |
+| Compilación, pruebas, E2E de Edge independiente, autoprueba del plugin DSH y evidencia DSH real aislada, sondas en máquina real, empaquetado | [Compilación y verificación](docs/build-and-verify.es.md) |
+| Usar la herramienta local Web/CLI independiente, el plugin DSH, y qué puede y no puede hacer cada host | [Arquitectura → Arquitectura multi-host](docs/architecture.es.md#arquitectura-multi-host); [`packages/wispkit-dsh/README.md`](packages/wispkit-dsh/README.md) (中文) |
 | Lo que no puede hacer y lo que nunca se verificó | [Limitaciones conocidas](docs/limitations.es.md) |
 | Cómo se construyó paso a paso y cada tropiezo real | [Notas de desarrollo](docs/development-notes.zh-CN.md) (中文) |
+| Contribuir, informar de problemas de seguridad, normas de la comunidad | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 
-**Regla de documentación**: cada tema en `docs/` existe en inglés, chino y español — **cualquier cambio actualiza los tres en el mismo cambio** (las variantes son traducciones fieles, no resúmenes). La única excepción es `docs/development-notes.zh-CN.md`, un registro de ingeniería interno que se mantiene solo en chino. Lo no verificado se etiqueta explícitamente en [Limitaciones conocidas](docs/limitations.es.md) en lugar de presentarse como garantía.
+**Regla de documentación**: cada tema en `docs/` existe en inglés, chino y español — **cualquier cambio actualiza los tres en el mismo cambio** (las variantes son traducciones fieles, no resúmenes). Las únicas excepciones son dos registros internos de ingeniería que se mantienen solo en chino: `docs/development-notes.zh-CN.md` y `docs/nodejs-spec-refactor.zh-CN.md` (este último excluido del VSIX). Lo no verificado se etiqueta explícitamente en [Limitaciones conocidas](docs/limitations.es.md) en lugar de presentarse como garantía.
 
 ## Mantenimiento de este repositorio
 
@@ -100,6 +120,7 @@ dotnet build -c Release
 | Un recuento de pruebas, el tamaño del VSIX o cualquier resultado medido | [Restricciones de prueba y calidad](docs/test-and-quality.es.md) **y** [Compilación y verificación](docs/build-and-verify.es.md) | Un número debe venir de un comando realmente ejecutado, nunca de una estimación; la puerta y la cifra viven en dos archivos que deben moverse juntos |
 | Cualquier documento | Las variantes en chino y español, **en el mismo cambio** | Un documento en un solo idioma es un defecto por sí mismo |
 | Una vista o capacidad nueva | Un número `R` asignado en [Requisitos](docs/requirements.es.md) **primero**, y después la implementación | El número es la identidad del requisito; asignarlo después vuelve retroactiva la correspondencia con el material |
+| La capacidad de un host, una página independiente o un registro DSH | La [matriz de capacidades por host](docs/architecture.es.md#matriz-de-capacidades-por-host-implementación-y-estado-de-verificación), la entrada correspondiente de [limitaciones](docs/limitations.es.md) y el registro interno de refactorización | Un estado «completo / básico / no implementado» solo vale la pena escribirlo si nombra la evidencia, y las tres listas no deben divergir |
 
 La tabla de temas de arriba y la del [índice de documentación](docs/index.es.md) también deben revisarse juntas: el índice puede desglosar un tema en filas más finas, pero ningún tema puede aparecer en una tabla y faltar en la otra.
 
@@ -107,15 +128,19 @@ La tabla de temas de arriba y la del [índice de documentación](docs/index.es.m
 
 | Ítem | Valor |
 |---|---|
-| Node / npm | **^22.22.2 / ^24.15.0 / >=26** (lo que acepta jsdom 30); la CI fija 22.22.2 y ejecuta `npm ci` → lint → compile → test en Windows |
+| Node / npm | **^22.22.2 / ^24.15.0 / >=26** (lo que acepta jsdom 30); la CI fija 22.22.2 y ejecuta `npm ci` → lint → typecheck → check:arch → compile → test en Windows |
 | TypeScript | 5.7 |
-| esbuild | 0.24 (9 bundles de webview; `graph3d` se minifica aparte) |
-| Pruebas | mocha + jsdom, **1225 pasando**, 75 archivos de prueba |
-| Bundle 3D | `media/dist/graph3d.js`, unos 835 KB (incluye three.js, minificado) |
-| Idiomas de interfaz | Inglés / chino simplificado / español, **956 claves de mensaje** en cada una de las dos tablas traducidas |
-| Lint | eslint 9, **0 errores** |
-| VSIX | 198 entradas de archivo / ~1,92 MB (incluye docs, los tres README y las capturas) |
-| VS Code medido | **1.137.0** (Windows) |
+| esbuild | 0.24 (12 bundles de webview + CJS `out/extension.cjs` + CJS autocontenido `out/wispkit.cjs`; `graph3d` se minifica aparte; copia `out/web/mermaid-lib.js`) |
+| Comprobación de tipos | `npm run typecheck` = `tsc --noEmit && tsc -p tsconfig.tests.json` — **0 errores** tanto en `src/` como en `tests/` (medido); `npm run typecheck:tests` es el alias independiente de la segunda mitad y también sale con 0. Los 363 errores históricos de tipos en los fixtures están reparados; el tipado de pruebas ya forma parte de la puerta principal |
+| Pruebas | vitest + jsdom, **1.647 pasando**, **144 archivos de prueba**, 0 fallos (unit: application 30/192, adapters 28/168, ui 7/32, composition 2/10, regression 72/1.201; contract 5/44) |
+| E2E independiente | `npm run test:e2e` — salida 0, **11 etapas**, **6 capturas actualizadas** en `tests/e2e/artifacts/` (puerto de bucle local aleatorio); el subárbol afirma filas reales (`rows > 0`), el árbol de recursos afirma el ciclo completo `addGroup → rename → export → import → remove`, el tema afirma una respuesta real a `emulateMedia({ colorScheme: 'dark' })`; `/favicon.ico` se responde con 204, el script imprime la lista de URLs con respuesta 404 (ninguna esta vez) y afirma que todo error de consola / página no favicon es 0 |
+| Plugin DSH | Autoprueba de `wispkit-dsh` **23 passed / 0 failed** (añade rechazo de `root` fuera de las raíces y de escape por enlace simbólico / junction para `/wispkit/api/list?root`); resumen v2 en DSH real aislado + Edge **16/16** pasos (0 errores de consola); sonda `editableDocument` de aguas arriba **16/16** (actualizada con dos comprobaciones de no autoguardado) — lo no automatizado está en limitaciones |
+| Bundle 3D | `out/web/graph3d.js`, unos 837 KB (856.982 bytes, incluye three.js, minificado) |
+| Idiomas de interfaz | Inglés / chino simplificado / español, **958 claves de mensaje** en cada tabla traducida (conjuntos EN y ES idénticos); paquetes de manifiesto con 92 claves cada uno |
+| Lint | eslint 9, **0 errores, 6 avisos** (`curly`, en pruebas) |
+| VSIX | **77 archivos de archivo / 2,93 MB** (`npm run package` → `dist/wispkit-0.2.20.vsix`; `docs/` 33, `out/` 27 = `extension.cjs` + `wispkit.cjs` + 25 archivos en `out/web/`, `tools/` 5, `resources/` 1; `packages/`, `media/`, `tests/` y `src/` quedan excluidos) |
+| Paquete CLI | **28 archivos / unos 1,5 MB** (`npm run package:cli` → `dist/wispkit-cli-0.2.20.tgz`; `wispkit.cjs` + 25 archivos en `web/` + manifiesto + README; `tools/acceptance/check-cli-install.mjs` verifica la instalación global en un prefijo temporal y el shell/auth de `wispkit web`) |
+| VS Code medido | **1.151.1, 1.137.0 y 1.71.2** — la cuarta ronda de aceptación GUI real (`tools/acceptance/vscode-gui.mjs`) pasó **21/21 pasos** en cada una: 9 editores personalizados + 2 vistas, asociaciones de solo lectura e interceptación nativa tras recargar, 13 capturas CDP + instantáneas UIA por edición (`tests/artifacts/acceptance/real-host/vscode-*`); las sondas previas de 1.137.0 se conservan como evidencia histórica |
 
 ## Capturas de pantalla
 
@@ -143,7 +168,7 @@ Capturadas de un Extension Development Host real de VS Code 1.137.0, con la carp
 
 ## Comportamiento medido
 
-Cada fila se ejecutó en un VS Code real, no es una intención de diseño:
+El primer bloque de filas (hasta la gestión de recursos personalizada) son registros históricos de ventanas reales de VS Code 1.137.0 **antes** de la refactorización de la arquitectura; no se volvieron a ejecutar contra el bundle CJS refactorizado. Las dos últimas filas se midieron el 2026-12-26 para los nuevos hosts:
 
 | Verificación | Resultado |
 |---|---|
@@ -158,8 +183,12 @@ Cada fila se ejecutó en un VS Code real, no es una intención de diseño:
 | Navegación de imágenes / vídeo (VS Code 1.137.0 real + sonda CDP) | SVG / WebP / AVIF se decodifican; el zoom de rueda en SVG cambia el tamaño de maquetación (400→440px) sin perder nitidez; HEIC muestra el panel de fallo de decodificación; MP4 carga metadatos a 160×90 / 2s y `currentTime` avanza al reproducir; un MKV corrupto muestra el respaldo de código de error 4; «Copiar ruta» llega al portapapeles; sonda **17/17** |
 | Zoom / búsqueda / rendimiento con documentos grandes en Markdown (host de desarrollo real de VS Code 1.137.0 + sonda CDP 12/12) | Un documento de 243 KB con 400 títulos, 100 tablas y 27 diagramas mermaid se virtualiza automáticamente; los 27 diagramas se renderizan correctamente y no son omitidos por la virtualización; el zoom por pasos de la barra y el restablecimiento con Ctrl+0 funcionan; Ctrl+F encuentra 2416 coincidencias mediante la CSS Highlight API (0 `<mark>` en el DOM) y los contadores anterior/siguiente son correctos; un salto lejano desde el índice aterriza dentro de 0,04 px, y dentro de 0,75 px al 200% de zoom |
 | Gestión de recursos personalizada (VS Code 1.137.0 real + revalidación del VSIX empaquetado) | Barra de actividades / pistas de árbol vacío, las seis entradas de la barra de título, añadir desde el menú contextual del Explorador, alta/renombrado/movimiento/borrado a profundidad arbitraria, arrastre interno y externo, rechazo de ciclos, apertura del subárbol, aviso al pulsar un grupo virtual, los tres estados de advertencia, conservación del estado al actualizar, avisos de borrado externo, cambio de configuración, actualización tras edición externa, JSON inválido no sobrescrito e importar / exportar / abrir JSON: todo pasado; 0 excepciones en el host o el webview |
+| Web local / CLI independiente (Node v24.24.0 + Microsoft Edge del sistema headless, `npm run test:e2e`) | Arranca `out/wispkit.cjs web` en un puerto de bucle local aleatorio; shell + árbol de archivos; título/cuerpo/barra de Markdown; `POST /api/message` `wispkit.save` devuelve `ok: true` y el archivo en disco se reescribe de verdad (nivel API, no clic de UI); imagen `naturalWidth > 0`; texto de solo lectura; canvas 3D creado; biblioteca Mermaid cargada; **tabla del subárbol con filas reales (`rows > 0`)**; **ciclo completo `addGroup → rename → export → import (replace) → remove` del árbol de recursos vía `/api/resource-tree`** (la exportación siguiente ya no contiene el nodo importado); tema tras `page.emulateMedia({ colorScheme: 'dark' })` leído como `dark`. Salida 0, 11 etapas, 6 capturas actualizadas; la salida incluye `404 URL 列表: (无)` y `控制台非 favicon 错误数: 0` — `/favicon.ico` se responde con 204, cualquier URL con 404 se imprimiría (ninguna aquí) y todo error de consola / página no favicon se afirma como 0 |
+| Endurecimiento de seguridad independiente (19 casos de contrato + revisión de código) | `tests/contract/http/security.test.ts` **19/19**: `delete` con ruta absoluta / `../` rechazado y archivo intacto; nombres de `rename` con `../` o ruta absoluta rechazados; fuentes fuera de raíz de `moveTo` / `drop` / `cut` / `copy` rechazadas; apertura del sistema fuera de raíz rechazada; escribir un `tools.json` dentro de la raíz y enviar una petición de herramienta con `label`/`command` se rechaza y no ejecuta nada; `saveText` a través de un enlace simbólico de archivo dentro de la raíz que apunta fuera se rechaza; `newFile` con objetivo que es enlace simbólico se rechaza; `saveText`/`newFile` dentro del directorio reservado `.wispkit` se rechazan; `newFile`/`newFolder` crean `root/dir1` y `root/dir1/child` dentro de la raíz; un directorio fuera de la raíz se rechaza; `/view` fuera de raíz rechazado; una imagen de la raíz carga y una de fuera se rechaza; `</script>` e `<img>` escapados en la página Mermaid. Todo origen/destino de `subtree.fileAction`, padres de `saveText`/`newFile`/`newFolder`, `filePath` de `graph3d.refresh`, carpeta de `systemTerminal` y rutas locales de `openExternal`/`copyPathToClipboard` pasan por `realpath` + raíz; los nombres de entrada rechazan separadores/`..`/rutas absolutas/NUL; las escrituras rechazan destinos que sean enlaces simbólicos; `newFile`/`newFolder` rechazan objetivos existentes; cuerpo JSON limitado a 2 MiB → 413; **la ejecución de herramientas propias está deshabilitada en el host independiente** — `wispkit.subtree.tool` devuelve siempre `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`; no se lee archivo de herramientas ni se lanza proceso |
+| Guardado de `.lnk` independiente (prueba de humo en Windows real + `tests/unit/adapters/inbound/http/binary-save.test.ts`, 5 casos) | En Windows el TargetPath de un `.lnk` temporal cambió de `notepad` a `calc` y se leyó de vuelta con éxito. Unitarias: error claro fuera de Windows (`只有 Windows`), rechazo de ruta fuera de la raíz, bytes malformados, éxito en Windows con `ShortcutWriter` recibiendo la edición de la ruta destino, y resultado `info` sin cambios sin invocar al writer. Reutiliza `PowerShellShortcutWriter` / `diffShortcutEdits`; la ruta pasa por la lista blanca `realpath` de la raíz. No es un clic del E2E de navegador; fuera de Windows solo está cubierto por unitarias |
+| Plugin DSH `wispkit-dsh` (autoprueba + perfil DSH aislado + Edge, `tests/artifacts/acceptance/dsh/legacy-verify-v2/`, en .gitignore pero conservado en disco) | Autoprueba 23/23 (añade rechazo de `root` fuera de las raíces y de escape por enlace simbólico / junction para `/wispkit/api/list?root`). Resumen v2 en DSH real 16/16: `apiVersion=2`, todas las `capabilities` listadas en true, herramienta `wispkit.graph3d` / comando `wispkit.openGraph3d` / panel `wispkit.panel` / menú `wispkit.openGraph3d.menu@explorerEntry` registrados, entrada en la barra de actividades y lista de archivos del panel lateral `["demo.md","demo.mmd"]`, pulsar `demo.md` abre la pestaña de la herramienta 3D con canvas WebGL y un layout no vacío de `__wispkitGraph3dSelftest` (`totalNodes: 6`), `executeCommand` abre la herramienta; 0 errores de consola; 8 capturas actualizadas. Sonda de documento editable de `dsh-ide-code` (aguas arriba) 16/16 (actualizada): revisión r1→r2, dirty true, dos comprobaciones nuevas esperan 1200 ms y confirman que no hubo autoguardado (`saveCalls` sigue en 0, dirty sigue true), confirmación al cerrar observada, centinela en disco sin escribir — es un plugin de sonda de la API, no una función de Wispkit. La aceptación DSH visible de la cuarta ronda (`tools/acceptance/dsh-visible.mjs`) pasó **25/25**, cubriendo la paleta de comandos real y el clic derecho del Explorador, evidencia en `tests/artifacts/acceptance/real-host/dsh-visible/`; los atajos nativos de Electron (la forma web no tiene host Electron) y la instalación fuera del perfil aislado siguen sin automatizarse |
 
-Ninguna fila es una estimación. Los elementos no verificados están en [Limitaciones conocidas](docs/limitations.es.md).
+Ninguna fila es una estimación. Los elementos no verificados, incluido lo que los nuevos hosts no cubren, están en [Limitaciones conocidas](docs/limitations.es.md).
 
 ## Limitaciones conocidas (resumen)
 
@@ -172,9 +201,12 @@ Ninguna fila es una estimación. Los elementos no verificados están en [Limitac
 7. **La navegación 3D es solo topología**: no reproduce temas ni estilos de Mermaid; los tipos de diagrama no admitidos caen en un encadenado por líneas; cada archivo Markdown se limita a 200 elementos y cada gráfico a 600 nodos; requiere WebGL.
 8. **Gestión de recursos personalizada**: los grupos virtuales no tienen equivalente en disco; las rutas absolutas fuera del espacio de trabajo dejan de funcionar en otra máquina; no hay vigilancia de archivos, así que las ediciones externas requieren actualizar a mano y gana el último que escribe; los enlaces simbólicos y los enlaces rotos se verificaron en máquina real el 2026-10-26, mientras que el límite de permisos ausentes (en NTFS local el stat sigue funcionando) se documenta en la página de limitaciones; los espacios multitráiz se verificaron en máquina real el 2026-10-26 (véase la página de limitaciones); en cuanto a los sistemas de archivos remotos / virtuales, esta máquina no tiene entorno Remote-SSH / WSL / Dev Containers / Remote Tunnels, así que la escritura atómica solo se comprobó en un recurso compartido SMB de bucle local (véase el punto 13 sin verificar en la página de limitaciones).
 9. **HEIF / HEIC y algunos contenedores de vídeo no se pueden decodificar in situ**: la decodificación se delega al runtime Chromium de VS Code; HEIF necesita libheif (varios MB) y TIFF / JXL / MKV / AVI / WMV / FLV / RMVB normalmente no tienen decodificador en el runtime. Siguiendo la regla de «sin dependencias grandes», esos formatos solo obtienen el respaldo de «abrir con la aplicación / reproductor del sistema»; MP4 (H.264/AAC) y WebM (VP8/VP9) sí se reproducen.
+10. **El host local Web/CLI independiente es un subconjunto, no un sustituto de VS Code**: las integraciones del ecosistema VS Code (`markdown.api.render` / scripts de vista previa de terceros / drawio, enlaces `vscode://`, comandos de extensión, arrastrar hacia el Explorador, acciones del host guardar como / drawio) no están disponibles; Markdown y Mermaid dentro de Markdown carecen de scripts aportados; HTML es una página con CSP relajada servida en el mismo origen y sin sandbox de iframe — **abre solo HTML confiable y nunca expongas el token de sesión a contenido no confiable**; la página de solo lectura trunca la vista previa después de leer el archivo; la reescritura de `.lnk` solo funciona en Windows (fuera de Windows devuelve un error claro; la ruta queda confinada por la lista blanca `realpath` de la raíz); XAML solo renderiza en Windows con el renderizador `.NET` incluido; almacenamiento lista dispositivos / puntos de montaje en solo lectura y las páginas de árbol de recursos / almacenamiento son básicas (elementos 35–40). Endurecimiento del servidor: cada ruta de acción de archivo, `/view`, `graph3d.refresh`, `systemTerminal` y apertura/copia local pasan por `realpath` + raíz; los nombres de rename/new rechazan separadores / `..` / rutas absolutas / NUL; las escrituras rechazan destinos que sean enlaces simbólicos; el directorio reservado del servidor `.wispkit` rechaza escrituras de archivo del usuario; `newFile` / `newFolder` rechazan objetivos existentes; los cuerpos JSON se limitan a 2 MiB → 413; título y código Mermaid se escapan. **La ejecución de herramientas propias está deshabilitada en el host independiente**: `wispkit.subtree.tool` devuelve siempre `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`; no se lee archivo de herramientas, no se expanden plantillas y no se lanza ningún proceso(elemento 40).
+11. **El plugin DSH solo aporta la herramienta de grafo 3D**: `wispkit-dsh` registra una página de herramienta de solo lectura, un comando, un panel lateral y un menú del árbol de archivos; no registra vistas Markdown/Mermaid 2D/imagen/vídeo/HTML/XAML/solo lectura/binarias; depende de la API v2 de `dsh-ide-code` y solo lee `.md/.markdown/.mmd/.mermaid` e imágenes relativas bajo `WISPKIT_ROOTS`; `/wispkit/api/list?root` se valida con `realpath` dentro de las raíces permitidas (fuera 403 / inexistente 404 / no es directorio 400) y se rechazan escapes por enlace simbólico / junction; autoprueba 23/23; la aceptación DSH visible de la 4.ª ronda pasó 25/25 cubriendo la ejecución real en la paleta de comandos y el clic derecho del Explorador; los atajos nativos de Electron (la forma web no tiene host Electron) y la instalación fuera del perfil aislado siguen sin automatizarse (elementos 41–42).
+12. **Fronteras de verificación de la refactorización**: en la cuarta ronda el VSIX refactorizado se instaló en VS Code real 1.151.1 / 1.137.0 / 1.71.2 y abrió 9 editores personalizados, 2 vistas y el modo de solo lectura (21/21 pasos en cada uno); la aceptación con Edge visible independiente pasó 22/22 y el DSH visible aislado 25/25 (véase [Compilación y verificación](docs/build-and-verify.es.md)). Siguen faltando: hosts reales Linux/macOS y algunas interacciones profundas (véanse los elementos no verificados 24–29). La comprobación de tipos ya no es un hueco: `npm run typecheck` incluye `src/` y `tests/`, ambos con 0 errores.
 
-Los 27 elementos y la lista de no verificados están en [Limitaciones conocidas](docs/limitations.es.md).
+Los 42 elementos de límites de capacidad y los 29 elementos no verificados están en [Limitaciones conocidas](docs/limitations.es.md).
 
 ## Licencia
 
-MIT, ver [LICENSE](LICENSE).
+MIT, ver [LICENSE](LICENSE). Las contribuciones son bienvenidas — véase [CONTRIBUTING.md](CONTRIBUTING.md); los informes de seguridad siguen [SECURITY.md](SECURITY.md); las expectativas de la comunidad están en [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

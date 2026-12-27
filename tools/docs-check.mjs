@@ -37,7 +37,7 @@ for (const f of docFiles) {
 
 // 2. three-language completeness
 // Internal engineering notes are Chinese-only by design and therefore exempt.
-const CHINESE_ONLY = new Set(['development-notes']);
+const CHINESE_ONLY = new Set(['development-notes', 'nodejs-spec-refactor']);
 const topics = new Set(
   docFiles
     .filter((f) => !f.includes('.zh-CN.') && !f.includes('.es.'))

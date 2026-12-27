@@ -9,6 +9,25 @@ ID. Earlier builds were local only, so there is no released history to reconstru
 entries below describe what the extension contains, not what changed since an earlier
 public release.
 
+## [Unreleased]
+
+### Added
+
+- **Standalone CLI release package** — `packages/wispkit-cli/` now stages a self-contained `wispkit-cli` tarball (`dist/wispkit-cli-<version>.tgz`: `wispkit.cjs` + the 25 `web/` runtime assets) with a `wispkit` bin, so the local Web/CLI can be installed with `npm install -g wispkit-cli-<version>.tgz` instead of running from a checkout. `npm run package:cli` and `npm run package:all` build it; `tools/acceptance/check-cli-install.mjs` verifies the global install in a temporary npm prefix (flag/version/help, live `wispkit web` shell and token rejection).
+- **Installation and deployment guide** — trilingual `docs/installation` covering prerequisites, building the three release artifacts, installing on each host, verification, upgrade/uninstall, troubleshooting and the verified/unverified boundary.
+- **Open-source project files** — `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue/PR templates, a tag-triggered `.github/workflows/release.yml`, extra README badges and install commands for all three deliverables; `package.json` author and `LICENSE` copyright now read `Wispkit contributors`.
+- **CLI package checks** — `package:cli` and `cli-install` gates in `tools/acceptance/run-gates.mjs`; `tools/acceptance/check-package.mjs` validates the VSIX, DSH tarball and CLI tarball together.
+
+### Changed
+
+- **Verification artifacts moved** — local evidence formerly under `.selftest/` now lives under `tests/artifacts/` (gitignored; explicitly excluded from vitest, tsc, ESLint and the VSIX). All scripts, acceptance tools, documentation and `check-layout` guards were updated accordingly.
+- **READMEs** — quick start rebuilt around source builds and a three-host artifact install table; additional badges (VS Code engine, Node range, test count, docs languages, PRs welcome); documentation tables link the installation guide and governance files.
+
+### Fixed
+
+- **Standalone local Web host** — the `acquireVsCodeApi` bridge is now injected at the top of `<head>` (before page scripts and user CSP meta) and no longer overrides an explicit `msg.path`; the binary property page CSP allows same-origin `connect-src 'self'`; the storage view renders real `storageMount` / `storageInfo` children; compare supports `navigate` / `up` / `refresh` with the right pane rooted at the allow-listed `realRoot`, and expanding a child directory no longer overwrites the pane root; the standalone read-only page no longer renders the VS Code-only unlock button; subtree rows point `parentPath` at the parent directory. Regression tests: `tests/unit/adapters/inbound/http/view-shell.test.ts` (7 cases).
+- **Clean-checkout tooling** — `localization.test.ts` falls back to `media/icon.png` when `out/web` has not been built yet; `package:dsh` creates `dist/` before `npm pack`; a tracked `tests/e2e/fixtures/sample.mp4` replaces the ignored fixture dependency for acceptance lanes.
+
 ## [0.2.20] - 2026-11-09
 
 ### Added

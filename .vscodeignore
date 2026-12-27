@@ -5,13 +5,26 @@
 eslint.config.mjs
 esbuild.mjs
 tsconfig.json
+tsconfig.tests.json
+vitest.config.ts
+.dependency-cruiser.cjs
 src/**
-out/test/**
+# out/node 是 tsc 的 ESM 分片（测试 / DSH 构建输入），out/dsh-plugin 是独立发布包；
+# VS Code 只加载两个 CJS 单文件与 out/web 下的浏览器运行时。
+out/node/**
+out/dsh-plugin/**
+out/wispkit-cli/**
 **/*.map
 node_modules/**
+dist/**
 *.vsix
-tools/selftest/**
-tools/docs-check.mjs
+tests/**
+packages/**
+media/**
+docs/nodejs-spec-refactor.zh-CN.md
+archive/**
+tools/*.mjs
+tools/acceptance/**
 tools/hover-probe/**
 tools/xaml-render/obj/**
 tools/xaml-render/bin/Debug/**
@@ -22,10 +35,12 @@ tools/xaml-render/*.ps1
 tools/xaml-render/*.md
 tools/xaml-render/Program.cs
 tools/xaml-render/XamlRender.csproj
-.selftest/**
 .WispkitView/**
 ws/**
 claude-result.json
+CONTRIBUTING.md
+SECURITY.md
+CODE_OF_CONDUCT.md
 demo/**
 panzoom.bak
 contrib.bak

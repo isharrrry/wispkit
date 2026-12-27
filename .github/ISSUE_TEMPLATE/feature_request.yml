@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a new capability, host or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: host
+    attributes:
+      label: Which host does this concern?
+      options:
+        - VS Code extension
+        - Standalone local Web / CLI (wispkit-cli)
+        - DSH plugin (wispkit-dsh)
+        - New host / architecture
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and why is the current behaviour insufficient?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour you would like to see and, if relevant, which capability-matrix entry it changes.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

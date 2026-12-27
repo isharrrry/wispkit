@@ -1,7 +1,7 @@
 /**
  * webview 侧的文案查表。
  *
- * 词表由宿主注入到 `<meta id="wispkit-i18n">`（见 `src/i18n/webview.ts`）——
+ * 词表由宿主注入到 `<meta id="wispkit-i18n">`（见 `src/ui/webview/i18n.ts`）——
  * 前端不打包词表，也不读文件，页面一加载就拿到当前语言的那一份。
  *
  * 查不到就回退 key 本身：key 是简体中文原文，所以最差情况是"该语言的用户看到中文"，

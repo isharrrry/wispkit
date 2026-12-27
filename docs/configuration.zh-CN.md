@@ -117,7 +117,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 - 类型 `string[]`，默认 `["name","size","type","mtime","ctime","owner"]`。
 - 枚举：`name` `ext` `size` `mtime` `ctime` `atime` `owner` `mode` `type`。
-- **数组顺序即列顺序**。非法值被过滤、重复值去重、过滤后为空则回退默认（`src/subtree/columns.ts` 的纯逻辑，有单测）。
+- **数组顺序即列顺序**。非法值被过滤、重复值去重、过滤后为空则回退默认（`src/application/subtree/model/columns.ts` 的纯逻辑，有单测）。
 - 两个已知恒为空值的列：`atime`（访问时间）与 `mode`（POSIX 权限位）—— VS Code 的 `FileStat` 不暴露，显示 `-`。
 
 ### `wispkit.subtree.tools`

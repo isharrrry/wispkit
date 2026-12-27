@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { elementSizeInfo, layoutGraph } from '../src/graph3d/layout';
-import { mergeElements } from '../src/graph3d/merge';
-import { resolveLeftSelection, resolveRightSelection } from '../src/graph3d/selection';
-import { fitLabelText, preWrapLabel, LONG_LABEL_WIDTH } from '../src/graph3d/textLayout';
-import { displayWidth, kindLabel } from '../src/graph3d/types';
-import { setLocale } from '../src/i18n';
+import { elementSizeInfo, layoutGraph } from '../src/application/graph3d/index.js';
+import { mergeElements } from '../src/application/graph3d/index.js';
+import { resolveLeftSelection, resolveRightSelection } from '../src/application/graph3d/index.js';
+import { fitLabelText, preWrapLabel, LONG_LABEL_WIDTH } from '../src/application/graph3d/index.js';
+import { displayWidth, kindLabel } from '../src/application/graph3d/index.js';
+import { setLocale } from '../src/application/shared/i18n/index.js';
 import { currentLocale, t } from './shared/i18n.js';
 
-// `src/graph3d/*` 里的文案走 `src/i18n`，它自己不知道页面语言 —— 把页面拿到的语言交给它，
+// `src/graph3d/*` 里的文案走 `src/application/shared/i18n`，它自己不知道页面语言 —— 把页面拿到的语言交给它，
 // 两个 `t` 才会说同一种话。
 setLocale(currentLocale());
 

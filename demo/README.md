@@ -124,8 +124,8 @@ node check-fixtures.mjs
 ## 真实环境验证结果（已跑过，原始证据在 [tools/live-result.json](tools/live-result.json)）
 
 **平台**：`D:\app\VSCodeEXE`（**1.137.0**），已装 `narnat.wispkit-0.1.0`。
-**方式**：用 [Wispkit/tools/selftest](../tools/selftest/extension.js) 这个自检扩展 ——
-它**复用 Wispkit 自己的页面生成代码**（`out/markdown/page.js` + `contributions.js` + `csp.js`），
+**方式**：用 [Wispkit/archive/selftest](../archive/selftest/extension.js) 这个自检扩展 ——
+它**复用 Wispkit 自己的页面生成代码**（`out/node/ui/markdown/page.js` + `out/node/application/markdown/contributions.js` + `out/node/ui/webview/csp.js`）——注：该自检扩展已按重构前 CJS 产物归档到 `archive/selftest/`，当前真机验收入口见 `tools/acceptance/`，
 在**真实 webview** 里渲染本目录的素材，再由页面内探针把结果回传成 JSON。
 也就是说：下面这些数字不是"我以为"，是渲染完在页面里数出来的。
 

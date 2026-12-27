@@ -1,0 +1,15 @@
+{
+	"name": "wispkit-acceptance-probe",
+	"displayName": "Wispkit Acceptance Probe",
+	"description": "Isolated-driver extension for the Wispkit real VS Code acceptance run. Not shipped.",
+	"publisher": "narnat-local",
+	"version": "0.0.1",
+	"private": true,
+	"engines": {
+		"vscode": "^1.71.0"
+	},
+	"main": "./extension.js",
+	"activationEvents": [
+		"onStartupFinished"
+	]
+}

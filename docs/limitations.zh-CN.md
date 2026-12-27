@@ -97,7 +97,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 ### 14. 子树文件操作是自研的，不是内置命令
 
-- **成因**：内置 `filesExplorer.rename` / `explorer.newFile` / `filesExplorer.paste` 不接受外部 URI 参数，无法作用于面板里选中的条目，所以剪切/复制/粘贴/重命名/删除/新建/比较全部自研（`src/subtree/fileActions.ts`）。
+- **成因**：内置 `filesExplorer.rename` / `explorer.newFile` / `filesExplorer.paste` 不接受外部 URI 参数，无法作用于面板里选中的条目，所以剪切/复制/粘贴/重命名/删除/新建/比较全部自研（`src/application/subtree/model/file-actions.ts`）。
 - **含义**：这些操作的行为细节（冲突提示、回收站、递归复制）由 Wispkit 决定，不保证与资源管理器逐字一致。
 
 ### 15. 3D 可视化只解析拓扑，不还原 Mermaid 原图
@@ -137,7 +137,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 ### 19. 虚拟组不对应磁盘
 
 - **现象**：虚拟组（`group`）在树里看起来像文件夹，但单击提示「虚拟分组不对应真实文件夹，不能浏览。」；它下面可以挂文件夹或子组。
-- **成因**：`group` 节点只有 `id` / `name` / `children`，没有 `path`（`src/resourceTree/model.ts`）。它只是树里的命名与归类容器。
+- **成因**：`group` 节点只有 `id` / `name` / `children`，没有 `path`（`src/application/resource-tree/model.ts`）。它只是树里的命名与归类容器。
 - **含义**：重命名 / 移动 / 删除虚拟组只改 JSON；删除确认框明确写「不会删除磁盘上的任何文件」。需要真实目录时请用「添加文件夹」。
 
 ### 20. 工作区外绝对路径换机 / 换工作区后失效
@@ -151,7 +151,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 - **现象**：在 VS Code 里直接改 `resource-tree.json` 后，视图不会自动变化；如果在外部编辑器里改完还没保存，而扩展此时执行了一次增删改移，扩展会用自己的内存树整体覆盖文件。
 - **成因**：没有 `FileSystemWatcher`；每次修改都以内存树为准整体序列化。写入用「同目录临时文件 + rename」保证**不会写出半截文件**，但不做合并、也没有跨进程锁。
-- **“最后写入者获胜”真机证据**（2026-10-26，VS Code 1.137.0，Windows 11；探针 17/17 通过，见 `.selftest/e2e-resource-tree-concurrency/`）：
+- **“最后写入者获胜”真机证据**（2026-10-26，VS Code 1.137.0，Windows 11；探针 17/17 通过，见 `tests/artifacts/e2e-resource-tree-concurrency/`）：
   - **外部未保存缓冲区 + 扩展写入 → 外部保存**（真实 VS Code 文本编辑器缓冲区）：扩展的新建先落盘，缓冲区保持未保存。保存缓冲区时 VS Code 报 `Failed to save ... The content of the file is newer`；点通知里的 **Overwrite** 后，外部缓冲区覆盖文件。刷新后树里只剩外部版本，扩展刚写入的内容**丢失**。这个方向无法靠写前检查阻止——丢失发生在外部编辑器之后保存的那一刻。
   - **扩展写入 → 外部覆盖保存 → 刷新**：刷新读到外部版本，扩展上一次的内存状态被替换（读的时候外部文件获胜）。
   - **直接调用 `storage.writeStore`**：完全没有冲突检测，外部已保存的树被传入的 store 原样覆盖；下面的保护只存在于 `ResourceTreeProvider.commit`。
@@ -165,16 +165,16 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 ### 22. 符号链接、无权限与多根工作区边界
 
-- **符号链接**：文件夹状态用 `workspace.fs.stat` 异步检查，**跟随链接**（2026-10-26 在 Windows 11 + VS Code 1.137.0 真机验证，探针与截图位于 `.selftest/e2e-resource-tree-symlink/`）。链接指向目录按目录处理（`SymbolicLink | Directory`）；指向文件的链接按文件处理，文件夹节点显示 `⚠ 不是文件夹`；**断链**的 stat 会成功返回只有 `SymbolicLink` 位的项（目标不存在），现在独立显示 `⚠ 链接已断开`、tooltip「⚠ 链接目标不存在，当前不可打开」，点击提示「链接已断开（目标不存在）：路径」，不再误报成「不是文件夹」（修复前正是这条误导文案）。树里保存的是链接本身的路径，不解析到真实目标；恢复链接目标后点「刷新」即可恢复为目录 / 文件状态。
+- **符号链接**：文件夹状态用 `workspace.fs.stat` 异步检查，**跟随链接**（2026-10-26 在 Windows 11 + VS Code 1.137.0 真机验证，探针与截图位于 `tests/artifacts/e2e-resource-tree-symlink/`）。链接指向目录按目录处理（`SymbolicLink | Directory`）；指向文件的链接按文件处理，文件夹节点显示 `⚠ 不是文件夹`；**断链**的 stat 会成功返回只有 `SymbolicLink` 位的项（目标不存在），现在独立显示 `⚠ 链接已断开`、tooltip「⚠ 链接目标不存在，当前不可打开」，点击提示「链接已断开（目标不存在）：路径」，不再误报成「不是文件夹」（修复前正是这条误导文案）。树里保存的是链接本身的路径，不解析到真实目标；恢复链接目标后点「刷新」即可恢复为目录 / 文件状态。
 - **无权限**：在本地 NTFS 上，即使目录 ACL 拒绝当前用户「读取」，`workspace.fs.stat` 仍能读到属性并返回目录 —— 资源树把它当普通文件夹显示，**不会与「不存在」混淆，但也不会提前警告**。真正读取目录内容时才失败，子树面板显示「无法读取：…」（普通用户令牌）。本次真机环境以 Administrator 运行且令牌启用了 `SeBackupPrivilege`，目录枚举也被放行，因此 EACCES 路径在本机无法复现（已如实记录，见 `priv-check.txt`）。如果某个文件系统 provider 在 stat 阶段抛 `NoPermissions`，当前实现仍统一显示 `⚠ 文件夹不存在`：**stat 层的「无权限 / 不存在」仍不可区分**，打开子树或读写存储文件时才给出具体错误。
-- **多根工作区**（2026-10-26 在 Windows 11 + VS Code 1.137.0 真机验证，探针位于 `.selftest/e2e-resource-tree-multiroot/`）：存储默认落在**第一个**根；`${workspaceFolder:名称}` / `${workspaceFolder:序号}` 可指向其他根；没有专门的「跨根移动」语义（移动只改 JSON 结构，不移动磁盘目录）。`${workspaceFolder}` 跟随第一个根，名称 / 序号占位符可解析到第二个根，名称或序号不存在时显示「⚠ 路径无法解析」（tooltip 显示原始占位符，点击时给出警告）。从资源管理器右键添加第二个根的文件夹会保存为 `${workspaceFolder:名称}` 占位符，不会写成绝对路径。移除第一个根后，VS Code 会重启扩展宿主（平台行为，不是崩溃）；默认存储切换到新的第一个根，旧文件原样保留，`${workspaceFolder}` 改为指向新首根（已有节点可能变成「⚠ 文件夹不存在」），序号占位符失效，树继续正常工作。切换时没有单独的弹窗提示 —— 视图标题会显示存储路径，工作区有多个根时带根名前缀。
+- **多根工作区**（2026-10-26 在 Windows 11 + VS Code 1.137.0 真机验证，探针位于 `tests/artifacts/e2e-resource-tree-multiroot/`）：存储默认落在**第一个**根；`${workspaceFolder:名称}` / `${workspaceFolder:序号}` 可指向其他根；没有专门的「跨根移动」语义（移动只改 JSON 结构，不移动磁盘目录）。`${workspaceFolder}` 跟随第一个根，名称 / 序号占位符可解析到第二个根，名称或序号不存在时显示「⚠ 路径无法解析」（tooltip 显示原始占位符，点击时给出警告）。从资源管理器右键添加第二个根的文件夹会保存为 `${workspaceFolder:名称}` 占位符，不会写成绝对路径。移除第一个根后，VS Code 会重启扩展宿主（平台行为，不是崩溃）；默认存储切换到新的第一个根，旧文件原样保留，`${workspaceFolder}` 改为指向新首根（已有节点可能变成「⚠ 文件夹不存在」），序号占位符失效，树继续正常工作。切换时没有单独的弹窗提示 —— 视图标题会显示存储路径，工作区有多个根时带根名前缀。
 - **从资源管理器添加**：`explorer/context` 入口支持多选。多选时直接以文件夹名作为显示名批量添加，不再逐个弹名称输入框；文件等非目录条目跳过并汇总提示；同一批次内相同真实路径只加一次，跨批次仍允许重名/重复路径。拖拽多选同样逐个添加。
 
 ### 23. 资源树的规模上限与文件夹状态缓存
 
 - **上限**：总节点 2000、单层子项 200、深度 12、名称 120 字符。超出的节点在读取时截断并给出警告；交互新建达到上限时只提示「已达到节点数量或层级上限」。
 - **文件夹状态**：状态改为用 `workspace.fs.stat` 异步检查并缓存为 `directory` / `file` / `missing` / `broken-link`（TTL 30s、最多 2000 条、并发 8）。reload / 刷新 / 增删改移 / `wispkit.resourceTree.file` 变更 / 工作区文件夹变化时重建或裁剪缓存；`getTreeItem` 只读缓存，这条路径上**不再有同步 `fs.statSync`**。缓存未命中时先按「未知」渲染（普通文件夹图标、tooltip「正在检查…」）并异步补取；过期条目先显示上次值，后台检查返回后再刷新。没有文件监听，外部变化最多要等 TTL（30s）或手动刷新才显示。
-- **开销**：本地基准（2000 节点 / 1000 子目录，探针：`.selftest/resource-tree-cache/bench.mjs`）：旧路径 1000 次同步 stat 约 **23–26ms** 阻塞扩展宿主线程；改为 8 路异步预取后，2000 次 `getTreeItem` 等价查询约 **2.8–3.8ms**，同步 stat 调用 **0** 次。真机 VS Code 上同一棵 2000 节点 / 1000 子目录树：展开一个 199 项分组约 **55ms**；手动刷新（等待全部 1989 个 folder stat）约 **0.7–0.9s**，这段等待是异步的，不阻塞界面。网络盘行为仍未测（见未验证第 14 条）。
+- **开销**：本地基准（2000 节点 / 1000 子目录，探针：`tests/artifacts/resource-tree-cache/bench.mjs`）：旧路径 1000 次同步 stat 约 **23–26ms** 阻塞扩展宿主线程；改为 8 路异步预取后，2000 次 `getTreeItem` 等价查询约 **2.8–3.8ms**，同步 stat 调用 **0** 次。真机 VS Code 上同一棵 2000 节点 / 1000 子目录树：展开一个 199 项分组约 **55ms**；手动刷新（等待全部 1989 个 folder stat）约 **0.7–0.9s**，这段等待是异步的，不阻塞界面。网络盘行为仍未测（见未验证第 14 条）。
 - **临时文件**：写入过程中进程被强杀可能留下同目录 `.tmp-*` 文件；不影响旧文件，但不会自动清理。
 
 ### 24. `.mmd` 的 2D 预览依赖 VS Code 内置 Mermaid 预览扩展
@@ -192,7 +192,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 ### 26. `.mmd` 的 3D 与 Markdown 共用拓扑解析边界
 
 - **现象**：`.mmd` 在 3D 里仍是 12 类图种 + 通用兜底、单图最多 600 节点、未知图种按行串链。
-- **成因**：`wispkit.graph3d` 对两种输入使用同一个 `src/graph3d/mermaid.ts`，没有单独的 Mermaid 文件解析路径。
+- **成因**：`wispkit.graph3d` 对两种输入使用同一个 `src/application/graph3d/model/mermaid.ts`，没有单独的 Mermaid 文件解析路径。
 - **规避**：与第 15、17 条相同。
 
 ### 27. HEIF / HEIC 与部分视频容器不能内嵌解码
@@ -201,7 +201,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 - **成因**：解码完全交给 VS Code 的 Chromium 内核。HEIF 需要 libheif（WASM 版约数 MB）；TIFF / JXL 与多数视频容器在 Chromium 里没有内置解码器。按「需要加大依赖就不实现」的约定，Wispkit 不打包这些解码器，也不调用 Windows 专有编解码器。
 - **例外**：MP4（H.264 / AAC）、WebM（VP8 / VP9）等内核自带编解码器的格式可以真正播放；`.mkv` 等扩展名只代表「由 Wispkit 接住」，实际能否播放取决于文件真实容器与编码。
 - **规避**：用系统播放器打开，或先转码成 MP4（H.264 / AAC）。
-- **验证**：VS Code 1.137.0 / Electron 42 真机：WebP、AVIF、SVG 解码成功；HEIC 兜底面板出现；MP4 播放 `currentTime` 前进；损坏 MKV 显示错误码 4 兜底（`.selftest/e2e-media/probe-media.mjs`，17/17）。
+- **验证**：VS Code 1.137.0 / Electron 42 真机：WebP、AVIF、SVG 解码成功；HEIC 兜底面板出现；MP4 播放 `currentTime` 前进；损坏 MKV 显示错误码 4 兜底（`tests/artifacts/e2e-media/probe-media.mjs`，17/17）。
 
 ### 28. 快捷方式的文件夹目标只落到子树面板
 
@@ -245,9 +245,57 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 - **成因**：图标取自 Windows 的 shell 关联（`ExtractAssociatedIcon`）；其它平台没有等价物，而为了画一个 16 px 图标去手写 PE 资源解码并不值得。
 - **规避**：在这些平台上用图标主题；解析、打开等其余能力仍然可用。
 
+### 35. 独立本地 Web/CLI 宿主不是 VS Code 扩展的等价替代
+
+- **现象**：依赖 VS Code 扩展或工作台的能力，在 `wispkit open` / `wispkit web` / `wispkit serve` 页面里没有。
+- **成因**：`out/wispkit.cjs` 是另一个宿主。它复用共享的 `ui/` 构造器与 `media/` bundle，但传入空的贡献列表，并且对回环 HTTP 服务说话而不是对 VS Code API。**未实现**：`markdown.api.render`、第三方 `markdown.previewScripts` / `markdown.previewStyles`、`markdown.markdownItPlugins`、drawio 就地编辑、Markdown 正文内 Mermaid 渲染（`.mmd` 文件走专门的 Mermaid 页面；`.md` 里的 Mermaid 围栏不会被独立端 Markdown 页面画出来）、`vscode://` 链接路由、扩展贡献的命令 / 菜单、编辑器关联 / 全局只读模式、工作区占位符、图标主题、拖出到系统资源管理器、媒体「另存为」/「复制 Markdown 源码」/「在 Draw.io 打开」、XAML 另存为。独立端图片与视频右键菜单只处理复制路径 / 外部打开。
+- **确实可用**（实现与证据级别见[架构](architecture.zh-CN.md)里的能力矩阵）：`markdown-it` + 共享前端的 Markdown 渲染（目录、缩放、查找、主题）、经 `/api/message` 的编辑保存、`mermaid-lib.js` 的 Mermaid 2D、图片、带 HTTP Range 的视频、HTML 包装页、Windows 上的 XAML、只读预览、`.lnk` / `.exe` 属性页（Windows 可保存 `.lnk`，非 Windows 明确拒绝）、3D、子树文件操作（独立端已禁用自定义工具执行）、对比双栏目录 + `/api/diff`、资源树增删改移 / 导入导出 / 导入导出往返、存储器设备列表。
+
+### 36. 独立端安全边界：回环 + bearer token，无 TLS；HTML 仍同源宽松
+
+- **现象 / 边界**：`wispkit web` 只绑定回环地址，且每条路由都要求会话 token；没有 TLS，也没有按用户分的账号。任何能读到打印出的 URL / token 或 `wispkit_token` cookie 的人或进程，都能以该会话身份使用服务。
+- **实现里的加固**：服务端触达的每条路径都做 `realpath` 根校验——所有 `wispkit.subtree.fileAction` 的源与目标（`delete`、`rename`、`moveTo`、`drop`、`cut`、`copy`、`paste`、`open`、`openInSystemExplorer`）、`saveText` / `newFile` / `newFolder` 的父目录、`rename` 源、`/view`、`graph3d.refresh` 的 `filePath`、`systemTerminal` 的 folder、对比的源/目标，以及 `openExternal` / `copyPathToClipboard` 的本地路径（`openExternal` 的非本地 scheme 只允许 `http(s)`、`mailto`、`tel`、`vscode`、`vscode-insiders`）。`rename` / `newFile` / `newFolder` 的名称拒绝空、`.` / `..`、绝对路径、分隔符与 NUL。写入拒绝符号链接目标（`拒绝写入符号链接`），`newFile` / `newFolder` 拒绝已存在目标，服务保留目录 `.wispkit` 不得被用户文件动作写入（`不能写入 .wispkit 保留目录`）。JSON 请求体上限 **2 MiB**（超限 → HTTP 413 `请求体过大`）。Mermaid 页面标题经 `escapeHtml`、源码与文件路径经 `jsonForScript` 转义，`</script>` / `<img>` 无法逃出。**独立端直接拒绝子树工具请求**（见第 40 条），浏览器无法启动自定义工具。Host/Origin/Sec-Fetch-Site 校验、只绑定回环、cookie/header/query token、静态资源限定 `mediaRoot` 与非 HTML 页面的严格 nonce CSP 保持有效。`tests/contract/http/security.test.ts` 的 **19** 条安全契约（加上 5 条 `.lnk` 保存用例与其余套件）覆盖这些边界。
+- **未覆盖 / 残余**：HTML 视图仍刻意使用宽松 CSP、由同源提供且**没有 iframe 沙箱**——只打开可信 HTML，绝不把会话 token 暴露给不可信内容；带 token 运行的恶意 HTML 页面可以调用同源 API，所以这条信任前提是真实的，尽管服务端文件动作仍受根白名单约束、自定义工具已在独立端禁用。恶意本机进程不在这个威胁模型内。**不防御本地预置的 NTFS 硬链接**：`realpath` / `lstat` 校验会拒绝符号链接，但根内硬链接与根外文件共享同一 inode，经 `saveText`（或其它写入路径）覆盖根内名字会同时修改根外内容。远端 HTML/API 无法创建硬链接；创建硬链接需要本地文件系统写权限。该点登记为**非阻断边界**。理论上 `lstat` → 写入的 TOCTOU 竞态仍然存在（检查与写入是分开的操作；能在本地于两者之间替换路径的攻击者不在这些校验能证明的范围内）。除单测 / 契约测试（19 条安全契约）与 E2E 正常路径之外没有正式独立安全审计（E2E 会拒绝所有非 favicon 控制台/页面错误且本次 404 URL 列表为空，但它不攻击服务端）。
+
+### 37. 独立端 XAML 依赖 Windows 且必须找到 .NET 渲染器
+
+- **现象**：非 Windows，或相对工作目录找不到 `tools/xaml-render/bin/Release/net10.0-windows/XamlRender.exe` 时，独立端 XAML 页面只显示源码与失败原因，没有渲染图。
+- **成因**：渲染器是 framework-dependent 的 Windows .NET 可执行文件；独立端 HTTP handler 只在 `win32` 调用它。扩展侧的渲染器按进程当前工作目录查找，而不是相对全局 npm 安装前缀。
+- **证据**：Windows 上经 .NET 渲染器输出 PNG 的路径已实际跑过；非 Windows / 缺渲染器的降级路径没有在非 Windows 机器上实跑（它是代码里的默认分支），降级页面至少应显示源码。
+
+### 38. 独立端 `.lnk` 编辑只在 Windows 可用；非 Windows 返回明确错误
+
+- **行为**：Windows 上独立端 `.lnk` 属性页会渲染可编辑表单（页面构造器在 `win32` 传 `allowEdit: true`），保存发 `wispkit.binary.save`。handler 先经读取路径的 `realpath` 根白名单解析 `.lnk`，读取并解析现有快捷方式，对提交的 `targetPath` / `arguments` / `workingDirectory` / `description` 做 `diffShortcutEdits`，只有存在改动才调用 `PowerShellShortcutWriter.rewrite`（无改动 → `info`「没有需要保存的改动。」；成功 → `ok`「已保存，属性已刷新。」）。只写回改动字段，图标、热键与未改字段保留。它复用与 VS Code 相同的应用逻辑和 writer（`composition/standalone.ts` 注入 `PowerShellShortcutWriter`；`handlers/message.ts` 通过 `saveShortcut` 处理 `wispkit.binary.save`）。
+- **非 Windows**：页面不渲染编辑表单；直接发 `wispkit.binary.save` 会被拒绝并返回 `{ type: 'wispkit.binary.status', text: '只有 Windows 能改写快捷方式。', level: 'error' }`。不存在跨平台快捷方式 writer。
+- **证据 / 边界**：Windows 真机 smoke 把临时 `.lnk` 的 TargetPath 从 `notepad` 改为 `calc` 并成功读回。`tests/unit/adapters/inbound/http/binary-save.test.ts` 新增 5 条用例：非 Windows 明确报错、根外路径被拒、坏字节解析失败、Windows 成功（writer 收到目标路径改动）、无改动返回 `info` 且不调用 writer。浏览器 E2E 未点击该表单；非 Windows 拒绝仅单测；writer 依赖 Windows 脚本宿主，未在其他 Windows 版本复跑。
+
+### 39. 独立端资源树与存储器页面是基础级
+
+- **现象 / 边界**：独立端存储器页面只读列出本机设备 / 挂载点（没有挂载 / 卸载 / 弹出操作）；资源树是固定列 + 浏览器 `prompt` 的页面，不是 VS Code 的 TreeView。
+- **成因**：`handlers/view.ts` 渲染 `ListStorage` 输出，`handlers/resource-tree.ts` 把独立 store 存在 `<root>/.wispkit/resource-tree.json`（VS Code 用 `.WispkitView/resource-tree.json`）。已实现的资源树动作：`export`、`import`（`replace` / `merge`）、`addGroup`、`addFolder`、`rename`、`remove`、`move`、`moveUp`、`moveDown`。**未实现**：拖拽、工作区占位符、外部编辑监听、文件夹状态警告、图标主题、自定义工具、从资源树打开子树面板；不提供存储器挂载/卸载。
+- **证据**：契约测试覆盖 GET 初始状态、addGroup → rename → remove、导入导出往返与非法 JSON 拒绝（400）。强化后的浏览器 E2E 现在对 `/api/resource-tree` 断言完整 `addGroup → rename → export → import（replace）→ remove` 往返（导出必须包含改名后的组，导入必须可见，随后删除导入节点）；截图 `6-storage.png` 已更新。该 API 流程之外的 UI 级动作未逐项点击。
+
+### 40. 独立端子树与对比是精简版；自定义工具执行已禁用
+
+- **现象 / 边界**：子树列固定为名称 / 大小 / 类型 / 修改时间；对比打开双栏目录视图，左栏是 URL 传入的目录，右栏是白名单允许根 `realRoot`（第四轮修正；原用户主目录在白名单外会被拒）。独立端完全不提供自定义工具执行。
+- **自定义工具已禁用**：`wispkit.subtree.tool` 一律返回 `{ type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' }`。独立端不读取 tools 配置（不支持 `.wispkit/tools.json`）、不展开 `${path}` / `${folder}` 模板、不启动任何工具进程。没有浏览器端工具 UI；自定义工具仍是 VS Code 专属能力，在 VS Code 中通过 `wispkit.subtree.tools` 配置。独立端仍支持子树文件 CRUD、系统终端与系统打开，但 VS Code 的终端执行模式（`silent` / `currentTerminal` / `newTerminal`）不适用于独立端。19 条安全契约中有一条在根内写入 `tools.json` 并发送 `label`/`command` 请求：仍被拒绝且不执行。
+- **文件操作与对比**：所有 `wispkit.subtree.fileAction` 的源/目标路径都经 `realpath` + 根校验；rename/new 名称拒绝分隔符 / `..` / 绝对路径 / NUL；写入拒绝符号链接目标；服务保留目录 `.wispkit` 内目标被用户文件动作拒绝（`不能写入 .wispkit 保留目录`）；`newFile` / `newFolder` 拒绝覆盖已存在目标；`systemTerminal` 的 folder 也校验根。对比仍使用共享排序 / 文件操作与 `GET /api/diff?left=&right=`（unified diff，3 行上下文，契约测试覆盖）；对比右栏默认是允许根 `realRoot`，`navigate/up/refresh` 已实现并只允许根内路径（第四轮）；没有 VS Code diff 编辑器。系统终端消息存在，但从独立端 UI 真正拉起系统终端未经浏览器 E2E 实测。
+
+### 41. DSH 插件只注册只读的 3D 图工具
+
+- **现象 / 边界**：在 DSH 里，`wispkit-dsh` 只提供 `wispkit.graph3d` 工具页、`wispkit.openGraph3d` 命令、`wispkit.panel` 侧栏文件列表与 `wispkit.openGraph3d.menu` 文件树入口。Markdown、Mermaid 2D、图片、视频、HTML、XAML、只读文本、二进制属性页、子树、对比、资源树、存储器在 DSH 上**未实现 / 未注册**。
+- **成因**：DSH Client（`src/adapters/inbound/dsh/client/index.js`）通过 `dsh-ide-code` 的 `ideCode` API v2 恰好注册这四项；Host 路由（`/wispkit/asset`、`/wispkit/page`、`/wispkit/api/health|parse|list`）只读、从不写盘。它要求已安装 `dsh-ide-code`；没有 `ideCode` 服务时不会注册。不持久化工具 / 面板状态，重载 DSH 后需要重新打开工具。
+- **路径边界**：允许根来自 `WISPKIT_ROOTS`（分号分隔），未设置时回退到插件自带的 `demo/` 目录；只有 `.md`、`.markdown`、`.mmd`、`.mermaid` 及其相对引用的图片可读，且 `realpath` 后必须在允许根内。列表路由接受 `?root=<dir>` 前会先 `realpath` 校验它在允许根内（根外 → 403、不存在 → 404、非目录 → 400），并拒绝符号链接 / junction 逃逸。命令 / 菜单拿到的相对工作区路径会按 `root + path` 拼接，仍由 Host 校验（根外 → 403；工具页保留手动路径输入框）。
+
+### 42. DSH 插件验证：第四轮已覆盖真实命令面板与右键菜单
+
+- **现象 / 边界**：已记录的真机 DSH 证据证明了注册的工具 / 命令 / 菜单 / 面板、WebGL 3D canvas、布局数据与面板点文件流程，但没有覆盖所有用户手势。
+- **已验证**：`selftest.mjs` **23/23**（新增 `/wispkit/api/list?root` 的根外 `root` 拒绝与符号链接 / junction 逃逸拒绝）；对隔离 DSH profile + Edge headless 的 `tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` **16/16**（apiVersion 2、capabilities 全 true、各注册项、活动栏入口、侧栏面板文件列表、点击打开带 canvas 与布局的 3D 工具、`executeCommand('wispkit.openGraph3d')` 打开工具；控制台错误 0）。上游 `dsh-ide-code` 的 `editableDocument` 探针（更新后的 `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json`）为 **16/16**：revision r1→r2、dirty 变 true、新增两条「等待 1200 ms 无自动保存」（`saveCalls` 仍为 0、dirty 仍为 true）、观察到关闭确认、磁盘哨兵未写、调用 dispose。它属于 `dsh-ide-code`，不属于 `wispkit-dsh`。`tests/artifacts/acceptance/dsh/legacy-verify/` 与 `tests/artifacts/acceptance/dsh/legacy-verify-v2/` 现已列入 `.gitignore`，但两个目录仍保留在磁盘上作为本轮本地证据产物。；第四轮 `tools/acceptance/dsh-visible.mjs` 在隔离 `DSH_HOME` + **可见 Edge** 复验 **25/25**：真实 UI 进 IDE、活动栏面板点击 `demo.md` 打开 3D（canvas + `__wispkitGraph3dSelftest` totalNodes=6）、真实 `Ctrl+Shift+P` 命令面板输入并键盘执行 `打开 Wispkit 3D 图`、Explorer 真实右键菜单点击、刷新后重开、UIA 读到窗口与面板/3D 文本（`tests/artifacts/acceptance/real-host/dsh-visible/`，11 张截图 + `summary.json`）
+- **仍未验证 / 未自动化**：Electron 原生快捷键（Web 形态没有 Electron 宿主）、在隔离 profile 之外安装插件、其它 DSH 版本 / 桌面壳；上游 `open.ensure` 偶发 500 属 `dsh-ide-code` 且不阻断流程。较早的 `tests/artifacts/acceptance/dsh/legacy-verify/summary.json`（10 步、9 ok、1 步「复用同一工具标签」失败）已被 `tests/artifacts/acceptance/dsh/legacy-verify-v2/` 取代，不宣称全绿。
+
 ## 二、未验证项
 
-以下内容**没有在真实 VS Code 里验证过**。不代表不能工作，只是没有证据。
+以下条目仍未被对应真实宿主证据完全覆盖；第四轮最终布局验收已关闭第 24、27、29 条的主要部分（见各项说明与[构建与验证](build-and-verify.zh-CN.md)）。没有证据的内容不代表不能工作。
 
 | # | 未验证项 | 为什么值得怀疑 | 怎么验证 |
 |---|---|---|---|
@@ -262,11 +310,11 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | 9 | **3D 超大图性能** | 单测只覆盖 600 节点截断与布局确定性；力导向是 O(n²)，每个节点一张 Canvas 纹理、每条边一节 TubeGeometry，真机样本只有 3–8 个节点 | 拿 200 个图元素 / 单图 600 节点的 Markdown，记录打开、布局、旋转时的耗时与内存 |
 | 10 | **非 ASCII 树 / flowchart / sequence 图种在真机 3D 中的视觉正确性** | 12 类 Mermaid 解析与布局只有单测；1/2 真机验收只看了 ASCII 树、flowchart、sequence | 在真机 3D 面板逐个打开 class / state / er / mindmap / gitGraph / journey / gantt / timeline / pie / quadrant 与通用兜底图，检查节点与连线是否可读 |
 | 11 | **3D 合并视图在复杂分组 / 大量边下的可读性** | 合并逻辑有单测，但没有在真机上评估分组重映射、边交叉与文字遮挡 | 准备两个各含 50+ 节点、同名节点与分组较多的大图，合并后目视检查 |
-| 12 | **多根工作区的真机行为** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 已用两根工作区验证：默认存储与 `${workspaceFolder}` 落在第一个根；`${workspaceFolder:ws-b}` / `${workspaceFolder:1}` 解析到第二个根；名称 / 序号不存在时显示「⚠ 路径无法解析」并有 tooltip 与点击警告；资源管理器右键添加第二个根的文件夹保存为占位符；移除第一个根后默认存储切到新的第一个根（旧文件不动），`${workspaceFolder}` 重新指向新首根，序号占位符失效，无崩溃。证据：`.selftest/e2e-resource-tree-multiroot/probe-multiroot*.mjs` 与截图 `mr-01…mr-14` | 已关闭，无需再验证 |
+| 12 | **多根工作区的真机行为** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 已用两根工作区验证：默认存储与 `${workspaceFolder}` 落在第一个根；`${workspaceFolder:ws-b}` / `${workspaceFolder:1}` 解析到第二个根；名称 / 序号不存在时显示「⚠ 路径无法解析」并有 tooltip 与点击警告；资源管理器右键添加第二个根的文件夹保存为占位符；移除第一个根后默认存储切到新的第一个根（旧文件不动），`${workspaceFolder}` 重新指向新首根，序号占位符失效，无崩溃。证据：`tests/artifacts/e2e-resource-tree-multiroot/probe-multiroot*.mjs` 与截图 `mr-01…mr-14` | 已关闭，无需再验证 |
 | 13 | **远程 / 虚拟文件系统上的原子 rename** | `workspace.fs.rename(overwrite)` 在部分 provider 上可能不支持；当前策略是「失败即报错、旧文件不动」，没有 copy+fsync 降级。**本机检查（2026-10-26，VS Code 1.137.0）**：Remote-SSH 扩展未安装且没有可用 SSH 主机、WSL 可选功能已禁用、Docker / Dev Containers 未安装、Remote Tunnels 无账号，四种 provider 均不可用。仅在 SMB 回环共享（`\\localhost\ShareData` → `Z:`，仍是 `file` provider）上验证：`rename(overwrite:true)` 可用，`overwrite:false` 抛 `FileExists`；1500 节点 / 161 KB 写入约 24–30 ms，写入期间可见同目录 `.tmp-*`、结束后无残留；外部进程锁住目标时写入以 `EBUSY ... unlink '<target>'` 失败，旧文件字节不变、临时文件被清理，解锁后同一命令成功。**SSH / WSL / Containers / Tunnels 与跨主机 / 非 Windows 文件系统仍未验证** | 在 SSH / WSL / Remote Containers 里编辑并保存资源树，观察是否报错 |
 | 14 | **网络盘 / 超大树上的 stat 性能** | 每行同步 `fs.statSync` 已移除，本地 2000 节点 / 1000 子目录基准通过（见第 23 条）；但网络共享、高延迟与各 provider 的 `workspace.fs` 实现仍未测，外部变化也可能延迟到 30s TTL 后才显示 | 把资源树指向网络共享或含数千子目录的目录，记录首次展开 / 刷新耗时与界面是否卡顿 |
-| 15 | **外部并发编辑的冲突时序** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 用真实 VS Code 文本编辑器缓冲区 + 外部写入构造：外部未保存 + 扩展写入 → 外部保存 → 刷新后扩展写入丢失（VS Code 先要求 Overwrite / Compare）；扩展写入 → 外部覆盖 → 刷新读到外部版本；非法 JSON + 刷新保留当前树、不动文件、不崩溃；两次写入之间强杀扩展宿主，文件完整且无 `.tmp-*`。已加入写前规范化比较 + 非模态「覆盖 / 取消」警告：取消时两边都不变，覆盖后仍是最后写入者获胜，且检查存在 TOCTOU 窗口。证据：`.selftest/e2e-resource-tree-concurrency/probe-concurrency.mjs`（17/17）、截图 `cc-01…cc-11` | 已关闭——剩余的「写入过程中强杀」窗口记录在第 23 条 |
-| 16 | **符号链接 / 无权限路径的展示** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 已构造目录软链、文件软链、断链（目录 / 文件）、只读目录与 ACL 拒绝读取的目录：目录软链按目录处理、文件软链显示「⚠ 不是文件夹」、断链修复后显示「⚠ 链接已断开」且点击提示明确；只读目录无变化；ACL 拒绝读取的目录在本地 NTFS 上 stat 仍成功，资源树按普通目录显示（不与「不存在」混淆，但也不预警），本机因 Administrator + `SeBackupPrivilege` 无法复现 EACCES。证据：`.selftest/e2e-resource-tree-symlink/probe-symlink-{before,after}.mjs` 与 `sym-*.png` | 已关闭，无需再验证 |
+| 15 | **外部并发编辑的冲突时序** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 用真实 VS Code 文本编辑器缓冲区 + 外部写入构造：外部未保存 + 扩展写入 → 外部保存 → 刷新后扩展写入丢失（VS Code 先要求 Overwrite / Compare）；扩展写入 → 外部覆盖 → 刷新读到外部版本；非法 JSON + 刷新保留当前树、不动文件、不崩溃；两次写入之间强杀扩展宿主，文件完整且无 `.tmp-*`。已加入写前规范化比较 + 非模态「覆盖 / 取消」警告：取消时两边都不变，覆盖后仍是最后写入者获胜，且检查存在 TOCTOU 窗口。证据：`tests/artifacts/e2e-resource-tree-concurrency/probe-concurrency.mjs`（17/17）、截图 `cc-01…cc-11` | 已关闭——剩余的「写入过程中强杀」窗口记录在第 23 条 |
+| 16 | **符号链接 / 无权限路径的展示** — ✅ 已验证（2026-10-26，VS Code 1.137.0，Windows 11） | 已构造目录软链、文件软链、断链（目录 / 文件）、只读目录与 ACL 拒绝读取的目录：目录软链按目录处理、文件软链显示「⚠ 不是文件夹」、断链修复后显示「⚠ 链接已断开」且点击提示明确；只读目录无变化；ACL 拒绝读取的目录在本地 NTFS 上 stat 仍成功，资源树按普通目录显示（不与「不存在」混淆，但也不预警），本机因 Administrator + `SeBackupPrivilege` 无法复现 EACCES。证据：`tests/artifacts/e2e-resource-tree-symlink/probe-symlink-{before,after}.mjs` 与 `sym-*.png` | 已关闭，无需再验证 |
 | 17 | **快捷方式与可执行文件属性页在真实 VS Code 窗口里的表现** | 解析、打开策略、编辑回写与 PE 读取都有单元用例，但没有在运行中的窗口里打开过页面；可编辑路线会调用 Windows 脚本宿主，任何单元测试都执行不到那一段 | 在真机里打开一个真实 `.lnk` 与一个真实 `.exe`，改一个字段保存后重新打开快捷方式，确认改动落地且图标与热键仍然保留 |
 | 18 | **子树二级菜单与系统终端启动在真实 VS Code 窗口里的表现** | 两级菜单的渲染与 `wispkit.subtree.systemTerminal` 契约都有单元用例，但既没在运行中的产品里展开过子菜单，也没见过真正弹出的终端窗口 | 在子树面板里右键一个文件夹，展开「系统终端打开」选 cmd，确认窗口开在该文件夹；再对一个文件重复一次，确认落在文件自己的文件夹 |
 | 19 | **页面在真实机器上的界面语言** | 词表、回退、注入每张页面与覆盖率检查都有单元用例，但没有任何页面在运行中的窗口里以非英语显示语言打开过；西班牙文词表是为本仓库写的，未经母语者校对；页面只在窗口重载之后才跟随宿主的显示语言，因为语言是在激活时读取的 | 把显示语言设为简体中文、再设为西班牙文，各重载一次，走过子树面板、对比视图、3D 面板与快捷方式属性页；确认没有标签是裸键、没有工具栏停在英文；第 5 条覆盖同一缺口的清单面那一半 |
@@ -274,14 +322,20 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | 21 | **对比视图的「读取超时」兜底** | 15 秒 watchdog 的逻辑有单元用例，但触发它的真实场景（宿主不回包）没有被复现过 —— 也就是说**不知道实际卡住时到底是不是这条路径**，只知道现在不会再无限等待 | 在对比视图里展开一个会用 `EACCES` 拒绝读取的目录（见第 16 条的方法构造），观察是立刻给出「无法访问」还是 15 秒后给出「读取超时」 |
 | 22 | **shell 启动器在 macOS / Linux 上的行为** | 「在系统资源管理器中打开」与「用默认应用打开」在 Windows 上走 `Start-Process`（ShellExecute 的薄封装）；macOS 走 `open`、Linux 走 `xdg-open`。这两条分支只有代码路径，没有任何真机证据 —— 尤其是 Linux 上 `xdg-open` 缺失时是否会给出可读的错误 | 在 macOS 与 Linux 上各点一次这两个命令，确认拉起了对应窗口而不是静默无事 |
 | 23 | **`.lnk` / `.exe` 改成 `default` 编辑器之后的双击行为** | `priority` 从 `option` 改成 `default` 之后，双击 `.lnk` / `.exe` 应当直接进 Wispkit 的属性页。但改之前双击 `.lnk` 是**运行它**，这是一次行为变更，没有在任何真实窗口里确认过；也没有确认用户已有的 `workbench.editorAssociations` 会如期覆盖这个默认值 | 在一个真实工作区里双击一个 `.lnk`，确认进属性页而不是运行目标；再在设置里为 `*.lnk` 指定文本编辑器，确认用户设置优先 |
+| 24 | **重构后的扩展在真实 VS Code 宿主里的激活与视图** — ✅ 已验证（第四轮，2026-12-26） | 第四轮用 `tools/acceptance/vscode-gui.mjs` 在 VS Code **1.151.1、1.137.0、1.71.2**（Windows）真实 GUI 中安装 `dist/wispkit-0.2.20.vsix`，各 **21/21 步**：激活扩展、9 个自定义编辑器（markdown/mermaid/image/video/html/xaml/shellLink/executable/text）全部打开并渲染、2 个视图（资源树/存储器）、`wispkit.subtree.open`、只读模式写 `workbench.editorAssociations` 且重载后原生 `vscode.open` 被 `wispkit.text` 拦截；每版 13 张截图在 `tests/artifacts/acceptance/real-host/vscode-*`。其中 1.151.1 / 1.137.0 有 CDP iframe DOM 文本与 UIA 内容节点；1.71.2 用 raw CDP 截图 + 主框架 DOM（无 iframe 帧，UIA 只暴露窗口级节点），且其 Mermaid 2D 因缺内置预览扩展按设计降级为源码 | 已关闭「9 编辑器 + 2 视图真机打开」；第 17–23 条的深度交互（编辑保存、drawio、拖拽、系统终端等）仍需逐项真机验证 |
+| 25 | **Linux / macOS 真机适配器与独立端兼容性** | 存储探测（Windows/Darwin/Linux）、系统打开、终端启动与路径语义只在 Windows 上由注入 IO / 契约测试驱动；本轮没有在 Linux 或 macOS 宿主上运行；非 Windows 的独立端 XAML 降级与 `.lnk` 系统打开也未实测 | 在 macOS 与 Linux 上跑单测 / 契约套件并做一次独立端 `wispkit web` 冒烟；检查 XAML 源码降级与存储器挂载列表 |
+| 26 | **主类型检查中的测试类型** — ✅ 已验证（2026-12-26） | 测试夹具的历史严格类型错误（fake `vscode` 对象等，Phase B 快照时 363 个）已在未放宽 strict 的前提下修到 0。`npm run typecheck` 现在是 `tsc --noEmit && tsc -p tsconfig.tests.json`；本轮两段与独立的 `npm run typecheck:tests` 都退出 0。测试类型不再是未验证的旁路 | 已关闭——复跑 `npm run typecheck` 与 `npm run typecheck:tests`，两者均须退出 0 |
+| 27 | **11 个 E2E 阶段之外的独立端浏览器交互** — ✅ 部分已覆盖（第四轮可见 Edge 验收） | 除 11 阶段 headless E2E 外，`tools/acceptance/standalone-visible.mjs` 在**可见系统 Edge** 跑通 22/22：video 元数据 + Range 206 + 静音播放、HTML 内联脚本、XAML 渲染 PNG、`.lnk` 表单渲染与真实点击保存落盘、`.exe` 只读属性、子树真实行 + 刷新、存储器设备与挂载/信息子行、资源树 UI 往返、对比双栏 + 输入路径跳转、鉴权拒绝、UIA Edge 窗口、控制台/404 卫生；期间发现并修复 4 个独立端缺陷（见内部记录 §6.8） | 仍缺：系统终端实际启动点击、拖放、XAML 非 Windows 降级、极端大文件；证据见 `tests/artifacts/acceptance/real-host/standalone-visible/`（14 张截图 + `summary.json`）。视觉复核另见：`.lnk` 保存后顶部字段需刷新页面才更新；左根等于允许根时对比两栏目录相同 |
+| 28 | **独立端 CLI 的干净机器 / 全局安装** — ✅ 已验证（第五轮 CLI 发行包） | 新增 `packages/wispkit-cli/` 发行壳与 `dist/wispkit-cli-0.2.20.tgz`（28 文件，`wispkit.cjs` + `web/` 自包含布局）；`tools/acceptance/check-cli-install.mjs` 在仓库外的临时 npm 前缀执行 `npm install -g`，随后运行 `--version` / `--help` 与 `wispkit web`（首页 200、无 token 403）。**仍未验证**：npm registry 发布、无 Node 运行时环境、Linux/macOS 真机、`npm link` | 按 `docs/installation` 在另一台干净 Windows/Linux/macOS 机器上安装 CLI tarball 复验 |
+| 29 | **DSH 插件未自动化的手势** — ✅ 部分已覆盖（第四轮可见 DSH 验收） | `tools/acceptance/dsh-visible.mjs` 在隔离 `DSH_HOME` + 可见 Edge 跑通 25/25：真实 UI 进入 IDE、活动栏面板点击文件打开 3D、真实 `Ctrl+Shift+P` 命令面板输入并键盘执行、Explorer 真实右键菜单、刷新重开、UIA 读到面板/3D 文本 | 仍缺：Electron 原生快捷键（Web 形态没有 Electron 宿主）、隔离 profile 之外安装、其它 DSH 版本 / 桌面壳；上游 `open.ensure` 偶发 500 属 `dsh-ide-code` 且不阻断流程；证据见 `tests/artifacts/acceptance/real-host/dsh-visible/`（11 张截图 + `summary.json`）。视觉复核：3D 演示图节点标签有重叠、浅色主题路径输入框对比度低；命令面板打开的是空工具页（无活动文件） |
 
-> 第 13 条本机检查于 2026-10-26 完成，探针与截图位于 `.selftest/e2e-resource-tree-remote/`（`probe-remote.mjs`、`probe-ui-only.mjs`、`rem-01…rem-03`）。本机没有四类命名 provider，因此该条**保持未验证**，只取得 SMB 回环共享上的 `file` provider 证据；共享与 VS Code 在同一台 Windows 上，不能代表跨主机 / Linux 文件系统。顺带观测：锁住目标文件时，`workspace.fs.rename(overwrite:true)` 的失败信息为 `EBUSY ... unlink '<target>'`，即该路径会对目标执行 unlink；若 unlink 成功而后续 rename 失败（如进程被强杀），旧文件可能已消失、只剩 `.tmp-*`。现有实现没有 copy+fsync 降级。
+> 第 13 条本机检查于 2026-10-26 完成，探针与截图位于 `tests/artifacts/e2e-resource-tree-remote/`（`probe-remote.mjs`、`probe-ui-only.mjs`、`rem-01…rem-03`）。本机没有四类命名 provider，因此该条**保持未验证**，只取得 SMB 回环共享上的 `file` provider 证据；共享与 VS Code 在同一台 Windows 上，不能代表跨主机 / Linux 文件系统。顺带观测：锁住目标文件时，`workspace.fs.rename(overwrite:true)` 的失败信息为 `EBUSY ... unlink '<target>'`，即该路径会对目标执行 unlink；若 unlink 成功而后续 rename 失败（如进程被强杀），旧文件可能已消失、只剩 `.tmp-*`。现有实现没有 copy+fsync 降级。
 
 > 第 9 条在本次文档梳理中关闭：三语链接与锚点已由 `node tools/docs-check.mjs` 自动检查，**0 问题**才算通过。
 
-> 第 12 条于 2026-10-26 关闭：多根行为已完成真机验证（探针与截图位于 `.selftest/e2e-resource-tree-multiroot/`）；保留该行只为不打乱后续条目的编号。
+> 第 12 条于 2026-10-26 关闭：多根行为已完成真机验证（探针与截图位于 `tests/artifacts/e2e-resource-tree-multiroot/`）；保留该行只为不打乱后续条目的编号。
 
-> **3D 面板已完成的真机验证**：入口（右键 / 命令面板）、重复打开只 reveal、标题计数、左右下拉与 15%–85% 分栏、合并 / `Esc`、间隔滑杆、刷新、重置视角、左键旋转 / 右键平移 / 滚轮缩放、窗口自适应，以及打包 VSIX 复验，均在 VS Code 1.137.0 上通过（探针位于 `.selftest/e2e-graph3d/`，2026-10-26）。上表只列仍未验证的部分。
+> **3D 面板已完成的真机验证**：入口（右键 / 命令面板）、重复打开只 reveal、标题计数、左右下拉与 15%–85% 分栏、合并 / `Esc`、间隔滑杆、刷新、重置视角、左键旋转 / 右键平移 / 滚轮缩放、窗口自适应，以及打包 VSIX 复验，均在 VS Code 1.137.0 上通过（探针位于 `tests/artifacts/e2e-graph3d/`，2026-10-26）。上表只列仍未验证的部分。
 
 ## 三、这份清单怎么用
 

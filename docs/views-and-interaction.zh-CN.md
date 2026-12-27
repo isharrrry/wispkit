@@ -28,7 +28,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | Mermaid 浏览 | `wispkit.mermaid` | 双击 `.mmd` / `.mermaid` | `default`（接管） |
 | 3D 可视化浏览 | `wispkit.graph3d`（webviewPanel） | 资源管理器里右键 `.md` / `.markdown` / `.mmd` / `.mermaid` → 「3D 可视化浏览」；或命令面板 | 非编辑器 |
 
-`wispkit.openWith` 命令按扩展名选视图（`src/extension.ts` 的 `viewTypeFor`）；不匹配时弹出「Wispkit 没有适用于该文件类型的视图」。
+`wispkit.openWith` 命令按扩展名选视图（`src/adapters/inbound/vscode/commands/open-with.ts` 的 `viewTypeFor`）；不匹配时弹出「Wispkit 没有适用于该文件类型的视图」。
 
 ## Markdown 视图（`wispkit.markdown`）
 
@@ -72,7 +72,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 「放大查看」是**占满主窗口的模态框**，支持滚轮缩放与按住右键拖动平移（与图片视图同一套 panzoom 实现），`Esc` 或点击遮罩关闭。
 
-前端只上报 `{ action, kind, index, alt?, src? }`；**真实路径与源码由宿主回 Markdown 原文取**（`src/media/parse.ts`，纯函数，20 条单测）。图片额外用 `alt` 交叉校验，索引错位也能救回。
+前端只上报 `{ action, kind, index, alt?, src? }`；**真实路径与源码由宿主回 Markdown 原文取**（`src/application/shared/media/parse.ts`，纯函数，20 条单测）。图片额外用 `alt` 交叉校验，索引错位也能救回。
 
 ### drawio 就地编辑
 
@@ -124,7 +124,7 @@ drawio 扩展 1.17.0 已把编辑交给新版 Markdown 编辑器（`markdown.cod
 
 内置 `markdown.css` 的字体/字号/行高读的是 `--markdown-font-family` / `--markdown-font-size` / `--markdown-line-height` 三个变量。Wispkit 把 `markdown.preview.*` 的设置喂给它们，所以正文与内置预览逐字一致。
 
-换算照抄内置（`documentRenderer.ts:211-213`）：`fontSize` 拼 `px`，`lineHeight` **原样输出**（数字表示字号倍数，内置默认 1.6）。给 `lineHeight` 拼 `px` 会让行高变成 `1.6px`，正文、代码块、目录一起重叠 —— 这是实际踩过的坑，`src/test/markdownPage.test.ts` 有防回归断言。**不要**给 `body` 写 `font` 简写，那会覆盖这三个变量。
+换算照抄内置（`documentRenderer.ts:211-213`）：`fontSize` 拼 `px`，`lineHeight` **原样输出**（数字表示字号倍数，内置默认 1.6）。给 `lineHeight` 拼 `px` 会让行高变成 `1.6px`，正文、代码块、目录一起重叠 —— 这是实际踩过的坑，`tests/unit/regression/markdown/markdownPage.test.ts` 有防回归断言。**不要**给 `body` 写 `font` 简写，那会覆盖这三个变量。
 
 ## 图片视图（`wispkit.image`）
 
@@ -165,7 +165,7 @@ drawio 扩展 1.17.0 已把编辑交给新版 Markdown 编辑器（`markdown.cod
 
 - 采用**宽松 CSP**：放行内联脚本与 http(s) 资源 —— 浏览 HTML 本身就需要页面自带脚本能跑。
 - 把 `href="vscode://file/<路径>[:<行号>]"` 改写成 `command:vscode.open?<args>`，并开启 webview 的 `enableCommandUris`；未改写的 `vscode://` 也在宿主白名单内。这是**无脚本兜底**：页面自己的 CSP 拦掉注入脚本时，这两类链接仍然可用。
-- 注入 `media/dist/html.js`（`<script defer>`）做**链接路由**：在 `document` 冒泡阶段截住 `<a>` 点击，把原始 `href` 经 `wispkit.openLink` 送回扩展。相对链接不会因为 `<base>` 被解析成 webview 资源 URL 而跳系统浏览器；`#锚点`、`command:` 以及外壳本就支持的 scheme（`http(s)` / `mailto` / 非 file 的 `vscode:`）不拦。
+- 注入 `out/web/html.js`（`<script defer>`）做**链接路由**：在 `document` 冒泡阶段截住 `<a>` 点击，把原始 `href` 经 `wispkit.openLink` 送回扩展。相对链接不会因为 `<base>` 被解析成 webview 资源 URL 而跳系统浏览器；`#锚点`、`command:` 以及外壳本就支持的 scheme（`http(s)` / `mailto` / 非 file 的 `vscode:`）不拦。
 - 页面自己的 click 处理先执行；它调过 `preventDefault()` 的链接不会被抢（SPA 常用）。
 
 ## XAML 视图（`wispkit.xaml`）
@@ -191,7 +191,7 @@ drawio 扩展 1.17.0 已把编辑交给新版 Markdown 编辑器（`markdown.cod
 
 双击 `.mmd` / `.mermaid` 进入。宿主把整份源码交给 VS Code 内置的 Mermaid 预览脚本渲染，页面只有一条工具栏：
 
-- 顶部徽标显示图种与节点 / 边数量（与 3D 面板共用 `src/graph3d/mermaid.ts` 的解析结果）；
+- 顶部徽标显示图种与节点 / 边数量（与 3D 面板共用 `src/application/graph3d/model/mermaid.ts` 的解析结果）；
 - **3D 可视化浏览**：把这张图交给 `wispkit.graph3d`，下拉里只有 `1. 标题 · 图种 · N 节点 / M 边`；
 - **源码**：在侧边用普通文本编辑器打开同一文件；
 - **刷新**：重新读取文件并重渲染；编辑器里的文本变化会在 300 ms 防抖后原地更新。
@@ -354,7 +354,7 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 - **列可配置**：严格按 `wispkit.subtree.columns` 顺序渲染；表头与数据行共用 `--wispkit-col-*` 变量保证对齐。取不到的属性显示 `-` 而不是崩（`atime`、POSIX 权限位恒为 `-`）。
 - **文件图标**：`.lnk` 与 `.exe` 行显示的是**文件自带**的图标 —— Windows 上走的就是资源管理器画图标那套 shell 关联，所以快捷方式看到的是它指向的那个程序的图标，而不是一个通用的链接符号。其余文件回退到用户的图标主题，再回退到内置 sprite；真实图标读不到时用主题图标，绝不用占位图冒充。
 - **按键跳转**：按字母或数字跳到以它开头的第一个条目，再按同一个字符会继续往下并循环回来。字母、数字与中文名都按前缀匹配 —— 中文用的是输入法落字的文本，不涉及拼音表。把 `wispkit.subtree.typeAhead` 设为 `false` 即可关闭。
-- **排序**：点表头按该列排序，纯逻辑在 `src/subtree/sort.ts`。
+- **排序**：点表头按该列排序，纯逻辑在 `src/application/subtree/model/sort.ts`。
 
 ### 右侧操作区的三类操作
 
@@ -506,3 +506,36 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 | `media/shared/toc.js` | Markdown 视图 | 建树、跟随高亮、折叠 |
 | `media/shared/contextmenu.js` | Markdown / 子树 | 菜单定位、命中、关闭 |
 | `media/shared/paragraph.js` | Markdown 编辑模式 | 段落 ↔ 源码行的映射与切片 |
+
+## 独立本地 Web / CLI 页面（`out/wispkit.cjs`）
+
+独立宿主从回环 HTTP 服务提供共享前端 bundle。那里没有 `vscode` 对象：`handlers/view.ts` 注入一个 `acquireVsCodeApi` 桩，它的 `postMessage` 变成 `POST /api/message`（自动补上页面的 `path`），`getState` / `setState` 为空实现。`/` 的外壳（由 `wispkit open`、`wispkit serve` 或 `wispkit web --open` 打开）有侧栏能力切换、`localStorage` 最近打开、`/api/tree` 文件树与会跟随系统的明暗主题；它是浏览器页面，不是 VS Code 活动栏。视图路由：`--view <kind>` 优先；否则目录进 `subtree`，文件按扩展名路由。完整安全模型与路由表见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs)；本表只记录交互面。
+
+| 独立端页面 | 打开方式 | 在本宿主里的交互与边界 |
+|---|---|---|
+| 外壳 | `/`、`wispkit open`、`wispkit web --open` | 侧栏能力切换、最近打开、来自 `/api/tree` 的单层文件树；点文件跳到 `/view?path=…`；主题切换写 `data-theme`；token 取自打印出的 URL 并保存为 HttpOnly cookie |
+| Markdown | `.md` / `.markdown`，或 `--view markdown` | 正文由 `markdown-it` 生成（`html: false`，相对图片改写到 `/file`），再加共享 `media/markdown.js` 前端：目录、缩放、查找、主题、媒体右键菜单。编辑模式发 `wispkit.save`，由服务端在根内写盘（`saveText`）。**不可用**：第三方预览脚本 / 样式、`markdown.api.render`、drawio 编辑、Markdown 正文内 Mermaid。E2E 检查标题、正文、工具栏，并用直接 POST 验证 API 级保存（不是 UI 点击） |
+| Mermaid 2D | `.mmd` / `.mermaid`，或 `--view mermaid` | 专门页面加载 `/assets/mermaid-lib.js` 并调用 `window.mermaid.render`；按钮为「渲染 / 源码 / 3D 可视化浏览」（跳到 `graph3d`）。E2E 只断言 `#stage` 存在且 `window.mermaid` 已定义 |
+| 图片 | 已知图片扩展名，或 `--view image` | 共享图片页经 `/file?path=…` 加载：滚轮缩放、拖动平移、双击 fit；工具栏 / 右键菜单只支持复制路径或外部打开，「另存为」未接通。E2E 检查图片解码成功（`naturalWidth > 0`） |
+| 视频 | 已知视频扩展名，或 `--view video` | 共享 `<video>` 页经 `/file` 加载，服务端支持单区间 `Range`（206 + `Content-Range`，非法区间 416）；系统播放器兜底走外部打开。播放 UI 本身不在 E2E 内 |
+| HTML | `.html` / `.htm`，或 `--view html` | `buildHtmlFromSource` 用宽松 CSP，`<base>` 指向 `/dir/?p=<dir>&r=`，让相对 CSS / JS / 图片经回环服务解析；没有 `vscode://` 链接路由，也没有 iframe 沙箱。**只打开可信 HTML，绝不把会话 token 暴露给不可信内容**：页面里的脚本与服务同源，但它能请求的文件动作仍被限制在根白名单内，自定义工具在独立端已禁用 |
+| XAML | `.xaml` / `.xaml.cs`，或 `--view xaml` | Windows 上相对 cwd 找到 `tools/xaml-render/bin/Release/net10.0-windows/XamlRender.exe` 时，同一 `.NET` 渲染器产出 PNG 与高亮源码并排显示；否则页面只显示源码与失败原因（不渲染）。预览临时文件落在 `<root>/.wispkit/xaml-render` |
+| 只读文本 | 其它扩展名，或 `--view readonly` | 共享只读页面，带行号 / 高亮；适配器先读整份文件，再把预览截到 64 KB / 800 行；没有「解锁回原生编辑器」按钮，也没有全局只读模式 |
+| `.lnk` / `.exe` 属性页 | `.lnk` / `.exe`，或 `--view binary` | 解析并展示属性分区；「用系统打开」发 `wispkit.binary.openSystem`。Windows 的 `.lnk` 页面会渲染编辑表单（`allowEdit: true`）且保存可用：提交发 `wispkit.binary.save`，服务端先按根 `realpath` 白名单校验 `.lnk`，再只对改动字段（目标路径 / 参数 / 工作目录 / 备注）做 diff 并经 `PowerShellShortcutWriter` 写回，成功回 `已保存，属性已刷新。`（无改动 → `没有需要保存的改动。`）。非 Windows 不渲染表单，保存请求被明确拒绝为 `只有 Windows 能改写快捷方式。`。Windows 真机 smoke 通过（临时 `.lnk` 目标 `notepad` → `calc` 并读回）；单测覆盖非 Windows 报错、越界、坏字节、成功与无改动；浏览器 E2E 未点击该表单 |
+| 子树 | 一个目录，或 `--view subtree` | 固定列：名称 / 大小 / 类型 / 修改时间；排序、读取、新建文件/文件夹、重命名、剪切/复制/粘贴、删除、移动、经系统打开。这些动作的所有源/目标路径都经 `realpath` + 根校验，rename/new 名称拒绝分隔符、`..`、绝对路径与 NUL。写入拒绝符号链接目标（`拒绝写入符号链接`），`newFile`/`newFolder` 拒绝已存在目标，用户文件动作命中服务保留目录 `.wispkit` 内目标时被拒（`不能写入 .wispkit 保留目录`）。**独立端已禁用自定义工具执行**：`wispkit.subtree.tool` 一律返回 `{ type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' }`；不读取任何 tools 配置、不展开 `${path}`/`${folder}` 模板、不启动进程（自定义工具仍是 VS Code 专属能力）。系统终端消息存在并校验 folder 在根内；E2E 断言子树真实行（`rows > 0`），但不点击文件操作或终端。没有工具配置 UI、没有图标主题、没有拖出。消息名见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs) |
+| 对比 | `--view compare` 加一个目录路径 | 双栏目录视图：左 = 传入目录，右 = 允许根 `realRoot`（第四轮修正；原用户主目录在白名单外会被拒）；共享排序与文件操作经消息、源/目标经根校验；`navigate/up/refresh` 已实现；`/api/diff?left=&right=` 对根内两个文本文件返回 unified diff（3 行上下文）。可见 Edge 验收已覆盖双栏渲染与输入路径跳转（22/22），headless E2E 未覆盖 |
+| 存储器 / 资源树 | `--view storage` | 只读列出本机设备与挂载点；下面是独立端资源树编辑器（加组 / 文件夹、改名、上移 / 下移、加子节点、删除、导出 JSON、导入替换 / 合并），持久化在 `<root>/.wispkit/resource-tree.json`。强化后的 E2E 断言完整 `addGroup → rename → export → import（replace）→ remove` 往返；不提供挂载/卸载 |
+| 3D 图 | `.md` / `.mmd` 加 `--view graph3d`，或 Mermaid 页的 3D 按钮 | 共享 graph3d 页面加载 three.js bundle `/assets/graph3d.js`；左右选择、合并、布局与相机手势同 VS Code 面板；需要 WebGL；E2E 只检查 canvas 已创建 |
+
+## DSH 插件交互（`wispkit-dsh`）
+
+DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCode']`）注册入口。四个注册都包在 `ctx.effect` 里，插件卸载时由 Cordis 清理。页面本身是同一张 graph3d 页面，由 Host 在 `/wispkit/page?file=<路径>&theme=<dark|light>` 渲染并嵌进工具标签的 iframe。
+
+| 入口 | ID | 交互 |
+|---|---|---|
+| 工具 | `wispkit.graph3d` | 只读 3D 图工具标签：手动路径输入、深色 / 浅色主题切换、graph3d 左右图选择、合并与相机手势、来自相对路径文件的节点图片。不提供文件编辑或保存 |
+| 侧栏面板 | `wispkit.panel` | 活动栏里的 Wispkit 入口；展开后列出 `/wispkit/api/list` 返回的允许 `.md` / `.mmd` 文件；点文件调用 `api.openTool('wispkit.graph3d', { file })`。已由记录的真机 DSH 探针验证（文件列表 `["demo.md","demo.mmd"]`，点击打开 3D 标签） |
+| 命令 | `wispkit.openGraph3d` | 打开工具，可带入当前活动文件。第四轮 `tools/acceptance/dsh-visible.mjs` 已在真实命令面板用 `Ctrl+Shift+P` 输入并执行该命令（25/25）；程序化 `executeCommand` 同样可用 |
+| 文件树菜单 | `wispkit.openGraph3d.menu`（`location: 'explorerEntry'`） | 文件树条目右键「用 Wispkit 打开 3D 图」；相对路径由 Client 拼到工作区根上，Host 再按 `WISPKIT_ROOTS` 校验（根外 → 403）。第四轮已用 Explorer 真实右键菜单点击打开工具（25/25）；Electron 原生快捷键仍未实测 |
+
+主题切换在工具内翻转为深色或浅色页面渲染。插件不持久化工具 / 面板状态，重载 DSH 后需要重新打开工具。只注册了 3D 工具：DSH 里没有 Markdown 预览、Mermaid 2D、图片、视频、HTML、XAML、只读、二进制、子树、对比、资源树或存储器视图。Electron 原生快捷键（`shortcuts` 能力）仍未实测（Web 形态没有 Electron 宿主）；第四轮可见 DSH 验收 25/25 已覆盖真实命令面板与 Explorer 右键菜单，证据在 `tests/artifacts/acceptance/real-host/dsh-visible/`。本轮证据：`selftest.mjs` **23/23**（新增 `/wispkit/api/list?root` 的根外 `root` 拒绝与符号链接 / junction 逃逸拒绝），`tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` **16/16**，上游可编辑文档探针 `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json` **16/16**（revision r1→r2、dirty 变 true、等待 1200 ms 无自动保存、关闭确认、磁盘哨兵未写）；可编辑文档流程属于 `dsh-ide-code` API v2 的探针插件，不属于 Wispkit。`tests/artifacts/acceptance/dsh/legacy-verify/` 与 `tests/artifacts/acceptance/dsh/legacy-verify-v2/` 已加入 `.gitignore`，但仍在磁盘上保留为本地产物。构建、隔离 profile 安装与证据细节见[构建与验证](build-and-verify.zh-CN.md#dsh-插件packageswispkit-dshwispkit-dsh)与[插件 README](../packages/wispkit-dsh/README.md)。

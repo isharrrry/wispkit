@@ -37,10 +37,10 @@ dos lugares es cómo un documento empieza a mentir sobre un comando que cambió.
 
 | # | Objetivo | Se impone mediante |
 | :--- | :--- | :--- |
-| **QO-1** | **Nunca modificar VS Code.** No se parchea ningún archivo fuera de este repositorio y ningún comportamiento depende de un parche. | Solo nueve registros de `CustomEditorProvider` y vistas aportadas; el entregable es un VSIX que no contiene nada más que esta extensión |
-| **QO-2** | **Seguridad de contenido estricta.** Nada dentro de un webview puede cargar un recurso remoto ni ejecutar script en línea sin nonce. | La CSP estricta de cada página webview, verificada en las pruebas de página |
-| **QO-3** | **Solo lectura significa no cargado.** El modo de solo lectura lee un presupuesto de bytes y no crea ningún documento de texto. | Las aserciones de truncamiento y de «no se crea documento» en las pruebas unitarias |
-| **QO-4** | **Sin dependencias de ejecución de terceros.** La capa del host de extensión es TypeScript puro sobre el Node incluido. | La lista de dependencias del manifiesto; el único requisito nativo es el tiempo de ejecución de .NET que necesita la vista XAML |
+| **QO-1** | **Nunca modificar VS Code.** No se parchea ningún archivo fuera de este repositorio y ningún comportamiento depende de un parche. | Solo nueve registros de `CustomEditorProvider` y vistas aportadas; el entregable de VS Code es un VSIX que contiene esta extensión. El bundle CLI/Web independiente también viaja en ese VSIX; `packages/wispkit-dsh/` es un paquete separado de publicación (código fuente en `src/adapters/inbound/dsh/`) |
+| **QO-2** | **Seguridad de contenido estricta salvo la excepción HTML documentada.** Nada en una página Markdown / XAML / solo lectura / 3D / subárbol / comparación / shell puede cargar un recurso remoto ni ejecutar script en línea sin nonce; la vista HTML y la página HTML independiente usan deliberadamente la política relajada porque navegar HTML exige los scripts de la propia página. | La CSP estricta de cada una de esas páginas, afirmada en las pruebas de página; la capa HTTP independiente aplica la misma política estricta más `connect-src 'self'`. La excepción HTML queda registrada en §10 / limitaciones |
+| **QO-3** | **En VS Code, solo lectura significa no cargado.** El modo de solo lectura de VS Code lee un presupuesto de bytes y no crea ningún documento de texto. La página de solo lectura independiente solo promete una vista previa truncada: su puerto actual lee el archivo y luego lo trunca. | Las aserciones de truncamiento y de «no se crea documento» en las pruebas unitarias de VS Code; no se afirma IO de prefijo para el lector independiente |
+| **QO-4** | **El bundle de VS Code no añade paquetes de ejecución de terceros; el bundle independiente incorpora sus dependencias de ejecución declaradas.** La capa del host de VS Code es TypeScript puro sobre el Node incluido. La herramienta CLI/Web independiente declara `markdown-it`, `diff` y `mermaid` como dependencias de ejecución y las empaqueta en `out/wispkit.cjs`; el único requisito nativo es el tiempo de ejecución de .NET que necesita la vista XAML. | La lista de dependencias del manifiesto; `out/extension.cjs` solo deja `vscode` como external; los tres paquetes de ejecución están autocontenidos en `out/wispkit.cjs` |
 | **QO-5** | **El mínimo de plataforma es un contrato.** Nada puede usar una API más reciente que el mínimo declarado en `engines.vscode`. | Compilación contra las definiciones de tipo del mínimo; una API más nueva no compila |
 | **QO-6** | **Etiquetas honestas.** Todo lo no verificado se escribe como no verificado. | La lista residual de §10, `limitations.md` y las limitaciones conocidas del README |
 
@@ -51,16 +51,19 @@ verde esté la suite.
 
 | Nivel | Ejercita | Puede demostrar | No puede ver |
 | :--- | :--- | :--- | :--- |
-| **T1 — Lógica pura** | Lógica mediante mocha en Node simple. Todo lo que toca la API del editor se aísla en un archivo aparte para que el resto pueda probarse sin una instancia. | Generación de HTML, texto de CSP, construcción de árboles, resolución de enlaces, análisis de configuración, formateo, resaltado | Renderizado real; si la CSP bloquea algo de verdad; si un script de terceros se ejecuta |
+| **T1 — Lógica pura / unitaria** | Lógica y adaptadores mediante **vitest 3.2.4** en Node simple (jsdom para los casos orientados al front-end). Todo lo que toca la API del editor se aísla detrás de un adaptador / puerto para que el resto pueda probarse sin una instancia; los objetos `vscode` falsos viven en `tests/helpers`. | Generación de HTML, texto de CSP, construcción de árboles, resolución de enlaces, análisis de configuración, formateo, resaltado, casos de uso de aplicación, enrutado/autenticación/guarda de rutas HTTP, analizadores de almacenamiento | Renderizado real de VS Code; si la CSP bloquea algo de verdad; si un script de terceros se ejecuta; maquetación real de Chromium |
 | **T2 — Salida del front-end** | Las páginas webview generadas inspeccionadas como datos | Que una página contiene los elementos, nonces y atributos que debería | Si el navegador hace algo sensato con ellos |
 | **T3 — Sonda en máquina real** | Una extensión temporal de autoprueba dentro de una ventana real de VS Code, con espera configurable e inyecciones a nivel de página | Renderizado real, si la CSP deja pasar las cosas, si los scripts aportados se ejecutan realmente, comportamiento de gestos y diseño | Todo lo que la sonda no instrumenta; no se ejecuta en cada cambio |
 | **T4 — Repetición de muestras** | Las muestras `demo/R<n>-*` abiertas a mano o por sonda | Que un escenario documentado sigue comportándose como se documentó | Escenarios sin muestra |
 | **T5 — Consistencia** | Comprobaciones entre idiomas y de enlaces sobre el conjunto de documentación | Que las tres versiones de idioma siguen siendo equivalentes y que no hay enlaces rotos | Si el contenido es verdadero |
 | **T6 — CI** | Una copia limpia en un solo runner | Que la puerta es reproducible desde cero | El comportamiento de plataforma en runners que no se usan |
+| **T7 — E2E de navegador independiente** | `out/wispkit.cjs web` en un puerto de bucle local aleatorio más Microsoft Edge real del sistema (headless) controlado por `playwright-core` | Render real en navegador de las etapas independientes listadas: shell, árbol de archivos, cuerpo/barra de Markdown, guardado a nivel API, decodificación de imagen (`naturalWidth > 0`), texto de solo lectura, canvas 3D creado, biblioteca Mermaid cargada, **tabla del subárbol con filas reales (`rows > 0`)**, **ciclo completo `addGroup → rename → export → import → remove` del árbol de recursos vía `/api/resource-tree`** (y la exportación siguiente ya no contiene el nodo importado), y **respuesta real de tema con `emulateMedia({ colorScheme: 'dark' })`**. `/favicon.ico` se responde con HTTP 204 mediante una ruta de Playwright; el script registra la lista de URLs con respuesta 404 (ninguna en esta ejecución) y afirma que todo error de consola / página no favicon es 0 | Webviews de VS Code; UI de reproducción de vídeo, camino feliz de HTML, XAML, páginas binarias, UI de comparación, formulario de guardado de `.lnk`, terminal del sistema, lista de dispositivos; la ejecución de herramientas propias está deshabilitada en el host independiente; los ataques de seguridad (escape de ruta, escritura en directorio reservado y por enlace simbólico, límite de cuerpo, inyección Mermaid) se prueban a nivel de contrato y no en esta suite de navegador; todo lo que las 11 etapas no afirman |
 
-El punto ciego decisivo: **T1 se ejecuta en jsdom, que no aplica CSP ni carga scripts de terceros.**
-Por lo tanto, cualquier afirmación sobre política de seguridad o scripts aportados debe llegar a T3, o
-bien etiquetarse como no verificada. Esta es la frontera más importante de toda la tabla.
+El punto ciego decisivo: **T1 se ejecuta en Node / jsdom, que no aplica CSP ni carga scripts de
+terceros.** Por lo tanto, cualquier afirmación sobre política de seguridad o scripts aportados debe
+llegar a T3 (o a una prueba dedicada de la frontera HTTP independiente), o bien etiquetarse como no
+verificada. T7 demuestra comportamiento real de navegador solo para las etapas que afirma; no es una
+prueba de política de seguridad. Esta es la frontera más importante de toda la tabla.
 
 ## 4. Qué cuenta como evidencia
 
@@ -87,7 +90,8 @@ nueva se revisa contra esa frase.
 
 1. Cada requisito de `requirements.md` alcanza al menos un nivel de §3, y la cobertura se nombra en §7.
 2. Cada afirmación sobre un webview —renderizado, seguridad de contenido, scripts aportados, gestos—
-   se ejerce en T3 o se registra en §10 como no verificada. Un resultado de T1 por sí solo nunca basta.
+   se ejerce en T3 (VS Code) / T7 (las etapas independientes listadas) o se registra en §10 / la página
+   de limitaciones como no verificada. Un resultado de T1 por sí solo nunca basta.
 3. Cada escenario documentado dispone de una muestra `demo/R<n>-*` con la que repetirse, o está marcado
    como carente de ella.
 4. Cada analizador de entrada externa (archivos de configuración, marcadores de herramientas, JSON en
@@ -105,9 +109,10 @@ este repositorio.
 | :--- | :--- | :--- |
 | Node.js | El rango que acepta la pila de pruebas, con la versión mínima soportada fijada en CI | El mínimo lo impone la implementación del DOM usada en las pruebas, no la extensión |
 | VS Code | El mínimo declarado en `engines.vscode` | En la verificación en máquina real se midió una versión más reciente; ambas quedan registradas en `build-and-verify.md` |
-| .NET | Tiempo de ejecución **10 Windows Desktop**, solo para la vista XAML | Renderizador dependiente del marco; las otras seis vistas no necesitan nada nativo |
+| .NET | Tiempo de ejecución **10 Windows Desktop**, solo para la vista XAML | Renderizador dependiente del marco; las otras ocho vistas no necesitan nada nativo |
 | Runner de CI | Windows, a propósito | Varios contratos de prueba afirman semántica de rutas de Windows, de modo que un runner POSIX falla aunque la extensión sea multiplataforma |
-| Orden de la puerta | Instalar, lint, compilar, probar — fijo | Lint va antes de prueba porque el comando de prueba vuelve a compilar; un fallo de lint descubierto después se reporta como fallo de prueba |
+| Orden de la puerta | Instalar, lint, typecheck, check:arch, compilar, probar — fijo | lint / typecheck / check:arch van antes de prueba porque el comando de prueba vuelve a compilar; un fallo descubierto después se reportaría como fallo de prueba |
+| Navegador (solo E2E) | Microsoft Edge del sistema + `playwright-core` headless | No forma parte de CI ni de la puerta principal; `npm run test:e2e` se ejecutó a mano en Windows en esta pasada |
 
 `build-and-verify.md` es el dueño de las versiones exactas y del cuerpo de los comandos. Esta tabla
 registra solo aquello de lo que depende el argumento de calidad.
@@ -134,9 +139,11 @@ repetible. Esta tabla asigna por nombre para no tener que copiar números a un s
 | Edición de párrafos en el lugar en la vista Markdown | R15 | T1, T3 | sonda en ventana real; sin directorio de muestra |
 | Búsqueda en el documento en la vista Markdown | R16 | T1, T2, T3 | sonda en ventana real; sin directorio de muestra |
 | Zoom del cuerpo en la vista Markdown | R17 | T1, T3 | sonda en ventana real; sin directorio de muestra |
-| Superficie localizada de la extensión y sus páginas | R18 | T1, T5 | los paquetes del manifiesto y `src/i18n/messages`; `localizationCoverage.test.ts` |
+| Superficie localizada de la extensión y sus páginas | R18 | T1, T5 | los paquetes del manifiesto y `src/application/shared/i18n/messages`; `localizationCoverage.test.ts` |
 | Política de seguridad de contenido | transversal | T1, T2, T3 | afirmada en las pruebas de página; verificada en una ventana real |
 | Equivalencia de la documentación | transversal | T5 | este conjunto de documentación |
+| Host local Web / CLI independiente (post-refactorización, fuera de la numeración `R`) | — | T1, T2, T7 | `tests/contract/http/router.test.ts`, `tests/unit/adapters/inbound/{cli,http}/**`, `tests/unit/application/standalone/**`, `tests/e2e/standalone.e2e.mjs` y `tests/e2e/artifacts/`; matriz de capacidades en [Arquitectura](architecture.es.md#matriz-de-capacidades-por-host-implementación-y-estado-de-verificación) |
+| Plugin DSH `wispkit-dsh` — solo la herramienta 3D (paquete separado, fuera de la numeración `R`) | — | T1 autoprueba + sonda DSH real aislada | `tests/dsh/selftest.mjs` (23/23), `tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` (16/16), `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json` (16/16, sonda de la API `dsh-ide-code` de aguas arriba); no está en el VSIX |
 
 Hay dos excepciones de numeración deliberadas que deben sobrevivir a cualquier reescritura de esta
 tabla: **`R7` está retirado y no aparece en ningún sitio** — se dejó vacante en lugar de reasignarse
@@ -149,9 +156,10 @@ capacidad que protege no pertenece a la suite.
 
 ## 8. Criterios de entrada y salida
 
-**Entrada.** Dependencias instaladas desde el archivo de bloqueo comprometido y compilación producida
-a partir de las fuentes actuales. Las pruebas se ejecutan contra la salida compilada, de modo que un
-recompilado olvidado prueba en silencio el código de ayer.
+**Entrada.** Dependencias instaladas desde el archivo de bloqueo comprometido. vitest transpila y
+ejecuta directamente las fuentes TypeScript de prueba, así que `npm test` prueba siempre las fuentes
+actuales; la compilación que contiene sigue regenerando los bundles de webview y los dos bundles CJS
+de entrada, que son la base de la evidencia de E2E, autoprueba y empaquetado.
 
 **Salida.** Todos los pasos, en este orden, sin cortocircuito:
 
@@ -159,8 +167,15 @@ recompilado olvidado prueba en silencio el código de ayer.
 | :--- | :--- | :--- |
 | 1 | Instalación desde el archivo de bloqueo | Termina sin modificar el archivo de bloqueo |
 | 2 | Lint | Sale con cero |
-| 3 | Compilación | Ambas etapas tienen éxito; los paquetes del front-end se regeneran |
-| 4 | Pruebas | Cero fallos y el total de casos reportado coincide con §9 |
+| 3 | Comprobación de tipos | `npm run typecheck` sale con cero: pasan tanto `tsc --noEmit` (src) como `tsc -p tsconfig.tests.json` (tests) |
+| 4 | Comprobación de arquitectura | `depcruise src` sale con cero sin violaciones ni ciclos |
+| 5 | Compilación | Ambas etapas tienen éxito; se generan 12 bundles de webview, `out/extension.cjs`, `out/wispkit.cjs` y `out/web/mermaid-lib.js` |
+| 6 | Pruebas | Cero fallos y el total de casos reportado coincide con §9 |
+
+`npm run test:e2e`, `node tests/dsh/selftest.mjs` y `node tools/docs-check.mjs` son
+comprobaciones registradas fuera de la puerta CI de seis pasos. `npm run typecheck:tests` es el alias
+independiente de la mitad de pruebas del paso 3 y también sale con 0; los errores de tipos en
+pruebas ya no son un canal aparte: hacen fallar la puerta principal.
 
 **Sin aprobación condicional.** Una puerta que falla se reporta como fallida, con el paso y la línea
 del recuento. No hay un paso de «reintentar hasta que salga verde», y una prueba conocida como
@@ -173,31 +188,44 @@ Reglas de registro:
 1. Un número debe ser recalculable a partir de un comando escrito en un entorno escrito. De lo
    contrario se elimina en lugar de matizarse.
 2. Un registro lleva la fecha, la versión del tiempo de ejecución y la línea impresa del recuento.
-3. Cuando un número cambia, el documento que lo posee cambia en el mismo commit.
+3. Cuando un número cambia, el documento que lo posee cambia en el mismo cambio.
 
-Registrado el **2026-11-09** con Node **v24.16.0**, versión del paquete **0.2.20**:
+Registrado el **2026-12-26** en Windows, Node **v24.24.0**, npm **11.21.3**, versión del paquete
+**0.2.20** (sincronización final tras el endurecimiento de seguridad independiente, el E2E reforzado y la actualización de las sondas DSH; todas las filas se volvieron a medir en este árbol de trabajo):
 
 | Medición | Comando | Resultado |
 | :--- | :--- | :--- |
-| Lint | `npm run lint` | Sale con cero, sin hallazgos |
-| Casos | `npm test` | **1225 passing**, 0 fallos, 10 s de reloj |
-| Archivos de prueba | Contados en el árbol de fuentes | **75 archivos de prueba** |
-| Plataforma | — | Windows, máquina local de desarrollo |
-| Contenido del VSIX | `npm run package` | **198 archivos, 1.92 MB** (`wispkit-0.2.20.vsix`, 198 entradas de archivo) |
-| Claves de mensaje de interfaz | Contadas en `src/i18n/messages` tras fusionar las ocho tablas de dominio | **956 claves**, enviadas en las tablas inglesa y española |
+| Lint | `npm run lint` | Salida 0: **0 errores, 6 avisos** (`curly`, en pruebas) |
+| Comprobación de tipos | `npm run typecheck` (`tsc --noEmit && tsc -p tsconfig.tests.json`) | Salida 0, sin salida: limpias tanto la pasada de `src/**` como la de `tests/**` |
+| Tipado de pruebas | `npm run typecheck:tests` (`tsc -p tsconfig.tests.json`) | Salida 0: los errores históricos de los fixtures (363 en la instantánea Phase B) están reparados a **0**; la misma comprobación es ahora la segunda mitad de `npm run typecheck` |
+| Arquitectura | `npm run check:arch` | Salida 0: `✔ no dependency violations found (227 modules, 686 dependencies cruised)` |
+| Casos | `npm test` / `npx vitest run --reporter=json` | **1.647 pasando**, 0 fallos, **144 archivos de prueba aprobados de 144**; aserciones del JSON 1.647 aprobadas / 0 fallidas |
+| Archivos de prueba | Contados en `tests/**/*.test.ts` | **144 archivos de prueba** (139 unit + 5 contract) |
+| Composición de pruebas | Mismo informe JSON por directorio | application 30 / 192; adapters 28 / 168; ui 7 / 32; composition 2 / 10; regression 72 / 1.201; contract 5 / 44 |
+| Plataforma | — | Windows, máquina local de desarrollo (el runner de CI es Node 22.22.2; esta pasada corrió en Node 24.24.0) |
+| Contenido del VSIX | `npm run package` → `dist/wispkit-0.2.20.vsix` | **77 archivos de archivo, 2,93 MB** (`DONE Packaged: … (77 files, 2.93 MB)`); `out/` contiene 27 archivos: `extension.cjs`, `wispkit.cjs` y 25 archivos de navegador/estáticos en `out/web/`; `docs/` 33, `tools/` 5, `resources/` 1; `packages/`, `media/`, `tests/`, `src/` y `tsconfig.tests.json` quedan excluidos |
+| Paquetes CLI / DSH | `node tools/acceptance/check-package.mjs` | `wispkit-cli-0.2.20.tgz` **28 archivos / unos 1,5 MB** (`wispkit.cjs` + 25 archivos en `web/` + manifiesto + README); `wispkit-dsh-0.1.0.tgz` **11 archivos / unos 288 KB**; `dist/` contiene exactamente tres artefactos; `check-cli-install.mjs` verifica la instalación global en prefijo temporal, `--version`/`--help` y el smoke shell/auth de `wispkit web` |
+| Claves de mensaje de interfaz | Contadas sobre `out/node/application/shared/i18n/messages/index.js` compilado | **958 claves en EN y 958 en ES**, conjuntos de claves idénticos; paquetes de manifiesto con 92 claves cada uno |
+| E2E independiente | `npm run test:e2e` | Salida 0, `E2E 全部通过 ✓`, 11 etapas, 6 capturas actualizadas (esta vez: `http://127.0.0.1:<port>/?token=e2e-token`); la salida incluye `404 URL 列表: (无)` y `控制台非 favicon 错误数: 0` — `/favicon.ico` se responde con 204, cualquier URL con 404 se registraría (ninguna aquí) y todo error de consola / página no favicon se afirma como 0; se afirman filas reales del subárbol (`rows > 0`), el ciclo completo del árbol de recursos y la respuesta de tema con `emulateMedia` |
+| Guardado de `.lnk` independiente | `npm test` (`tests/unit/adapters/inbound/http/binary-save.test.ts`, 5 casos) + prueba de humo en máquina real Windows | Unitarias: error claro fuera de Windows (`只有 Windows`), rechazo de ruta fuera de la raíz, bytes malformados, éxito en Windows con `ShortcutWriter` recibiendo la edición de la ruta destino, y `info` sin cambios sin llamar al writer. Humo en Windows: el TargetPath de un `.lnk` temporal cambió de `notepad` a `calc` y se leyó de vuelta con éxito. Reutiliza `PowerShellShortcutWriter` / `diffShortcutEdits`; la ruta pasa por la lista blanca `realpath` de la raíz. El E2E de navegador no ejercita este formulario |
+| Endurecimiento de seguridad independiente | `npm test` (`tests/contract/http/security.test.ts`, 19 casos) + revisión de código de `router.ts` / `handlers/message.ts` / `handlers/view.ts` / `ui/standalone/shell.ts` | 19 casos de contrato: `delete` con ruta absoluta / `../` rechazado y archivo intacto; nombres de `rename` con `../` o ruta absoluta rechazados; fuentes fuera de raíz de `moveTo` / `drop` / `cut` / `copy` rechazadas; apertura del sistema fuera de raíz rechazada; escribir un `tools.json` dentro de la raíz y enviar una petición de herramienta con `label` / `command` se rechaza y no ejecuta nada; `saveText` a través de un enlace simbólico de archivo dentro de la raíz que apunta fuera se rechaza; `newFile` con objetivo que es enlace simbólico se rechaza; `saveText` / `newFile` dentro del directorio reservado `.wispkit` se rechazan; `newFile` / `newFolder` crean `root/dir1` y `root/dir1/child` dentro de la raíz; un directorio fuera de la raíz se rechaza; `/view` fuera de raíz se rechaza; una imagen de la raíz carga y una de fuera se rechaza; `</script>` e `<img>` escapados en la página Mermaid. Todo origen/destino de `subtree.fileAction`, padres de `saveText` / `newFile` / `newFolder`, `filePath` de `graph3d.refresh`, carpeta de `systemTerminal` y rutas locales de `openExternal` / `copyPathToClipboard` pasan por `realpath` + raíz; los nombres de entrada rechazan separadores / `..` / rutas absolutas / NUL; las escrituras rechazan destinos que sean enlaces simbólicos; `newFile` / `newFolder` rechazan objetivos existentes; cuerpo JSON limitado a 2 MiB → 413; **la ejecución de herramientas propias está deshabilitada en el host independiente** — `wispkit.subtree.tool` devuelve siempre `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。` y no se lee configuración de herramientas ni se lanza ningún proceso. No es una auditoría de seguridad externa formal; el E2E de navegador no lanza ataques |
+| Plugin DSH |
+| Documentación | `node tools/docs-check.mjs` | `docs-check: OK (29 docs, 9 topics x 3 languages)` |
 
-**Una discrepancia que este registro encontró al principio y ya está resuelta.**
-`build-and-verify.md` indicaba **57 archivos de prueba / 952 casos**, cifras anteriores al trabajo de
-3D, árbol de recursos y edición en el lugar. Se alineó con los recuentos de arriba en el mismo cambio
-que añadió este archivo.
+**Una discrepancia que este registro encontró al principio y ya está resuelta.** Una versión anterior
+de este archivo registraba 75 archivos / 1.225 casos y un VSIX de 198 archivos / 1,92 MB. Esas cifras
+eran válidas para la compilación mocha previa a la refactorización; la refactorización llevó la suite
+a vitest y cambió tanto el diseño de los bundles como el conjunto de documentación. Las filas de arriba
+las sustituyen y son el registro actual.
 
 **La cobertura es una prueba, no una costumbre de revisión.** La localización es el caso que lo hizo
 concreto: una cadena que nunca se extrae compila, pasa el lint y supera todas las pruebas de
 comportamiento, así que la puerta tiene que inspeccionar el código en lugar de esperar a que alguien
 lo note. `localizationCoverage.test.ts` recorre los puntos de llamada a `t(` en `src/` y `media/` y
 falla cuando una clave falta en la tabla inglesa o en la española, y compara los conjuntos de claves
-de `package.nls.json`, `package.nls.zh-cn.json` y `package.nls.es.json`. Vive dentro del paso 4, así
-que una cadena sin traducir hace fallar la misma puerta que un comportamiento roto.
+de `package.nls.json`, `package.nls.zh-cn.json` y `package.nls.es.json`. Ahora vive en
+`tests/unit/regression/i18n/localizationCoverage.test.ts`, dentro del paso 6, así que una cadena sin
+traducir hace fallar la misma puerta que un comportamiento roto.
 
 ## 10. Defectos y problemas residuales
 
@@ -216,6 +244,10 @@ Problemas residuales abiertos:
 | R-3 | El renderizador XAML es una instantánea estática sin contexto de datos ni bucle de mensajes; un host Blazor en blanco es correcto, no un fallo | Grave | Aceptado — documentado como limitación, no como defecto |
 | R-4 | El runner de CI es solo Windows; el comportamiento POSIX no tiene evidencia automatizada | Grave | Aceptado — registrado como riesgo en §11 |
 | R-5 | Las sondas en máquina real no forman parte de la puerta; se ejecutan cuando un cambio de webview lo necesita | Grave | Aceptado — T3 es un acto deliberado, no automático |
+| R-6 | En la cuarta ronda el bundle CJS refactorizado (`out/extension.cjs`) se instaló en VS Code real 1.151.1 / 1.137.0 / 1.71.2, abrió los 9 editores personalizados + 2 vistas y verificó el modo de solo lectura (`tools/acceptance/vscode-gui.mjs`, 21/21 pasos en cada uno); las interacciones profundas (editar-guardar / drawio / arrastrar y soltar) siguen sin pulsarse una a una | Grave | Mayormente cerrado — evidencia en `tests/artifacts/acceptance/real-host/vscode-*`; fronteras restantes en [Limitaciones conocidas](limitations.es.md) |
+| R-7 | `npm run typecheck:tests` era distinto de cero por el tipado histórico de los fixtures (363 en la instantánea Phase B) | General | Cerrado — reparado a 0 sin relajar la estrictez; `typecheck` ejecuta ahora `tsc --noEmit` y `tsc -p tsconfig.tests.json`, y ambos salen con 0 |
+| R-8 | Los nuevos hosts amplían la superficie de ataque: el servidor independiente acepta un token bearer por bucle local (sin TLS), la vista HTML permite los scripts de la página, el guardado de `.lnk` invoca el anfitrión de scripts de Windows y el plugin DSH lee archivos bajo `WISPKIT_ROOTS` | Grave | Endurecido: cada ruta que toca el servidor pasa por `realpath` + raíz (todas las acciones de archivo del subárbol, padres de save/new, `/view`, `graph3d.refresh`, carpeta de `systemTerminal`, comparación, `openExternal` / `copyPathToClipboard` locales); los nombres de rename/new rechazan separadores / `..` / rutas absolutas / NUL; las escrituras rechazan destinos que sean enlaces simbólicos; el directorio reservado del servidor `.wispkit` rechaza escrituras de archivo del usuario; `newFile` / `newFolder` rechazan objetivos existentes; cuerpos JSON limitados a 2 MiB → 413; título/código Mermaid escapados contra `</script>` e inyección HTML; **la ejecución de herramientas propias se rechaza directamente en el host independiente** (`wispkit.subtree.tool` devuelve error; no se lee archivo de herramientas ni se lanza proceso); `/wispkit/api/list?root` de DSH valida el root y rechaza escapes por enlace simbólico / junction. 19 casos de contrato de seguridad más las pruebas de guardado de `.lnk`, token, Range, guarda de rutas y router cubren estas fronteras. No cubierto: la página HTML sigue con CSP relajada en el mismo origen y sin sandbox de iframe — abre solo HTML confiable y nunca expongas el token; un proceso local hostil con el token robado; **los enlaces duros NTFS pre-plantados localmente no son frenados por `realpath` / `lstat`** — un enlace duro dentro de la raíz comparte el inodo del archivo externo, así que sobrescribirlo con `saveText` también modifica el contenido externo; crear ese enlace requiere escritura local en el sistema de archivos, las peticiones remotas HTML/API no pueden crearlo y se registra como frontera no bloqueante; también persiste una carrera TOCTOU teórica `lstat` → escritura; no hay auditoría de seguridad independiente formal |
+| R-9 | Los adaptadores de Linux / macOS (sondas de almacenamiento, abridor del sistema, lanzador de terminal, semántica de rutas) solo se ejercitan con IO inyectado en pruebas; no se probó ningún host real Linux / macOS | Grave | Aceptado — registrado como no verificado; la CI sigue siendo solo Windows |
 
 R-3 y R-4 también aparecen en las limitaciones conocidas del README y en `limitations.md`. Cuando
 estas listas discrepan, la afirmación más estricta es la autoritativa hasta que una de ellas se
@@ -231,6 +263,11 @@ corrija.
 | Un webview no puede revertir sus propias URL de recursos a rutas | Host y webview pueden discrepar sobre qué elemento se quiere decir | El host relee la ruta del texto del documento; las imágenes reciben una comprobación cruzada adicional por atributo | Los medios se identifican solo por índice y tipo, así que una página obsoleta puede apuntar mal |
 | La documentación se desvía de los números | Los lectores confían en cifras obsoletas | Las reglas de registro de §9 | Depende de la disciplina de cambio; R-1 muestra que puede resbalar |
 | Una muestra se toma por una prueba | «Funciona en la demo» sustituye a una aserción | Cada escenario tiene una muestra `demo/R<n>-*` *y* una prueba cuando es probable | La repetición manual sigue siendo manual |
+| Los bundles de doble formato refactorizados se comportan distinto que las fuentes | VS Code o la CLI fallan al activar aunque vitest esté verde | `npm run compile`, `require('./out/extension.cjs')` en Node con doble de `vscode`, `node out/wispkit.cjs --help`, `npm run test:e2e` e inspección del archivo VSIX con ambos `.cjs` | Aún no hay activación real en VS Code ni ejecución en Node 18 real; la compatibilidad de `target: node18` con el host de VS Code 1.71 es una inferencia estática, no una medición |
+| Deriva de las dependencias de ejecución independientes | `out/wispkit.cjs` falla en una máquina sin `node_modules` si esbuild deja de incorporar una dependencia | Las dependencias se declaran en `package.json` (`markdown-it`, `diff`, `mermaid`) y esbuild las empaqueta; la prueba de humo de la CLI y el E2E arrancan el bundle desde el repositorio donde existe `node_modules`, así que la autocontención se infiere de la configuración del bundle, no de una ejecución en máquina limpia | No se hizo instalación global / `npm pack` en una máquina sin el repositorio |
+| Los nuevos hosts carecen de cobertura en máquina real para la mayoría de vistas | Una ruta independiente o DSH parece completa en pruebas unitarias pero nunca se dibujó ni se pulsó | Solo los artefactos E2E / DSH enumerados se llaman verificados; la matriz de capacidades marca cada otra celda como básica, no implementada o no verificada | Interacciones solo de navegador de vídeo, HTML, XAML, páginas binarias, comparación y lista de dispositivos; paleta de comandos DSH, menú contextual y atajos nativos |
+| La reescritura de accesos directos independiente se comporta mal | Un guardado no hace nada en silencio, escapa de la raíz, o parece funcionar fuera de Windows | Reutiliza `diffShortcutEdits` / `PowerShellShortcutWriter` de VS Code; cinco casos unitarios fijan el error fuera de Windows, el rechazo de escape de raíz, los bytes malformados, el éxito en Windows y el `info` sin cambios; una prueba de humo en Windows cambió el destino de un `.lnk` temporal de `notepad` a `calc` y lo leyó de vuelta | El formulario no tiene clic en el E2E de navegador; el rechazo fuera de Windows solo está en unitarias; el writer necesita el anfitrión de scripts de Windows y no se ejecutó en otra versión de Windows |
+| El endurecimiento independiente retrocede o se rodea | Escape de ruta, manipulación del directorio reservado, escape de escritura por enlace simbólico, inundación del cuerpo de la petición o inyección de script por la página Mermaid | Todas las rutas que toca el servidor comparten `realpath` + raíz; 19 casos de contrato de seguridad fijan escapes de ruta del subárbol, escape de `/view`, rechazo de la petición de herramienta con un `tools.json` plantado, escritura en el directorio reservado `.wispkit`, escrituras por enlace simbólico, creación fuera de la raíz y escape de `</script>` / `<img>`; las escrituras rechazan enlaces simbólicos; el host independiente no ejecuta herramientas propias en absoluto; los cuerpos se limitan a 2 MiB con HTTP 413 en `router.ts`; la vista HTML sigue protegida solo por la advertencia explícita de contenido confiable | La página HTML sigue ejecutándose con CSP relajada en el mismo origen y sin sandbox de iframe, así que un error de contenido confiable no lo contiene el servidor; el E2E afirma que no hay errores no favicon y registra las URLs con 404, pero no es una prueba de penetración; sin auditoría de seguridad independiente ni fuzzing; los enlaces duros NTFS pre-plantados localmente (mismo inodo que un archivo externo, así que sobrescribir el nombre interno modifica el contenido externo; requiere escritura local, el remoto no puede crearlos) y la TOCTOU teórica `lstat` → escritura son residuales no bloqueantes registrados en el elemento 36 de limitaciones; `systemTerminal` sigue lanzando la terminal del sistema mediante `processRunner` (carpeta comprobada contra la raíz, tiempo límite de lanzamiento de 15 s) y no se ejercitó en el E2E |
 
 ## 12. Protocolo de cambio
 

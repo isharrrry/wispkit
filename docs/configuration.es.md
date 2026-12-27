@@ -117,7 +117,7 @@ Todos los ajustes se definen en `contributes.configuration` dentro de `package.j
 
 - Tipo `string[]`, por defecto `["name","size","type","mtime","ctime","owner"]`.
 - Enum: `name` `ext` `size` `mtime` `ctime` `atime` `owner` `mode` `type`.
-- **El orden del array es el orden de las columnas.** Los valores inválidos se filtran, los duplicados se eliminan y un resultado vacío vuelve a los valores por defecto (lógica pura en `src/subtree/columns.ts`, probada por unidad).
+- **El orden del array es el orden de las columnas.** Los valores inválidos se filtran, los duplicados se eliminan y un resultado vacío vuelve a los valores por defecto (lógica pura en `src/application/subtree/model/columns.ts`, probada por unidad).
 - Se sabe que dos columnas están siempre vacías: `atime` (hora de acceso) y `mode` (bits de permiso POSIX) — el `FileStat` de VS Code no las expone, así que muestran `-`.
 
 ### `wispkit.subtree.tools`

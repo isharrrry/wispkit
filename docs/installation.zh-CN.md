@@ -1,0 +1,166 @@
+---
+type: Guide
+title: 安装与部署
+description: 如何构建、安装、验证、升级和卸载 Wispkit 的三类交付物（VS Code 扩展、独立 CLI、DSH 插件）
+tags: [installation, deployment, packaging, cli, vsix, dsh]
+status: stable
+---
+
+# 安装与部署
+
+[English](installation.md) | **中文** | [Español](installation.es.md)
+
+> 返回[仓库 README](../README.zh-CN.md) · [文档索引](index.zh-CN.md)
+
+Wispkit 从一个仓库产出三类交付物，它们共用同一套核心，但各自独立安装：
+
+| 交付物 | 发布产物 | 适用对象 | 一行安装 |
+|---|---|---|---|
+| VS Code 扩展 | `dist/wispkit-<version>.vsix` | VS Code `^1.71.0` | `code --install-extension .\dist\wispkit-0.2.20.vsix --force` |
+| 独立本地 Web / CLI | `dist/wispkit-cli-<version>.tgz` | Node `^22.22.2 \|\| ^24.15.0 \|\| >=26` | `npm install -g .\dist\wispkit-cli-0.2.20.tgz` |
+| DSH 插件 `wispkit-dsh` | `dist/wispkit-dsh-0.1.0.tgz` | DSH + `dsh-ide-code` API v2 | `dsh plugin --profile web add <路径>\dist\wispkit-dsh-0.1.0.tgz` |
+
+VS Code 扩展同时发布在 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=harrrry.wispkit)，扩展 ID 为 `harrrry.wispkit`。
+
+## 环境要求
+
+| 组件 | 要求 | 说明 |
+|---|---|---|
+| VS Code | `^1.71.0` | 真实 GUI 验收已在 Windows 的 1.151.1、1.137.0、1.71.2 上通过（各 21/21 步） |
+| Node.js / npm | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | 仅构建、测试与 CLI 的 `npm install -g` 需要；CLI 产物本身是自包含的 |
+| .NET | .NET 10 Windows Desktop 运行时 | 只有 XAML 视图的渲染器需要；其余 8 个编辑器没有原生依赖 |
+| DSH | DSH CLI + 暴露 `ideCode` API v2 的 `dsh-ide-code` | 只有 `wispkit-dsh` 插件需要；在 DSH 0.3.0-rc.5 与 `dsh-ide-code` 1.19.2（`feat/extension-api`）上验证过 |
+
+Windows 是开发与完整验收的平台。Linux/macOS 适配器有注入 IO 的单测/契约测试，但尚未在真实 Linux/macOS 主机上运行；见[已知限制](limitations.zh-CN.md)。
+
+## 构建发布产物
+
+从干净的检出开始：
+
+```powershell
+npm ci
+npm run compile          # out/node、out/web、out/extension.cjs、out/wispkit.cjs、out/dsh-plugin、out/wispkit-cli
+npm run package:all      # compile + VSIX + DSH 包 + CLI 包 → dist/
+```
+
+`npm run package:all` 是 `npm run compile && npm run package && npm run package:dsh && npm run package:cli` 的便捷别名。完成后 `dist/` 里恰好有三个文件：
+
+| 文件 | 包内文件数 | 本版本大小 |
+|---|---|---|
+| `wispkit-0.2.20.vsix` | 77（扩展清单、`out/`、`out/web/`、docs、XAML 渲染器） | 约 2.93 MB |
+| `wispkit-cli-0.2.20.tgz` | 28（`wispkit.cjs` + `web/` 25 个文件 + 清单 + README） | 约 1.5 MB |
+| `wispkit-dsh-0.1.0.tgz` | 11（Host/Client、纯逻辑 bundle、媒体、demo、清单、README） | 约 288 KB |
+
+单独构建某一种产物：`npm run package`（VSIX）、`npm run package:cli` 或 `npm run package:dsh`。`npm run verify` 运行与 CI 相同的自动化门禁，并把日志写到 `tests/artifacts/acceptance/after/`。
+
+## 安装 VS Code 扩展
+
+**从应用市场安装：**
+
+```bash
+code --install-extension harrrry.wispkit
+```
+
+**从本地 VSIX 安装**（先执行 `npm run package`）：
+
+```powershell
+code --install-extension .\dist\wispkit-0.2.20.vsix --force
+code --list-extensions | Select-String wispkit    # 验证：应输出 harrrry.wispkit
+```
+
+安装或升级后重载 VS Code 窗口。然后打开任意 `.md`、`.mmd`、`.png`、`.mp4`、`.html`、`.xaml`、`.txt`（通过 *Reopen Editor With… → Wispkit Read-Only Text*）、`.lnk` 或 `.exe`，或者点击活动栏的 Wispkit 图标使用自定义资源树与存储器视图。
+
+- **升级**：再次用 `--force` 安装新 VSIX（或由 Marketplace 更新），然后重载窗口。
+- **卸载**：`code --uninstall-extension harrrry.wispkit`。
+- **版本号**：上面构建出来的是 `0.2.20`；如果你改过 `package.json` 的版本号，替换成对应版本即可。
+
+## 安装独立本地 Web / CLI
+
+CLI 是自包含的 CommonJS bundle 加一个 `web/` 运行时目录；运行时不依赖仓库检出，也不需要 `node_modules`。
+
+**从 tarball 全局安装：**
+
+```powershell
+npm install -g .\dist\wispkit-cli-0.2.20.tgz
+wispkit --version        # wispkit 0.2.20
+wispkit --help
+```
+
+也可以直接安装从 GitHub Release 下载的 tarball：
+
+```powershell
+npm install -g .\wispkit-cli-0.2.20.tgz
+```
+
+**不全局安装的试用方式**（仓库内的暂存副本）：
+
+```powershell
+npm run build:cli
+node .\out\wispkit-cli\wispkit.cjs --help
+```
+
+**使用：**
+
+```powershell
+wispkit open .\README.zh-CN.md          # 启动本地服务并在浏览器打开此文件
+wispkit web --root . --port 0 --open    # 浏览目录树（随机回环端口）
+wispkit serve .\docs\architecture.zh-CN.md    # open 的别名
+```
+
+- `--view` 选择视图：`markdown | mermaid | image | video | html | xaml | readonly | binary | graph3d | subtree | compare | storage`。
+- `--root` 约束所有文件读写与系统打开（`realpath` + 根白名单）；`--host` 只接受回环地址；每个请求都需要会话 token（打印在 URL 中，也可用 `--token` 指定）。
+- 请保持 `wispkit.cjs` 与 `web/` 在同一目录——bundle 从自己旁边的 `web/` 读取页面资源。
+- **升级**：再次 `npm install -g .\dist\wispkit-cli-<新版本>.tgz`。
+- **卸载**：`npm uninstall -g wispkit-cli`。
+
+## 安装 DSH 插件（`wispkit-dsh`）
+
+插件通过 `dsh-ide-code` 的 `ideCode` API v2 注册只读 3D 图工具、命令、侧栏面板与资源管理器右键菜单。
+
+```powershell
+npm run package:dsh      # → dist/wispkit-dsh-0.1.0.tgz
+
+# 使用隔离的 DSH home，绝不触碰日常 profile
+$env:DSH_HOME = "$env:TEMP\dsh-wispkit-home"
+dsh plugin --profile web add <dsh-ide-code 仓库路径>          # 必须提供 ideCode v2 服务
+dsh plugin --profile web add <Wispkit 仓库>\dist\wispkit-dsh-0.1.0.tgz
+
+$env:WISPKIT_ROOTS = "<Wispkit 仓库>\tests\dsh\fixtures"
+dsh --profile web --host 127.0.0.1 --port 3101 --no-open
+```
+
+打开 `dsh` 输出的 URL，进入 IDE，点击活动栏的 Wispkit 入口（或在命令面板 / 资源管理器右键菜单执行「打开 Wispkit 3D 图」）。路由、安全边界与升级/卸载细节见 [`packages/wispkit-dsh/README.md`](../packages/wispkit-dsh/README.md)。
+
+- **自检**：`npm run test:dsh` → `23 passed, 0 failed`。
+- **卸载**：`dsh plugin --profile web remove wispkit-dsh`。
+
+## 验证安装
+
+| 宿主 | 命令 | 预期 |
+|---|---|---|
+| 包内容 | `node tools/acceptance/check-package.mjs` | 校验 VSIX 成员、11 文件 DSH tarball 与 28 文件 CLI tarball；输出 `package-check: OK` |
+| CLI 安装 | `node tools/acceptance/check-cli-install.mjs` | 把 tarball 安装到临时 npm 前缀，运行 `wispkit --version` / `--help`，启动 `wispkit web`，验证带 token 的首页返回 200、无 token 的 URL 返回 403 |
+| VS Code | `code --list-extensions`；重载窗口并打开 `.md` | 列出 `harrrry.wispkit`；进入 Wispkit Markdown 编辑器；扩展宿主无激活错误 |
+| DSH | `npm run test:dsh`；在 DSH 中打开 Wispkit 面板 | 自检 23/23；面板列出 `demo.md` / `demo.mmd`；点击文件打开带 canvas 的 3D 工具 |
+| 完整自动化门禁 | `npm run verify` | compile、typecheck、lint、check:arch、vitest、e2e、docs-check、DSH 自检、layout、package、package:dsh、package:cli、package-check 与 cli-install 全部通过 |
+
+真实宿主证据（真实 VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI、独立端可见 Edge、隔离可见 DSH + Windows UIA）在本地生成到 `tests/artifacts/acceptance/real-host/`，命令、截图与限制记录见[构建与验证](build-and-verify.zh-CN.md#真实宿主验收toolsacceptance第四轮)。`tests/artifacts/` 目录按设计被 git 忽略，也不进任何发布产物。
+
+## 常见问题排查
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `wispkit : command not found` / `不是内部或外部命令` | npm 全局前缀不在 `PATH`。查看 `npm config get prefix`，把其 bin 目录（Windows 是包含 `wispkit.cmd` 的前缀目录；POSIX 是 `<prefix>/bin`）加入 `PATH`，或直接调用生成的 `wispkit.cmd` / `wispkit`。安装后请新开一个终端 |
+| PowerShell 报 `wispkit.ps1 cannot be loaded` | 在 PowerShell 里用 `wispkit.cmd`，或在 cmd / Git Bash 里用 `wispkit`；这是 npm shim 的标准行为 |
+| 找不到 `code` 命令 | 在 VS Code 中运行 *Shell Command: Install 'code' command in PATH*，或用完整路径 `"C:\Program Files\Microsoft VS Code\bin\code.cmd"` 加相同参数 |
+| VS Code 提示 VSIX 不兼容 | Wispkit 要求 VS Code `^1.71.0`，用 `code --version` 检查；`--force` 只跳过版本检查，不能修复损坏的安装 |
+| XAML 视图只显示源码 | XAML 渲染器需要 Windows 与 .NET 10 Windows Desktop 运行时；其他平台或缺少运行时会显示文档化的源码降级 |
+| `.lnk` 保存提示仅 Windows 可用 | `.lnk` 改写使用 Windows 脚本宿主；非 Windows 宿主按设计返回明确错误 |
+| DSH 命令面板/面板里没有 Wispkit | 同一 profile 必须装有提供 `ideCode` API v2 的 `dsh-ide-code`；检查 `dsh plugin --profile web list`（或 profile 的 package.json）与 DSH 日志 |
+| 本地 Web 页面返回 403 | 缺少或错误的会话 token。打开 `wispkit web` / `wispkit open` 输出的完整 URL（带 `?token=…`），或统一使用 `--token` |
+| `npm run package:dsh`/`package:cli` 找不到 `dist` | 这些脚本会自动创建 `dist/`；如果你手动运行 `npm pack`，请先创建它 |
+
+## 已验证与未验证的边界
+
+- 本仓库已验证：三类产物的构建（`npm run package:all`）、包内容检查、CLI 全局安装到干净的临时 npm 前缀（含 version/help 与一次真实本地 Web 请求）、真实 VS Code GUI 1.151.1 / 1.137.0 / 1.71.2 激活、独立端可见 Edge 验收与隔离可见 DSH 验收（Windows）。
+- 这里没有验证：从本仓库发布到 VS Code Marketplace / npm registry、在隔离 profile 之外安装 DSH 插件、其它 DSH 版本或 Electron 桌面壳、真实 Linux/macOS 主机。见[已知限制](limitations.zh-CN.md)。

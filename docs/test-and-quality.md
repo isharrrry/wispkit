@@ -37,10 +37,10 @@ places is how a document starts lying about a command that changed.
 
 | # | Objective | Enforced by |
 | :--- | :--- | :--- |
-| **QO-1** | **Never modify VS Code itself.** No file outside this repository is patched, and no behaviour depends on a patch. | Nine `CustomEditorProvider` registrations and contributed views only; the deliverable is a VSIX that contains nothing but this extension |
-| **QO-2** | **Strict content security.** Nothing in a webview may load a remote resource or run inline script that is not nonced. | The Strict CSP of every webview page, asserted in the page tests |
-| **QO-3** | **Read-only means not loaded.** The read-only mode reads a byte budget and creates no text document. | The truncation and no-document assertions in the unit tests |
-| **QO-4** | **No third-party runtime dependency.** The extension host layer is plain TypeScript on the bundled Node. | The dependency list in the manifest; the only native prerequisite is the .NET runtime the XAML view needs |
+| **QO-1** | **Never modify VS Code itself.** No file outside this repository is patched, and no behaviour depends on a patch. | Nine `CustomEditorProvider` registrations and contributed views only; the VS Code deliverable is a VSIX containing this extension. The standalone CLI/Web bundle also ships in that VSIX; `packages/wispkit-dsh/` is a separate release package (source in `src/adapters/inbound/dsh/`) |
+| **QO-2** | **Strict content security outside the documented HTML exception.** Nothing in a Markdown / XAML / read-only / 3D / subtree / compare / shell page may load a remote resource or run inline script that is not nonced; the HTML view and the standalone HTML page deliberately use the relaxed policy because browsing HTML requires the page's own scripts. | The Strict CSP of each such page, asserted in page tests; the standalone HTTP layer applies the same strict policy plus `connect-src 'self'`. The HTML exception is recorded in §10 / limitations |
+| **QO-3** | **Read-only means not loaded in VS Code.** The VS Code read-only mode reads a byte budget and creates no text document. The standalone read-only page only promises a truncated preview: its current port reads the file and then truncates. | Truncation and no-document assertions in the VS Code unit tests; the standalone reader is not claimed to be prefix-IO |
+| **QO-4** | **The VS Code bundle adds no third-party runtime package; the standalone bundle inlines its declared runtime dependencies.** The VS Code host layer is plain TypeScript on the bundled Node. The standalone CLI/Web tool declares `markdown-it`, `diff` and `mermaid` as runtime dependencies and bundles them into `out/wispkit.cjs`; the only native prerequisite is the .NET runtime the XAML view needs. | The dependency list in the manifest; `out/extension.cjs` keeps only `vscode` external; the three runtime packages are self-contained in `out/wispkit.cjs` |
 | **QO-5** | **Platform floor is a contract.** Nothing may use an API newer than the declared `engines.vscode` floor. | Compilation against the floor's type definitions; a newer API fails to compile |
 | **QO-6** | **Honest labels.** Anything unverified is written down as unverified. | The residual list in §10, `limitations.md`, and the Known limitations in the README |
 
@@ -51,16 +51,19 @@ is.
 
 | Level | Exercises | Can prove | Cannot see |
 | :--- | :--- | :--- | :--- |
-| **T1 — Pure logic** | Logic through mocha in plain Node. Anything touching the editor API is kept in a separate file so that the rest can be tested without an instance. | HTML generation, CSP text, tree building, link resolution, configuration parsing, formatting, highlighting | Real rendering; whether the CSP actually blocks anything; whether a third-party script runs |
+| **T1 — Pure logic / unit** | Logic and adapters through **vitest 3.2.4** in plain Node (jsdom for the front-end-facing cases). Anything touching the editor API is kept behind an adapter / port so the rest can be tested without an instance; fake `vscode` objects live in `tests/helpers`. | HTML generation, CSP text, tree building, link resolution, configuration parsing, formatting, highlighting, application use cases, HTTP routing/auth/path guard, storage parsers | Real VS Code rendering; whether the CSP actually blocks anything; whether a third-party script runs; real Chromium layout |
 | **T2 — Front-end output** | The generated webview pages inspected as data | That a page contains the elements, nonces and attributes it should | Whether the browser does anything sensible with them |
 | **T3 — Real-machine probe** | A temporary self-test extension inside a real VS Code window, with a configurable wait and page-level injections | Real rendering, whether the CSP lets things through, whether contributed scripts actually run, gesture and layout behaviour | Anything the probe does not instrument; it is not run on every change |
 | **T4 — Sample replay** | The `demo/R<n>-*` fixtures opened by hand or by probe | That a documented scenario still behaves as documented | Scenarios with no fixture |
 | **T5 — Consistency** | Cross-language and link checks over the documentation set | That the three language versions stay equivalent and that no link dangles | Whether the content is true |
 | **T6 — CI** | A clean checkout on one runner | That the gate is reproducible from scratch | Platform behaviour on runners that are not used |
+| **T7 — Standalone browser E2E** | `out/wispkit.cjs web` on a loopback random port plus real system Edge (headless) controlled by `playwright-core` | Real browser rendering of the listed standalone stages: shell, file tree, Markdown body/toolbar, API-level save, image decode (`naturalWidth > 0`), read-only text, 3D canvas created, Mermaid library loaded, **subtree table rendered with real rows (`rows > 0`)**, **resource-tree full `addGroup → rename → export → import → remove` via `/api/resource-tree`** (and the following export no longer contains the imported node), and a **real `emulateMedia({ colorScheme: 'dark' })` theme response**. `/favicon.ico` is fulfilled with HTTP 204 by a Playwright route; the script logs the list of any 404 response URLs (none in this run) and asserts that every non-favicon console / page error is 0 | VS Code webviews; video playback UI, HTML happy path, XAML, binary pages, compare UI, the `.lnk` save form, system terminal, storage device list; custom tool execution is disabled in the standalone host; security attacks (path escape, reserved-directory and symlink writes, body limit, Mermaid injection) are tested at the contract level rather than through this browser suite; anything not asserted by the 11 stages |
 
-The decisive blind spot: **T1 runs in jsdom, which neither enforces CSP nor loads third-party
-scripts.** Any claim about security policy or contributed scripts must therefore reach T3, or be
-labelled unverified. This is the single most important boundary in the whole table.
+The decisive blind spot: **T1 runs in Node / jsdom, which neither enforces CSP nor loads third-party
+scripts.** Any claim about security policy or contributed scripts must therefore reach T3 (or a
+dedicated test of the standalone HTTP boundary), or be labelled unverified. T7 proves real-browser
+behaviour only for the stages it asserts; it is not a security-policy test. This is the single most
+important boundary in the whole table.
 
 ## 4. What counts as evidence
 
@@ -88,7 +91,8 @@ test is reviewed against that sentence.
 1. Every requirement in `requirements.md` reaches at least one level in §3, and the coverage is named
    in §7.
 2. Every claim about a webview — rendering, content security, contributed scripts, gestures — is
-   either exercised at T3 or registered in §10 as unverified. A T1 result alone never suffices.
+   either exercised at T3 (VS Code) / T7 (the listed standalone stages) or registered in §10 / the
+   limitations page as unverified. A T1 result alone never suffices.
 3. Every documented scenario has a `demo/R<n>-*` fixture it can be replayed against, or is marked as
    having none.
 4. Every parser of external input (configuration files, tool placeholders, JSON on disk) has a
@@ -106,9 +110,10 @@ repository has been burned by.
 | :--- | :--- | :--- |
 | Node.js | The range accepted by the test stack, lowest supported version pinned in CI | The floor is set by the DOM implementation used in the tests, not by the extension itself |
 | VS Code | The declared `engines.vscode` floor | Measured on a newer version during real-machine verification; both are recorded in `build-and-verify.md` |
-| .NET | **10 Windows Desktop runtime**, XAML view only | Framework-dependent renderer; the other six views need nothing native |
+| .NET | **10 Windows Desktop runtime**, XAML view only | Framework-dependent renderer; the other eight views need nothing native |
 | CI runner | Windows, on purpose | Several test contracts assert Windows path semantics, so a POSIX runner fails them even though the extension itself is cross-platform |
-| Gate order | Install, lint, compile, test — fixed | Lint runs before test because the test command compiles again; a lint failure discovered afterwards is reported as a test failure |
+| Gate order | Install, lint, typecheck, check:arch, compile, test — fixed | Lint / typecheck / check:arch run before test because the test command compiles again; a failure discovered afterwards would be reported as a test failure |
+| Browser (E2E only) | System Microsoft Edge + `playwright-core` headless | Not part of CI or of the main gate; `npm run test:e2e` was run manually on Windows in this pass |
 
 `build-and-verify.md` owns the exact versions and command bodies. This table records only what the
 quality argument depends on.
@@ -135,9 +140,11 @@ This table maps by name so that numbers do not have to be copied into a second d
 | In-place paragraph editing in the Markdown view | R15 | T1, T3 | real-window probe; no fixture directory |
 | In-document find in the Markdown view | R16 | T1, T2, T3 | real-window probe; no fixture directory |
 | Body zoom in the Markdown view | R17 | T1, T3 | real-window probe; no fixture directory |
-| Localised extension surface and pages | R18 | T1, T5 | the manifest bundles and `src/i18n/messages`; `localizationCoverage.test.ts` |
+| Localised extension surface and pages | R18 | T1, T5 | the manifest bundles and `src/application/shared/i18n/messages`; `localizationCoverage.test.ts` |
 | Content security policy | cross-cutting | T1, T2, T3 | asserted in the page tests; verified on a real window |
 | Documentation equivalence | cross-cutting | T5 | this documentation set |
+| Standalone local Web / CLI host (post-refactor, outside the `R` numbering) | — | T1, T2, T7 | `tests/contract/http/router.test.ts`, `tests/unit/adapters/inbound/{cli,http}/**`, `tests/unit/application/standalone/**`, `tests/e2e/standalone.e2e.mjs` + `tests/e2e/artifacts/`; capability matrix in [Architecture](architecture.md#host-capability-matrix-implementation-and-verification-status) |
+| DSH plugin `wispkit-dsh` — 3D tool only (separate package, outside the `R` numbering) | — | T1 self-test + isolated real-DSH probe | `tests/dsh/selftest.mjs` (23/23), `tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` (16/16), `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json` (16/16, upstream `dsh-ide-code` API probe); not in the VSIX |
 
 Two numbering exceptions are deliberate and must survive any rewrite of this table: **`R7` is retired
 and appears nowhere** — it was vacated rather than reassigned when the capability it had been
@@ -149,9 +156,10 @@ protects does not belong in the suite.
 
 ## 8. Entry and exit criteria
 
-**Entry.** Dependencies installed from the committed lockfile, and the build produced from the
-current sources. The tests run against built output, so a forgotten rebuild quietly tests yesterday's
-code.
+**Entry.** Dependencies installed from the committed lockfile. vitest transpiles and runs the
+TypeScript test sources directly, so `npm test` always tests the current sources; the compile inside
+it still regenerates the webview bundles and both CJS entry bundles, which is what the E2E, self-test
+and packaging evidence relies on.
 
 **Exit.** Every step, in this order, no short-circuit:
 
@@ -159,8 +167,15 @@ code.
 | :--- | :--- | :--- |
 | 1 | Install from the lockfile | It completes without changing the lockfile |
 | 2 | Lint | Exit zero |
-| 3 | Compile | Both stages succeed; the front-end bundles are regenerated |
-| 4 | Test | Zero failures, and the reported case total matches §9 |
+| 3 | Typecheck | `npm run typecheck` exits zero: both `tsc --noEmit` (src) and `tsc -p tsconfig.tests.json` (tests) pass |
+| 4 | Architecture check | `depcruise src` exits zero with no violation or cycle |
+| 5 | Compile | Both stages succeed; 12 webview bundles, `out/extension.cjs`, `out/wispkit.cjs` and `out/web/mermaid-lib.js` are produced |
+| 6 | Test | Zero failures, and the reported case total matches §9 |
+
+`npm run test:e2e`, `node tests/dsh/selftest.mjs` and `node tools/docs-check.mjs` are
+recorded checks outside the six-step CI gate. `npm run typecheck:tests` is the standalone alias of
+the tests half of step 3 and also exits 0; test type errors are no longer a side channel but fail
+the main gate.
 
 **No conditional passing.** A failing gate is reported as failed with the step and the counted line.
 There is no retry-until-green step, and a known-unstable test is a defect in §10.
@@ -172,30 +187,43 @@ Recording rules:
 1. A number must be recomputable from a written command on a written environment. Otherwise it is
    removed rather than qualified.
 2. A record carries the date, the runtime version and the counted output line.
-3. When a number changes, the document that owns it changes in the same commit.
+3. When a number changes, the document that owns it changes in the same change.
 
-Recorded **2026-11-09** on Node **v24.16.0**, package version **0.2.20**:
+Recorded **2026-12-26** on Windows, Node **v24.24.0**, npm **11.21.3**, package version **0.2.20**
+(final sync after the standalone security hardening, the strengthened E2E and the DSH probe updates;
+all rows were re-measured in this working tree):
 
 | Measurement | Command | Result |
 | :--- | :--- | :--- |
-| Lint | `npm run lint` | Exit zero, no findings |
-| Cases | `npm test` | **1225 passing**, 0 failing, 10 s wall clock |
-| Test files | Counted in the source tree | **75 test files** |
-| Platform | — | Windows, local development machine |
-| VSIX contents | `npm run package` | **198 files, 1.92 MB** (`wispkit-0.2.20.vsix`, 198 archive entries) |
-| Interface message keys | Counted in `src/i18n/messages` after merging the eight domain tables | **956 keys**, shipped in the English and Spanish tables |
+| Lint | `npm run lint` | Exit 0: **0 errors, 6 warnings** (`curly`, in tests) |
+| Typecheck | `npm run typecheck` (`tsc --noEmit && tsc -p tsconfig.tests.json`) | Exit 0, no output: both the `src/**` pass and the `tests/**` pass are clean |
+| Test typings | `npm run typecheck:tests` (`tsc -p tsconfig.tests.json`) | Exit 0: the historical fixture errors (363 at the Phase B snapshot) are repaired to **0**; the same check is now the second half of `npm run typecheck` |
+| Architecture | `npm run check:arch` | Exit 0: `✔ no dependency violations found (227 modules, 686 dependencies cruised)` |
+| Cases | `npm test` / `npx vitest run --reporter=json` | **1,647 passing**, 0 failing, **144 test files passed of 144**; JSON assertions 1,647 passed / 0 failed |
+| Test files | Counted in `tests/**/*.test.ts` | **144 test files** (139 unit + 5 contract) |
+| Test mix | Same JSON report by directory | application 30 / 192; adapters 28 / 168; ui 7 / 32; composition 2 / 10; regression 72 / 1,201; contract 5 / 44 |
+| Platform | — | Windows, local development machine (the CI runner is Node 22.22.2; this pass ran on Node 24.24.0) |
+| VSIX contents | `npm run package` → `dist/wispkit-0.2.20.vsix` | **77 archive files, 2.93 MB** (`DONE Packaged: … (77 files, 2.93 MB)`); `out/` holds 27 files: `extension.cjs`, `wispkit.cjs` and 25 browser/static files under `out/web/`; `docs/` 33, `tools/` 5, `resources/` 1; `packages/`, `media/`, `tests/`, `src/` and `tsconfig.tests.json` are excluded |
+| CLI / DSH packages | `node tools/acceptance/check-package.mjs` | `wispkit-cli-0.2.20.tgz` **28 files / about 1.5 MB** (`wispkit.cjs` + 25 files under `web/` + manifest + README); `wispkit-dsh-0.1.0.tgz` **11 files / about 288 KB**; `dist/` holds exactly three artifacts; `check-cli-install.mjs` verifies temp-prefix global install, `--version`/`--help` and the `wispkit web` shell/auth smoke |
+| Interface message keys | Counted on compiled `out/node/application/shared/i18n/messages/index.js` | **958 keys in EN and 958 in ES**, identical key sets; manifest bundles 92 keys each |
+| Standalone E2E | `npm run test:e2e` | Exit 0, `E2E 全部通过 ✓`, 11 stages, 6 screenshots refreshed (this rerun: `http://127.0.0.1:<port>/?token=e2e-token`); output includes `404 URL 列表: (无)` and `控制台非 favicon 错误数: 0` — `/favicon.ico` is fulfilled with 204, any 404 response URL would be logged (none here), and every non-favicon console/page error is asserted to be 0; subtree real rows (`rows > 0`), resource-tree full round-trip and `emulateMedia` theme response are asserted |
+| Standalone security hardening | `npm test` (`tests/contract/http/security.test.ts`, 19 cases) + source review of `router.ts` / `handlers/message.ts` / `handlers/view.ts` / `ui/standalone/shell.ts` | 19 contract cases: `delete` absolute/`../` escape rejected with file intact; `rename` names with `../` or absolute path rejected; `moveTo` / `drop` / `cut` / `copy` outside-root sources rejected; system open outside root rejected; a `tools.json` written under the root plus a `label`/`command` request is still refused with nothing executed; `saveText` through a root-internal file symlink pointing outside is rejected; `newFile` with a symlink target is rejected; `saveText` / `newFile` into reserved `.wispkit` are rejected; `newFile` / `newFolder` create `root/dir1` and `root/dir1/child` inside the root; an outside-root directory is rejected; `/view` outside root is rejected; an in-root image loads while an outside-root image is rejected; `</script>` and `<img>` are escaped on the Mermaid page. All `subtree.fileAction` sources/targets, `saveText` / `newFile` / `newFolder` parents, `graph3d.refresh` `filePath`, the `systemTerminal` folder and local `openExternal` / `copyPathToClipboard` paths go through `realpath` + root checks; entry names reject separators / `..` / absolute paths / NUL; writes refuse symbolic-link targets; `newFile` / `newFolder` refuse existing targets; JSON body cap 2 MiB → 413; **standalone custom tool execution is disabled** — `wispkit.subtree.tool` always returns `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。` and no tools configuration is read or process launched. Not a formal external security audit; browser E2E does not launch attacks |
+| Standalone `.lnk` save | `npm test` (`tests/unit/adapters/inbound/http/binary-save.test.ts`, 5 cases) + Windows real-machine smoke | Unit: non-Windows clear error (`只有 Windows`), outside-root rejection, malformed bytes, Windows success where `ShortcutWriter` receives the target-path edit, and no-change `info` without calling the writer. Windows smoke: a temporary `.lnk` TargetPath changed from `notepad` to `calc` and read back successfully. Reuses `PowerShellShortcutWriter` / `diffShortcutEdits`; the path goes through the root `realpath` whitelist. Not exercised by the browser E2E |
+| DSH plugin | `node tests/dsh/selftest.mjs`; `tests/artifacts/acceptance/dsh/legacy-verify-v2/` probes | Self-test **23 passed, 0 failed**; real isolated DSH + Edge v2 summary **16/16**, console errors 0; upstream editable probe **16/16** |
+| Documentation | `node tools/docs-check.mjs` | `docs-check: OK (29 docs, 9 topics x 3 languages)` |
 
-**A discrepancy this record originally found, now resolved.** `build-and-verify.md` stated
-**57 test files / 952 cases**, numbers that predated the 3D, resource-tree and in-place-editing work.
-It was brought to the counts above in the same change that added this file.
+**A discrepancy this record originally found, now resolved.** An earlier version of this file
+recorded 75 files / 1,225 cases and a 198-file / 1.92 MB VSIX. Those numbers were true for the
+pre-refactor mocha build; the refactor moved the suite to vitest and changed both the bundle layout
+and the documentation set. The rows above replace them and are the current record.
 
 **Coverage is a test, not a review habit.** Localisation is the case that made this concrete: a
 string that is never extracted compiles, lints and passes every behavioural test, so the gate has to
 inspect the source rather than wait for someone to notice. `localizationCoverage.test.ts` walks the
 `t(` call sites in `src/` and `media/` and fails when a key is absent from the English or the
 Spanish table, and compares the key sets of `package.nls.json`, `package.nls.zh-cn.json` and
-`package.nls.es.json`. It sits inside step 4, so an untranslated string fails the same gate as a
-broken behaviour.
+`package.nls.es.json`. It now lives at `tests/unit/regression/i18n/localizationCoverage.test.ts`
+and sits inside step 6, so an untranslated string fails the same gate as a broken behaviour.
 
 ## 10. Defects and residual issues
 
@@ -214,6 +242,10 @@ Open residual issues:
 | R-3 | The XAML renderer is a static snapshot with no data context and no message loop; a blank Blazor host is correct, not a failure | Serious | Accepted — documented as a limitation, not a defect |
 | R-4 | The CI runner is Windows only; POSIX behaviour has no automated evidence | Serious | Accepted — recorded as a risk in §11 |
 | R-5 | Real-machine probes are not part of the gate; they are run when a webview change needs them | Serious | Accepted — T3 is a deliberate manual act, not an automatic one |
+| R-6 | In the fourth round the refactored CJS bundle (`out/extension.cjs`) was installed in real VS Code 1.151.1 / 1.137.0 / 1.71.2 GUIs, opened all 9 custom editors + 2 views and verified readonly mode (`tools/acceptance/vscode-gui.mjs`, 21/21 steps each); deep interactions such as edit-save / drawio / drag and drop are still not clicked item by item | Serious | Mostly closed — evidence in `tests/artifacts/acceptance/real-host/vscode-*`; remaining deep-interaction boundaries in [Known limitations](limitations.md) |
+| R-7 | `npm run typecheck:tests` used to be non-zero on historical fixture typing (363 at the Phase B snapshot) | General | Closed — repaired to 0 without relaxing strictness; `typecheck` now runs both `tsc --noEmit` and `tsc -p tsconfig.tests.json`, and both exit 0 |
+| R-8 | The new hosts widen the attack surface: the standalone server accepts a bearer token over loopback (no TLS), the HTML view allows page scripts, `.lnk` save invokes the Windows scripting host, and DSH reads files under `WISPKIT_ROOTS` | Serious | Hardened: every server-touched path is `realpath` + root checked (all subtree file actions, save/new parents, `/view`, `graph3d.refresh`, `systemTerminal` folder, compare, local `openExternal` / `copyPathToClipboard`); rename/new names reject separators / `..` / absolute / NUL; writes refuse symbolic-link targets; the server-reserved `.wispkit` directory rejects user file writes; `newFile` / `newFolder` refuse existing targets; JSON bodies capped at 2 MiB → 413; Mermaid title/source escaped against `</script>` / HTML injection; **standalone custom tool execution is refused outright** (`wispkit.subtree.tool` returns an error; no tools file is read, no process is launched); DSH `/wispkit/api/list?root` validates the root and refuses symlink / junction escapes. 19 security contract cases plus `.lnk` save, token, Range, path-guard and router tests cover these. Not covered: the HTML page is still relaxed same-origin CSP with no iframe sandbox — open only trusted HTML and never expose the token; a hostile local process can use a stolen token; **locally pre-planted NTFS hard links are not stopped by `realpath` / `lstat`** — an in-root hard link shares the outside file's inode, so a `saveText` overwrite also changes the outside content; creating such a link needs local filesystem write access, remote HTML/API cannot create it, and this is registered as a non-blocking boundary; a theoretical `lstat` → write TOCTOU race also remains; no formal independent security audit |
+| R-9 | Linux / macOS adapters (storage probes, system opener, terminal launcher, path semantics) are driven by injected IO in tests only; no real Linux / macOS host was exercised | Serious | Accepted — recorded as unverified; CI stays Windows-only |
 
 R-3 and R-4 also appear in the Known limitations of the README and in `limitations.md`. When these
 lists disagree, the stricter statement is authoritative until one of them is corrected.
@@ -228,6 +260,11 @@ lists disagree, the stricter statement is authoritative until one of them is cor
 | A webview cannot reverse-map its own resource URLs to paths | Host and webview can disagree about which element is meant | The host re-reads the path from the document text; images get an extra attribute cross-check | Media identified only by index and kind, so a stale page can mis-target |
 | Documentation counts drift | Readers trust stale figures | The recording rules in §9 | Depends on change discipline; R-1 shows it can slip |
 | A fixture is treated as a test | "It works in the demo" replaces an assertion | Every scenario has a `demo/R<n>-*` fixture *and* a test where testable | Manual replay is still manual |
+| The refactored dual-format bundles behave differently from the sources | VS Code or the CLI fails at activation even though vitest is green | `npm run compile`, Node `require('./out/extension.cjs')` with a `vscode` stub, `node out/wispkit.cjs --help`, `npm run test:e2e`, and VSIX archive inspection of both `.cjs` files | No real VS Code activation and no real Node 18 run yet; `target: node18` compatibility with the VS Code 1.71 host is a static inference, not a measurement |
+| Standalone runtime dependencies drift | `out/wispkit.cjs` breaks on a machine with no `node_modules` when esbuild stops inlining a dependency | Dependencies are declared in `package.json` (`markdown-it`, `diff`, `mermaid`) and bundled by esbuild; CLI smoke + E2E launch the bundle from the repository where `node_modules` exists, so self-containment is inferred from the bundle config, not from a clean-machine run | No clean global install / `npm pack` run on a machine without the repository |
+| New hosts lack real-machine coverage for most views | A standalone or DSH path looks complete in unit tests but was never drawn or clicked | Only the listed E2E / DSH artefacts are called verified; the capability matrix marks every other cell as basic, not implemented or not verified | Browser-only interactions of video, HTML, XAML, binary pages, compare and storage device lists; DSH command palette UI / context menu / native shortcuts |
+| Standalone shortcut rewrite misbehaves | A save silently does nothing, escapes the root, or behaves as if it worked on non-Windows | Reuses the VS Code `diffShortcutEdits` / `PowerShellShortcutWriter`; five unit cases pin the non-Windows error, root escape rejection, malformed bytes, Windows success and no-change info; a Windows real-machine smoke changed a temporary `.lnk` target from `notepad` to `calc` and read it back | No browser-E2E click-through of the form; the non-Windows refusal is unit-tested only; the writer needs the Windows scripting host and was not run on another Windows version |
+| Standalone hardening regresses or is bypassed | Path escape, reserved-directory tampering, symlink write escape, request-body flood or script injection through the Mermaid page returns | All server-touched paths share the `realpath` + root checks; 19 security contract cases pin subtree path escapes, `/view` escape, tool refusal with a planted `tools.json` request, `.wispkit` reserved-directory writes, symbolic-link writes, outside-root creation and `</script>` / `<img>` escaping; writes refuse symlinks; tools are not executed in the standalone host at all; request bodies are capped at 2 MiB with HTTP 413 in `router.ts`; the HTML view remains behind the explicit trusted-content warning | The HTML page still runs with relaxed same-origin CSP and no iframe sandbox, so a trusted-content mistake is not contained by the server; the E2E asserts no non-favicon errors and logs 404 URLs but is not a penetration test; no independent security audit or fuzzing; locally pre-planted NTFS hard links (same inode as an outside file, so overwriting the in-root name changes outside content; requires local write access, remote cannot create) and theoretical `lstat` → write TOCTOU are accepted non-blocking residuals recorded in limitations item 36; `systemTerminal` still launches the OS terminal via `processRunner` (root-checked folder, 15 s launch timeout) and was not exercised by E2E |
 
 ## 12. Change protocol
 

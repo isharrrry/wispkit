@@ -1,4 +1,0 @@
-{
-	"require": "./out/test/setup.js",
-	"spec": "out/test/**/*.test.js"
-}
