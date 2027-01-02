@@ -271,7 +271,7 @@ export function createWispkitHandler(ctx: unknown, options: WispkitHostOptions =
 		fallbackRoot: canonicalDemoRoot,
 	};
 	const router = createRouter(deps);
-	return async (req: IncomingMessage, res: import('node:http').ServerResponse): Promise<void> => {
+	const handle = async (req: IncomingMessage, res: import('node:http').ServerResponse): Promise<void> => {
 		const original = req.url ?? '/';
 		const parsed = new URL(original, 'http://127.0.0.1');
 		// 归一化后的路径必须仍在本前缀下（挡住 /wispkit/../api/... 这类穿越到其他路由的请求）。
@@ -296,7 +296,7 @@ export function createWispkitHandler(ctx: unknown, options: WispkitHostOptions =
 				ok: true,
 				name: 'wispkit-dsh',
 				base: '/wispkit',
-				endpoints: ['/wispkit/view', '/wispkit/file', '/wispkit/api/health', '/wispkit/api/resource-tree', '/wispkit/api/storage'],
+				endpoints: ['/wispkit/view', '/wispkit/file', '/wispkit/api/health', '/wispkit/api/resource-tree', '/wispkit/api/storage', '/wispkit/api/integrations/convert'],
 			}));
 			req.url = original;
 			return;
@@ -308,10 +308,12 @@ export function createWispkitHandler(ctx: unknown, options: WispkitHostOptions =
 			req.url = original;
 		}
 	};
+	return Object.assign(handle, { dispose: router.dispose });
 }
 
 export function registerRoutes(ctx: { effect: (fn: () => unknown, label?: string) => unknown; webServer: { register: (route: unknown) => unknown } }, options: WispkitHostOptions = {}): void {
 	const handler = createWispkitHandler(ctx, options);
+	ctx.effect(() => handler.dispose, 'wispkit-dsh: analysis sessions');
 	ctx.effect(() => ctx.webServer.register({
 		kind: 'prefix',
 		path: '/wispkit',

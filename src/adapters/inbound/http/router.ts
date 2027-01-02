@@ -201,6 +201,10 @@ export function createRouter(deps: RouterDeps) {
 				}
 				const filePath = await resolveAllowedPath(deps.runtime, roots, body.path);
 				const root = rootContaining(deps.runtime, roots, filePath)!;
+				if (root === deps.fallbackRoot) {
+					writeResponse(res, jsonResponse(403, { error: '演示工作区为只读' }));
+					return;
+				}
 				const controller = new AbortController();
 				res.once('close', () => controller.abort());
 				try {
@@ -339,7 +343,7 @@ export function createRouter(deps: RouterDeps) {
 				if (kind === 'treemd' || kind === 'drawcode' || kind === 'flowscope' || kind === 'convert') {
 					try {
 						const root = rootContaining(deps.runtime, roots, allowedPath)!;
-						const route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: false, baseDir });
+						const route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: root === deps.fallbackRoot, baseDir });
 						const headers: Record<string, string> = { Location: prefixed(ctx, route), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 						if (queryToken === deps.config.token && queryToken && !deps.authorize) {
 							headers['Set-Cookie'] = `wispkit_token=${deps.config.token}; Path=/; HttpOnly; SameSite=Strict`;

@@ -45,14 +45,14 @@ action.onchange=update;update();
 $('stop').onclick=()=>controller?.abort();
 $('task').onsubmit=async event=>{
  event.preventDefault();if(controller)return;
- controller=new AbortController();$('run').disabled=action.disabled=true;$('stop').hidden=progress.hidden=false;result.className='';result.textContent='正在处理…';
+ window.__wispkitBusy=true;controller=new AbortController();$('run').disabled=action.disabled=true;$('stop').hidden=progress.hidden=false;result.className='';result.textContent='正在处理…';
  try{
   const response=await fetch('convert',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({action:action.value,output:$('destination').hidden?'':$('out').value.trim(),profile:$('style').hidden?'':$('profile').value.trim()})});
   const data=await response.json();if(!response.ok)throw Error(data.error||'操作失败');
   result.textContent=['已完成',...data.outputs,...data.warnings.map(w=>'提示：'+w)].join('\\n');
   if(data.outputs.length&&window.parent!==window)window.parent.postMessage({source:'wispkit-dsh',type:'filesChanged'},location.origin);
  }catch(error){result.className='error';result.textContent=error.name==='AbortError'?'已请求取消，请检查是否存在已生成的文件。':error.message;}
- finally{controller=null;$('run').disabled=action.disabled=false;$('stop').hidden=progress.hidden=true;}
+ finally{window.__wispkitBusy=false;controller=null;$('run').disabled=action.disabled=false;$('stop').hidden=progress.hidden=true;}
 };
 </script></body></html>`;
 }

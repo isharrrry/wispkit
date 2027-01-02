@@ -111,6 +111,7 @@ export async function buildDiagram({ filePath, root, output, signal }) {
 	const dest = output ? resolve(root, output) : folder ? join(input, `${basename(input)}.drawio`) : `${input}.drawio`;
 	if (!dest.toLowerCase().endsWith('.drawio') || basename(dest).includes(':')) throw Error('Drawcode: 指定 .drawio 输出文件');
 	const target = within(base, join(await realpath(dirname(dest)), basename(dest)));
+	if (/(?:^|[\\/])\.(?:git|wispkit|wispkitview)(?:[\\/]|$)/i.test(target)) throw Error('Drawcode: 不允许输出到元数据目录');
 	const sources = [];
 	let bytes = 0;
 	async function collect(path) {
