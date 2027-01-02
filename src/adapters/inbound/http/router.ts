@@ -1,4 +1,6 @@
 import type { IncomingMessage } from 'node:http';
+import { join } from 'node:path';
+import { conversionParams, convertIntegration, integrationSessions } from './integrations.js';
 import { FileAccessError, isInside, type StandaloneHttpConfig, type StandaloneRuntime } from '../../../application/standalone/index.js';
 import { authorizeRequest } from './middleware/auth.js';
 import { resolveAllowedPath } from './middleware/path-guard.js';
@@ -11,7 +13,7 @@ import { handleTree } from './handlers/tree.js';
 import { handleWispkitView } from './handlers/wispkit-view.js';
 import { renderAndroidShellPage, renderShellPage, renderViewErrorPage, renderViewForKind } from './handlers/view.js';
 import { presentError } from './presenters.js';
-import { jsonResponse, textResponse, type HttpContext, type HttpResponse } from './types.js';
+import { jsonResponse, prefixed, textResponse, type HttpContext, type HttpResponse } from './types.js';
 import { ResolveView } from '../../../application/standalone/index.js';
 
 export interface RouterDeps {
@@ -150,11 +152,13 @@ async function selectRealRoot(
 	return roots[0] ?? deps.realRoot;
 }
 
-export function createRouter(deps: RouterDeps): (req: IncomingMessage, res: import('node:http').ServerResponse) => Promise<void> {
+export function createRouter(deps: RouterDeps) {
 	const state: MessageState = deps.state ?? { clipboard: undefined, compareRoots: {} };
 	const resolveView = new ResolveView();
+	const sessions = integrationSessions();
+	const baseDir = join(deps.config.mediaRoot, '..', 'integrations');
 
-	return async (req, res) => {
+	const handle = async (req: IncomingMessage, res: import('node:http').ServerResponse) => {
 		try {
 			const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
 			const query = url.searchParams;
@@ -183,6 +187,30 @@ export function createRouter(deps: RouterDeps): (req: IncomingMessage, res: impo
 				realRoot,
 				roots,
 			};
+
+			if (url.pathname.startsWith('/integrations/')) {
+				await sessions.dispatch(req, res, url, roots);
+				return;
+			}
+
+			if (ctx.method === 'POST' && url.pathname === '/api/integrations/convert') {
+				const body = await readJsonBody(req);
+				if (!body || typeof body.path !== 'string') {
+					writeResponse(res, jsonResponse(400, { error: '缺少 path' }));
+					return;
+				}
+				const filePath = await resolveAllowedPath(deps.runtime, roots, body.path);
+				const root = rootContaining(deps.runtime, roots, filePath)!;
+				const controller = new AbortController();
+				res.once('close', () => controller.abort());
+				try {
+					const result = await convertIntegration({ filePath, root, baseDir, ...conversionParams(body), signal: controller.signal });
+					writeResponse(res, jsonResponse(200, result));
+				} catch (error) {
+					writeResponse(res, jsonResponse(400, { error: error instanceof Error ? error.message : String(error) }));
+				}
+				return;
+			}
 
 			if (ctx.method === 'GET' && url.pathname === '/api/health') {
 				const usingFallbackRoot = deps.fallbackRoot !== undefined && realRoot === deps.fallbackRoot && roots.length === 1;
@@ -308,6 +336,20 @@ export function createRouter(deps: RouterDeps): (req: IncomingMessage, res: impo
 				}
 				const view = query.get('view') ?? deps.config.requestedView;
 				const kind = resolveView.execute(view ?? undefined, allowedPath, isDirectory);
+				if (kind === 'treemd' || kind === 'drawcode' || kind === 'flowscope' || kind === 'convert') {
+					try {
+						const root = rootContaining(deps.runtime, roots, allowedPath)!;
+						const route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: false, baseDir });
+						const headers: Record<string, string> = { Location: prefixed(ctx, route), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+						if (queryToken === deps.config.token && queryToken && !deps.authorize) {
+							headers['Set-Cookie'] = `wispkit_token=${deps.config.token}; Path=/; HttpOnly; SameSite=Strict`;
+						}
+						res.writeHead(303, headers).end();
+					} catch (error) {
+						writeResponse(res, renderViewErrorPage(ctx, 422, error instanceof Error ? error.message : String(error)));
+					}
+					return;
+				}
 				writeResponse(res, await renderViewForKind(kind, ctx, allowedPath));
 				return;
 			}
@@ -328,6 +370,7 @@ export function createRouter(deps: RouterDeps): (req: IncomingMessage, res: impo
 
 			writeResponse(res, textResponse(404, 'Not Found'));
 		} catch (error) {
+			if (res.headersSent) { res.destroy(); return; }
 			if (error instanceof BodyTooLargeError) {
 				writeResponse(res, jsonResponse(413, { error: error.message }));
 				return;
@@ -339,6 +382,7 @@ export function createRouter(deps: RouterDeps): (req: IncomingMessage, res: impo
 			writeResponse(res, presentError(error));
 		}
 	};
+	return Object.assign(handle, { dispose: sessions.dispose });
 }
 
 function writeResponse(res: import('node:http').ServerResponse, response: HttpResponse): void {

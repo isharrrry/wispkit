@@ -1,4 +1,5 @@
 // Injected inside the TreeMD application closure by build.mjs.
+window.addEventListener('pagehide', event => { if (!event.persisted) navigator.sendBeacon('./_release'); });
 let hostDirty = state.dirty;
 Object.defineProperty(state, 'dirty', {
 	get() { return hostDirty; },

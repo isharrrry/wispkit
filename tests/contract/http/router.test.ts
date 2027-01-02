@@ -74,6 +74,23 @@ describe('HTTP 鉴权', () => {
 	});
 });
 
+describe('转换工作台', () => {
+	it('按会话隔离，保留服务前缀之外的认证检查', async () => {
+		const res = await request(`/view?path=${encodeURIComponent(path.join(root, 'b.md'))}&view=convert&token=${token}`);
+		expect(res.status).toBe(303);
+		const url = res.headers.location!;
+		expect(url).toMatch(/^\/integrations\/[a-f0-9]{48}\/$/);
+		expect((await request(url)).status).toBe(403);
+		const page = await request(url, { 'x-wispkit-token': token });
+		expect(page.body).toContain('md2docx');
+		expect(page.body).not.toContain('value="docx2md"');
+	});
+	it('不允许对非 TreeMD 文件启动树形编辑会话', async () => {
+		const res = await request(`/view?path=${encodeURIComponent(path.join(root, 'b.md'))}&view=treemd&token=${token}`);
+		expect(res.status).toBe(422);
+	});
+});
+
 describe('路径白名单', () => {
 	it('根内文件可读', async () => {
 		const res = await request(`/file?path=${encodeURIComponent(path.join(root, 'a.txt'))}&token=${token}`);

@@ -6,6 +6,7 @@ import type { PathOps } from '../shared/path-ops.js';
  * `graph3d` / `subtree` / `compare` / `storage` 是命令或目录触发的视图，不参与扩展名自动路由。
  */
 export type ViewKind =
+	| 'treemd' | 'drawcode' | 'flowscope' | 'convert'
 	| 'markdown'
 	| 'mermaid'
 	| 'image'
@@ -20,6 +21,7 @@ export type ViewKind =
 	| 'storage';
 
 export const VIEW_KINDS: readonly ViewKind[] = [
+	'treemd', 'drawcode', 'flowscope', 'convert',
 	'markdown',
 	'mermaid',
 	'image',
@@ -57,6 +59,15 @@ export function binaryKindForPath(filePath: string): 'lnk' | 'pe' | undefined {
 /** 文件 → 默认视图种类（目录与 `--view` 显式覆盖在用例层处理）。 */
 export function viewKindForPath(filePath: string): ViewKind {
 	const extension = lowerExtension(filePath);
+	if (filePath.toLowerCase().endsWith('.tree.md')) {
+		return 'treemd';
+	}
+	if (['.dll', '.so', '.out', '.a', '.o'].includes(extension)) {
+		return 'drawcode';
+	}
+	if (['.csv', '.tsv', '.parquet', '.mat', '.mf4'].includes(extension)) {
+		return 'flowscope';
+	}
 	if (extension === '.md' || extension === '.markdown') {
 		return 'markdown';
 	}

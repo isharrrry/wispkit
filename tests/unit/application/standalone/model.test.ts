@@ -10,6 +10,12 @@ import {
 } from '../../../../src/application/standalone/index.js';
 
 describe('viewKindForPath 按扩展名路由', () => {
+	it('复合后缀优先，并覆盖上游专用格式', () => {
+		expect(viewKindForPath('a.TREE.md')).toBe('treemd');
+		expect(viewKindForPath('a.tree.md/b.md')).toBe('markdown');
+		for (const ext of ['dll', 'SO', 'out', 'a', 'o']) { expect(viewKindForPath(`x.${ext}`)).toBe('drawcode'); }
+		for (const ext of ['csv', 'TSV', 'parquet', 'mat', 'mf4']) { expect(viewKindForPath(`x.${ext}`)).toBe('flowscope'); }
+	});
 	it('路由 Markdown / Mermaid / HTML / XAML', () => {
 		expect(viewKindForPath('/a/b.md')).toBe('markdown');
 		expect(viewKindForPath('C:\\x\\y.markdown')).toBe('markdown');
@@ -52,8 +58,8 @@ describe('parseViewKind', () => {
 		expect(parseViewKind(undefined)).toBeUndefined();
 		expect(parseViewKind('')).toBeUndefined();
 	});
-	it('VIEW_KINDS 全覆盖 12 种', () => {
-		expect(VIEW_KINDS).toHaveLength(12);
+	it('VIEW_KINDS 全覆盖 16 种', () => {
+		expect(VIEW_KINDS).toHaveLength(16);
 		for (const kind of VIEW_KINDS) {
 			expect(parseViewKind(kind)).toBe(kind);
 		}

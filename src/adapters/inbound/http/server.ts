@@ -12,6 +12,7 @@ export interface RunningServer {
 export function startServer(deps: RouterDeps): Promise<RunningServer> {
 	const handler = createRouter(deps);
 	const server = http.createServer(handler);
+	server.once('close', handler.dispose);
 	return new Promise<RunningServer>((resolve, reject) => {
 		server.once('error', reject);
 		server.listen(deps.config.port, deps.config.host, () => {

@@ -14,7 +14,7 @@ export const HELP_TEXT = `Wispkit 独立本地浏览工具
   wispkit --version | -V               显示版本
 
 选项:
-  --view   视图种类：markdown|mermaid|image|video|html|xaml|readonly|binary|graph3d|subtree|compare|storage
+  --view   视图种类：markdown|mermaid|image|video|html|xaml|readonly|binary|graph3d|subtree|compare|storage|treemd|drawcode|flowscope|convert
   --root   允许浏览的根目录（web 子命令；默认当前目录）
   --port   监听端口（默认 0 = 随机）
   --host   绑定主机（仅 127.0.0.1 / localhost / [::1]）
