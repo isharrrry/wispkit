@@ -3,12 +3,13 @@
  * wispkit-dsh 发布包自检（不启动服务器；先运行 npm run build:dsh）：
  *   ① 纯逻辑解析 demo.mmd / demo.md 并渲染 graph3d 页面；
  *   ② Host 核心：允许根解析、同源写校验；
- *   ③ client.js 构建产物：10 个可编辑文档 provider、资源管理面板、工具/菜单/命令。
+ *   ③ client.js 构建产物：13 个可编辑文档 provider、资源管理面板、工具/菜单/命令。
  * 用法：先 npm run compile（产出 out/web 与 out/node），再 npm run build:dsh，再 npm run test:dsh。
  */
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { checkClientIntegrations } from './client-integrations.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const pluginRoot = join(root, 'out', 'dsh-plugin')
@@ -89,7 +90,8 @@ const clientJs = join(pluginRoot, 'client.js')
 const clientText = existsSync(clientJs) ? readFileSync(clientJs, 'utf8') : ''
 check('client.js 含模块注册', clientText.includes('__ModuleLoader__') && clientText.includes('wispkit-dsh'))
 check('client.js 声明 ideCode 注入', clientText.includes('ideCode'))
-check('client.js 注册 10 个可编辑文档 provider', clientText.includes('registerEditableDocument') && ['wispkit.markdown', 'wispkit.mermaid', 'wispkit.image', 'wispkit.video', 'wispkit.html', 'wispkit.xaml', 'wispkit.shellLink', 'wispkit.executable', 'wispkit.readonlyAuto', 'wispkit.text'].every((id) => clientText.includes(id)))
+checkClientIntegrations(clientText)
+check('client.js 注册 13 个 provider 并按实际目标分发文件、目录转换操作', clientText.includes('registerEditableDocument') && ['wispkit.markdown', 'wispkit.mermaid', 'wispkit.image', 'wispkit.video', 'wispkit.html', 'wispkit.xaml', 'wispkit.shellLink', 'wispkit.executable', 'wispkit.readonlyAuto', 'wispkit.text'].every((id) => clientText.includes(id)))
 check('client.js 含 3D/子树/对比工具', clientText.includes('wispkit.graph3d') && clientText.includes('wispkit.subtree') && clientText.includes('wispkit.compare'))
 check('client.js 含资源管理面板与存储器', clientText.includes('registerSidebarPanel') && clientText.includes('wispkit.panel') && clientText.includes('自定义资源管理') && clientText.includes('存储器'))
 check('client.js 含右键菜单与命令', clientText.includes('registerMenu') && clientText.includes('wispkit.openGraph3d.menu') && clientText.includes('wispkit.resourceTree.addGroup') && clientText.includes('openTextDocument'))

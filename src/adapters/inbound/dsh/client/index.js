@@ -3,7 +3,7 @@
  * window.__ModuleLoader__.load({ id:'wispkit-dsh', factory(require){ ... } })）。
  *
  * 对齐 Wispkit VS Code 扩展的主要能力：
- * - 10 个自定义编辑器 provider（8 个扩展名默认接管 + 全局只读兜底 + 显式 wispkit.text）
+ * - 11 个默认格式 provider + 全局只读兜底 + 显式 wispkit.text
  * - 自定义资源管理（资源树 + 存储器）侧栏面板
  * - 3D 图 / 子树 / 对比浏览工具页（iframe 复用独立 Web 页面）
  * - 右键菜单（文件树条目 / 空白 / 标签）与完整命令集
@@ -72,7 +72,10 @@ const STYLE = {
 }
 
 const FORMATS = [
-  { id: 'wispkit.markdown', view: 'markdown', label: 'Wispkit Markdown', re: /\.(md|markdown)$/i },
+  { id: 'wispkit.treemd', view: 'treemd', label: 'Wispkit TreeMD', re: /\.tree\.md$/i, priority: 120, keepAlive: true },
+  { id: 'wispkit.drawcode', view: 'drawcode', label: 'Wispkit Drawcode', re: /\.(dll|so|out|a|o)$/i },
+  { id: 'wispkit.flowscope', view: 'flowscope', label: 'Wispkit FlowScope', re: /\.(csv|tsv|parquet|mat|mf4)$/i, keepAlive: true },
+  { id: 'wispkit.markdown', view: 'markdown', label: 'Wispkit Markdown', re: /\.(md|markdown)$/i, keepAlive: true },
   { id: 'wispkit.mermaid', view: 'mermaid', label: 'Wispkit Mermaid（图形浏览）', re: /\.(mmd|mermaid)$/i },
   { id: 'wispkit.image', view: 'image', label: 'Wispkit Image', re: /\.(png|jpe|jpe?g|jfif|bmp|gif|ico|webp|avif|apng|svg|heic|heif|tiff?|jxl)$/i },
   { id: 'wispkit.video', view: 'video', label: 'Wispkit Video', re: /\.(mp4|m4v|mov|webm|ogv|mkv|avi|wmv|flv|mpe?g|m2ts|3gp|3g2|rm|rmvb)$/i },
@@ -85,6 +88,26 @@ const READONLY_FORMAT = { id: 'wispkit.text', view: 'readonly', label: 'Wispkit 
 const READONLY_AUTO_FORMAT = { id: 'wispkit.readonlyAuto', view: 'readonly', label: 'Wispkit 只读文本（全局只读模式）' }
 const ALL_FORMATS = [...FORMATS, READONLY_FORMAT]
 const SOURCE_RE = /\.(md|markdown|mmd|mermaid)$/i
+const CONVERT_RE = /(?:\.(?:md|markdown|docx?|c|cpp|cc|h|hpp|hh|cs)|(?:^|[\\/])book\.ya?ml)$/i
+
+function integrationText(key) {
+  const labels = {
+    convert: ['转换与生成…', 'Convert or generate…', 'Convertir o generar…'],
+    hint: ['请右键单个文档、源码或目录，选择「转换与生成…」。', 'Right-click a document, source file or folder and select “Convert or generate…”.', 'Haz clic derecho en un documento, archivo fuente o carpeta y elige «Convertir o generar…».'],
+    markdown: ['用 Markdown 预览', 'Preview as Markdown', 'Vista previa de Markdown'],
+    save: ['编辑器还未就绪，无法保存。', 'Editor not ready. Could not save.', 'El editor aún no está listo. No se pudo guardar.'],
+  }
+  return labels[key][dshLocale === 'en' ? 1 : dshLocale === 'es' ? 2 : 0]
+}
+
+function openConversion(api, root, path) {
+  if (path) api?.openTool?.('wispkit.convert', { root: root || '', path: toAbs(root, path) })
+}
+
+function refreshGeneratedFiles() {
+  emitResourcesChanged()
+  activeApi?.refreshExplorer?.()
+}
 
 function enc(value) { return encodeURIComponent(String(value == null ? '' : value)) }
 function basename(p) {
@@ -392,6 +415,7 @@ function WispkitDocFrame(props) {
           if (bridge && typeof bridge.saveNow === 'function') {
             return await bridge.saveNow()
           }
+          if (dirtyRef.current || kind === 'treemd') return { ok: false, error: integrationText('save') }
         } catch (e) {
           return { ok: false, error: String(e && e.message ? e.message : e) }
         }
@@ -402,7 +426,7 @@ function WispkitDocFrame(props) {
     return () => {
       if (docControllers.get(ctrlKey(root, path)) === ctrl) docControllers.delete(ctrlKey(root, path))
     }
-  }, [root, path, sandbox])
+  }, [root, path, sandbox, kind])
   useEffect(() => {
     const onMessage = event => {
       const frame = frameRef.current
@@ -413,11 +437,12 @@ function WispkitDocFrame(props) {
         dirtyRef.current = data.dirty === true
         if (!dirtyRef.current) { setFrameLocale(locale); setFrameTheme(themeName) }
         if (typeof markDirty === 'function') markDirty(data.dirty === true)
-      } else if (data.type === 'openLink' && typeof data.href === 'string') void handleOpenLink(root, abs, data.href)
+      } else if (data.type === 'filesChanged' && kind === 'drawcode' && event.origin === location.origin) refreshGeneratedFiles()
+      else if (data.type === 'openLink' && typeof data.href === 'string') void handleOpenLink(root, abs, data.href)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [markDirty, root, path, abs, locale, themeName])
+  }, [markDirty, root, path, abs, locale, themeName, kind])
   return h('div', { style: { flex: '1 1 auto', minHeight: 0, minWidth: 0, width: '100%', height: '100%', display: 'flex' } },
     h('iframe', {
       ref: frameRef, src, title: path || kind, sandbox: sandbox || undefined,
@@ -431,6 +456,7 @@ function makeDocumentProvider(format, auto, priority) {
     label: format.label,
     priority: priority == null ? 100 : priority,
     auto: auto !== false,
+    keepAlive: format.keepAlive === true,
     matches: ({ basename: name, path }) => {
       const target = typeof name === 'string' && name ? name : basename(path)
       if (format.id === 'wispkit.readonlyAuto') {
@@ -446,6 +472,7 @@ function makeDocumentProvider(format, auto, priority) {
     })),
     saveDocument: async ({ root, path, revision }) => {
       const ctrl = docControllers.get(ctrlKey(root, path))
+      if (!ctrl && format.keepAlive) throw new Error(integrationText('save'))
       if (ctrl && typeof ctrl.save === 'function') {
         const result = await ctrl.save()
         if (result && result.ok === false) throw new Error(result.error || '保存失败')
@@ -497,18 +524,22 @@ function FrameTool(props, view) {
       if (!frame || event.source !== frame.contentWindow) return
       const data = event.data
       if (!data || data.source !== 'wispkit-dsh') return
-      if (data.type === 'openPath' && typeof data.path === 'string') openToolPath(root, data.path, data.isDirectory === true)
+      if (event.origin !== location.origin) return
+      if (data.type === 'openPath' && typeof data.path === 'string') {
+        if (data.view === 'convert') openConversion(activeApi, root, data.path)
+        else openToolPath(root, data.path, data.isDirectory === true)
+      } else if (data.type === 'filesChanged' && view === 'convert') refreshGeneratedFiles()
       else if (data.type === 'openTerminal') openBuiltInTerminal(root, typeof data.path === 'string' && data.path ? data.path : root)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [root])
+  }, [root, view])
   const src = abs ? viewSrc(root, view, abs, themeName, locale) : ''
   return h('div', { className: 'wispkit-dsh-root', 'data-tool-id': props.toolId, style: Object.assign({}, STYLE.root, { height: '100%', width: '100%', minHeight: 0, minWidth: 0 }) },
     abs
       ? h('iframe', { ref: frameRef, src, title: view, style: { flex: 1, border: 0, width: '100%', height: '100%', minHeight: 0, background: 'transparent' } })
       : h('div', { style: { padding: 16, opacity: 0.8 } },
-          view === 'graph3d'
+          view === 'convert' ? integrationText('hint') : view === 'graph3d'
             ? '请从资源管理器右键 .md / .mmd 文件选择「3D 可视化浏览」，或先打开一个 Markdown / Mermaid 文件再执行命令。'
             : view === 'subtree'
               ? '请从资源管理器右键文件夹选择「浏览子树」，或从 Wispkit 资源管理里点击文件夹。'
@@ -519,6 +550,7 @@ function FrameTool(props, view) {
 function Graph3dTool(props) { return FrameTool(props, 'graph3d') }
 function SubtreeTool(props) { return FrameTool(props, 'subtree') }
 function CompareTool(props) { return FrameTool(props, 'compare') }
+function ConvertTool(props) { return FrameTool(props, 'convert') }
 
 /* ── 侧栏面板：自定义资源管理 + 存储器 ───────────────────────────────── */
 function Modal(props) {
@@ -630,6 +662,7 @@ function wpPaletteVars(theme) {
 }
 
 function WispkitPanel(props) {
+  useWispkitLocale()
   const { panelId, root: propRoot, openTool } = props
   const [tab, setTab] = useState('resources')
   const [health, setHealth] = useState({ roots: [], realRoot: '', usingFallbackRoot: false })
@@ -910,6 +943,7 @@ function WispkitPanel(props) {
     const items = []
     if (node.type === 'folder') {
       items.push({ label: '浏览文件夹', run: () => openFolder(node.path) })
+      items.push({ label: integrationText('convert'), run: () => { if (ensureAllowed(node.path)) openConversion(props, root, node.path) } })
       items.push({ label: '复制路径', run: () => copyPath(node.path) })
       items.push({ label: '在系统资源管理器中打开', run: () => openInShell(node.path) })
       items.push({ label: '对比浏览', run: () => openCompare(node.path) })
@@ -1319,6 +1353,7 @@ function buildPlugin() {
       ctx.effect(() => api.registerTool({ id: 'wispkit.graph3d', title: 'Wispkit 3D 图', icon: 'layout', description: 'Markdown / Mermaid 的 3D 图浏览', render: Graph3dTool }))
       ctx.effect(() => api.registerTool({ id: 'wispkit.subtree', title: 'Wispkit 子树', icon: 'files', description: '目录树与文件操作', render: SubtreeTool }))
       ctx.effect(() => api.registerTool({ id: 'wispkit.compare', title: 'Wispkit 对比', icon: 'layout', description: '双栏目录对比', render: CompareTool }))
+      ctx.effect(() => api.registerTool({ id: 'wispkit.convert', title: `Wispkit ${integrationText('convert')}`, icon: 'files', description: integrationText('hint'), render: ConvertTool }))
 
       ctx.effect(() => api.registerSidebarPanel({
         id: 'wispkit.panel',
@@ -1334,7 +1369,7 @@ function buildPlugin() {
         && typeof api.openDocument === 'function'
       if (editableSupported) {
         for (const format of FORMATS) {
-          ctx.effect(() => api.registerEditableDocument(makeDocumentProvider(format, true, 100)))
+          ctx.effect(() => api.registerEditableDocument(makeDocumentProvider(format, true, format.priority ?? 100)))
         }
         ctx.effect(() => api.registerEditableDocument(makeDocumentProvider(READONLY_AUTO_FORMAT, true, 50)))
         ctx.effect(() => api.registerEditableDocument(makeDocumentProvider(READONLY_FORMAT, false, 10)))
@@ -1377,6 +1412,7 @@ function buildPlugin() {
       command('wispkit.graph3d.open', '3D 可视化浏览', cmdCtx => { void openGraph3dFromPath(api, cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
       command('wispkit.openGraph3d', '打开 Wispkit 3D 图', cmdCtx => { void openGraph3dFromPath(api, cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
       command('wispkit.subtree.open', '浏览子树', cmdCtx => { void openSubtree(api, cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
+      command('wispkit.convert.open', integrationText('convert'), ctx => openConversion(api, ctx.root, activeTarget(ctx)), { when: ctx => CONVERT_RE.test(activeTarget(ctx)) })
       command('wispkit.wispkitView.open', '展示（.WispkitView）', cmdCtx => { void openWispkitView(api, cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
       command('wispkit.openDefault', '按默认方式打开', cmdCtx => { void systemOpen(cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
       command('wispkit.shellLink.openSystem', '用系统方式打开', cmdCtx => { void systemOpen(cmdCtx && cmdCtx.root || '', targetAbs(cmdCtx)) })
@@ -1481,10 +1517,23 @@ function buildPlugin() {
       }
       const pathWhen = test => ctx => {
         const paths = readPathsFromCtx(ctx)
-        return paths.length > 0 && paths.every(p => test(p))
+        return ctx.kind !== 'dir' && paths.length > 0 && paths.every(p => test(p))
       }
       const ctxPath = ctx => readPathsFromCtx(ctx)[0] || ''
       const ctxAbsPath = ctx => toAbs(ctx && ctx.root ? ctx.root : '', ctxPath(ctx))
+
+      for (const [location, prefix] of [['explorerEntry', 'wispkit.'], ['tab', 'wispkit.tab.']]) {
+        menu(`${prefix}convert.menu`, location, integrationText('convert'), ctx => {
+          const paths = readPathsFromCtx(ctx)
+          return paths.length === 1 && (ctx.kind === 'dir' || CONVERT_RE.test(paths[0]))
+        }, ctx => openConversion(api, ctx.root, ctxPath(ctx)), 'files')
+        if (editableSupported) {
+          menu(`${prefix}asMarkdown.menu`, location, integrationText('markdown'), pathWhen(p => /\.tree\.md$/i.test(p)), ctx => {
+            api.openDocument(ctxPath(ctx), { providerId: 'wispkit.markdown' })
+          })
+        }
+      }
+      menu('wispkit.convertRoot.menu', 'explorerBlank', integrationText('convert'), ctx => Boolean(ctx.root), ctx => openConversion(api, ctx.root, ctx.root), 'files')
 
       menu('wispkit.openGraph3d.menu', 'explorerEntry', '3D 可视化浏览', pathWhen(p => SOURCE_RE.test(p)), ctx => {
         void openGraph3dFromPath(api, ctx.root || '', ctxAbsPath(ctx))
