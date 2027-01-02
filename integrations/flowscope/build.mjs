@@ -1,8 +1,9 @@
-import { copyFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { paletteRefs, themedHeatmap, themedRenderer, themedStyles } from './palette.mjs';
 
 const upstream = fileURLToPath(new URL('../../submodules/flow-scope/', import.meta.url));
 const out = fileURLToPath(new URL(process.argv.includes('--portable-test')
@@ -24,12 +25,30 @@ function replace(source, pattern, replacement = '') {
 const embed = {
 	name: 'wispkit-single-dataset',
 	enforce: 'pre',
+	resolveId(id) {
+		if (id === 'virtual:wispkit-theme') return '\0virtual:wispkit-theme';
+	},
+	load(id) {
+		if (id === '\0virtual:wispkit-theme') return readFile(new URL('./theme.js', import.meta.url), 'utf8');
+	},
 	transformIndexHtml(html) {
 		return html.replace(/<link rel="manifest"[^>]*>/, '');
 	},
 	transform(source, id) {
 		if (id.endsWith('/web/main.ts')) {
-			return `${source}\nwindow.addEventListener('pagehide', e => { if (!e.persisted) navigator.sendBeacon('./_release'); });`;
+			return `import 'virtual:wispkit-theme';\n${source}\nwindow.addEventListener('pagehide', e => { if (!e.persisted) navigator.sendBeacon('./_release'); });`;
+		}
+		if (id.endsWith('/web/styles.css')) return themedStyles(source);
+		if (id.endsWith('/plot/render.ts')) return themedRenderer(source);
+		if (id.endsWith('/plot/geometry.ts')) return themedHeatmap(source);
+		if (id.endsWith('/components/PlotPanel.vue')) {
+			const code = replace(paletteRefs(source), '<script setup lang="ts">',
+				`<script setup lang="ts">\nimport { light } from 'virtual:wispkit-theme';`);
+			return replace(code, 'function redrawAll(): void {', `watch(light, () => {
+  hover.value = null;
+  redrawAll();
+}, { flush: 'post' });
+function redrawAll(): void {`);
 		}
 		if (id.endsWith('/restClient.ts')) return replace(source, /(["`])\/api\//g, '$1./api/');
 		if (id.endsWith('/App.vue')) {

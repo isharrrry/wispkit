@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -178,3 +178,71 @@ for (const portable of [false, true]) {
 	test(`FlowScope: real iframe automatically opens and plots the selected file (portable=${portable})`,
 		{ skip: !process.env.FLOWSCOPE_BROWSER }, t => verifyIframe(t, portable));
 }
+
+test('FlowScope: host theme changes recolor the same canvas and table without refetching',
+	{ skip: !process.env.FLOWSCOPE_BROWSER }, async t => {
+		const { chromium } = await import('playwright-core');
+		const rows = Array.from({ length: 201 }, (_, i) => `${i},${Math.round(100 + 30 * Math.sin(i / 12) + 6 * Math.sin(i / 2))}`);
+		const { origin } = await fixture(t, createSession, false, `time,speed\n${rows.join('\n')}`);
+		const browser = await chromium.launch({ executablePath: process.env.FLOWSCOPE_BROWSER });
+		t.after(() => browser.close());
+		const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, colorScheme: 'dark' });
+		const shots = fileURLToPath(new URL('../artifacts/flowscope-theme/', import.meta.url));
+		await mkdir(shots, { recursive: true });
+		const errors = [];
+		page.on('pageerror', error => errors.push(error.message));
+		let plots = 0;
+		page.on('request', request => { if (request.url().endsWith('/series')) plots++; });
+		await page.route(origin + '/', route => route.fulfill({ contentType: 'text/html',
+			body: '<body style="margin:0"><iframe style="width:100%;height:100%;border:0" src="/nested/flow/?theme=light"></iframe>' }));
+		await page.goto(origin);
+		const frame = page.frameLocator('iframe');
+		const canvas = frame.getByTestId('plot-canvas').first();
+		await canvas.waitFor();
+		const initial = await canvas.elementHandle();
+		const send = mode => page.locator('iframe').evaluate((node, mode) => {
+			node.contentWindow.postMessage({ type: 'wispkit.theme', mode }, location.origin);
+		}, mode);
+		const check = async (mode, background, line, name = mode) => {
+			await frame.locator(`html[data-theme="${mode}"]`).waitFor({ timeout: 3000 });
+			await page.waitForFunction(({ node, background, line }) => {
+				const pixels = node.getContext('2d').getImageData(0, 0, node.width, node.height).data;
+				if (!background.every((channel, i) => pixels[i] === channel)) return false;
+				for (let i = 0; i < pixels.length; i += 4) {
+					if (line.every((channel, j) => Math.abs(pixels[i + j] - channel) < 3)) return true;
+				}
+				return false;
+			}, { node: initial, background, line }, { timeout: 4000 });
+			assert.equal(await initial.evaluate(node => node.isConnected), true);
+			assert.equal(await frame.locator('html').evaluate(el => getComputedStyle(el).colorScheme), mode);
+			await page.screenshot({ path: join(shots, `${name}.png`), animations: 'disabled' });
+		};
+		await check('light', [255, 255, 255], [0, 117, 98]);
+		await canvas.evaluate(() => {
+			const data = { type: 'wispkit.theme', mode: 'dark' };
+			window.dispatchEvent(new MessageEvent('message', { data, source: parent, origin: 'https://example.org' }));
+			window.dispatchEvent(new MessageEvent('message', { data, source: window, origin: location.origin }));
+		});
+		assert.equal(await frame.locator('html').getAttribute('data-theme'), 'light');
+		await send('dark');
+		await check('dark', [12, 23, 32], [99, 235, 195]);
+		assert.equal(plots, 1);
+		await frame.getByTestId('chart-type-heatmap').click();
+		await check('dark', [12, 23, 32], [246, 244, 205], 'heatmap-dark');
+		await canvas.evaluate(() => window.dispatchEvent(new MessageEvent('message', {
+			source: parent, origin: 'vscode-webview://a2b5c0-eee', data: { type: 'wispkit.theme', mode: 'light' },
+		})));
+		await check('light', [255, 255, 255], [13, 58, 91], 'heatmap-light');
+		await send('dark');
+		await frame.getByRole('tab', { name: '数据表' }).click();
+		await frame.locator('.data-table td').first().waitFor();
+		await send('light');
+		await frame.locator('html[data-theme="light"]').waitFor();
+		assert.equal(await frame.locator('.table-scroll').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+		await page.screenshot({ path: join(shots, 'table-light.png'), animations: 'disabled' });
+		await page.goto(`${origin}/nested/flow/`);
+		await page.locator('html[data-theme="dark"]').waitFor();
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.locator('html[data-theme="light"]').waitFor();
+		assert.deepEqual(errors, []);
+	});
