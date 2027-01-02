@@ -38,6 +38,8 @@ El mismo repositorio construye además una **herramienta local Web/CLI independi
 
 Abre el archivo directamente en Wispkit. El panel recibe la ruta elegida sin volver a pedirla.
 
+En el escritorio web independiente, pulsa el nombre del espacio → **Abrir carpeta como espacio de trabajo…**, elige la carpeta y pulsa **Usar como espacio actual**. También puedes hacer clic derecho en una carpeta. Al recargar se conserva la selección y al volver se restauran las pestañas y la ubicación. El cambio no amplía los permisos de `--root` ni de `WISPKIT_EXTRA_ROOTS` ni cambia otras ventanas.
+
 | Archivo o carpeta | Acción |
 |---|---|
 | `.tree.md` | **TreeMD** — Edita, valida y guarda el árbol seleccionado. Se comprueban los conflictos por cambios externos. |

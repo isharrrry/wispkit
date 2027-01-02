@@ -38,6 +38,8 @@ The same repository also builds a **standalone local Web/CLI tool**: `out/wispki
 
 Open the file directly in Wispkit; the embedded workbench receives the selected path.
 
+On the standalone Web desktop, click the workspace name → **Open Folder as Workspace…**, browse to a folder and choose **Set as Current Workspace**, or right-click a folder. Reloading retains the selection, and returning restores its tabs and location. Switching does not expand `--root` or `WISPKIT_EXTRA_ROOTS` permissions or change other windows.
+
 | File or folder | Action |
 |---|---|
 | `.tree.md` | **TreeMD** — Edit the selected tree, validate and save; external changes trigger conflict checks. |
