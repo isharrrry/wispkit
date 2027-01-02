@@ -4,7 +4,7 @@
  *
  * 验证 Wispkit DSH 插件对齐 VS Code 扩展的核心能力：
  * - 隔离 DSH_HOME + USERPROFILE + 工作区（demo.md/mmd、图片/视频/HTML/XAML/lnk/exe、txt、docs 文件夹）
- * - 10 个可编辑文档 provider（8 个格式默认打开 Wispkit + 全局只读兜底 + 显式只读；txt 不自动接管）
+ * - 13 个文档 provider（含 TreeMD / FlowScope / Drawcode），文件和文件夹转换
  * - Wispkit 资源管理面板（资源树 CRUD/从资源管理器添加/存储器）
  * - 3D/子树/对比工具、右键菜单、标签菜单、命令面板、文本编辑器回落与再次用 Wispkit 打开、
  *   Markdown 编辑保存经 DSH/Host 桥落盘
@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
+import { elf } from '../../integrations/drawcode/elf-fixture.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const repoRoot = root
@@ -41,6 +42,10 @@ for (const name of ['demo.md', 'demo.mmd']) {
 	copyFileSync(join(repoRoot, 'tests', 'dsh', 'fixtures', name), join(wsRoot, name))
 }
 writeFileSync(join(wsRoot, 'docs', 'child.md'), '# 子目录文档\n\nfolder menu fixture\n', 'utf8')
+copyFileSync(join(repoRoot, 'submodules', 'tree.md', 'examples', 'minimal.tree.md'), join(wsRoot, 'plan.tree.md'))
+writeFileSync(join(wsRoot, 'signal.csv'), 'time,speed\n0,22\n1,33\n2,44\n', 'utf8')
+writeFileSync(join(wsRoot, 'board.o'), elf())
+writeFileSync(join(wsRoot, 'convert.md'), '# DSH conversion\n', 'utf8')
 mkdirSync(join(wsRoot, 'docs', 'deep', 'nested'), { recursive: true })
 writeFileSync(join(wsRoot, 'docs', 'deep', 'nested', 'target-deep.md'), '# 深目录目标\n\nDEEP-TARGET-MARKER\n', 'utf8')
 writeFileSync(join(wsRoot, '中文 目标.md'), '# 中文目标\n\nCHINESE-SPACE-TARGET\n', 'utf8')
@@ -167,8 +172,9 @@ async function waitActiveTab(page, needle, timeoutMs = 15000) {
 async function waitForFrameUrl(page, needle, timeoutMs = 15000) {
 	const deadline = Date.now() + timeoutMs
 	while (Date.now() < deadline) {
-		const frame = page.frames().find((f) => f.url().includes(needle))
-		if (frame) return frame
+		for (const frame of page.frames()) {
+			if (frame.url().includes(needle) && await frame.frameElement().then(el => el.isVisible()).catch(() => false)) return frame
+		}
 		await page.waitForTimeout(300)
 	}
 	return null
@@ -177,10 +183,11 @@ async function waitForFrameUrl(page, needle, timeoutMs = 15000) {
 async function waitForFrame(page, view, timeoutMs = 15000) {
 	const deadline = Date.now() + timeoutMs
 	while (Date.now() < deadline) {
-		const frame = page.frames().find((f) => f.url().includes('/wispkit/view') && f.url().includes(`view=${view}`))
+		const element = await page.locator(`iframe[src*="/wispkit/view?view=${view}&"]:visible`).first().elementHandle({ timeout: 500 }).catch(() => null)
+		const frame = element ? await element.contentFrame().catch(() => null) : null
 		if (frame) {
-			const ok = await frame.evaluate(() => document.readyState === 'complete' || document.readyState === 'interactive').catch(() => false)
-			if (ok || frame.isDetached?.() === false) return frame
+			const ok = await frame.evaluate(() => location.pathname.startsWith('/wispkit/') && document.readyState !== 'loading').catch(() => false)
+			if (ok) return frame
 		}
 		await page.waitForTimeout(300)
 	}
@@ -208,7 +215,7 @@ async function openExplorerRow(page, relPath) {
 async function waitDoc(page, docId, timeoutMs = 15000) {
 	const deadline = Date.now() + timeoutMs
 	while (Date.now() < deadline) {
-		const count = await page.locator(`.ide-ext-doc[data-doc-id="${docId}"]`).count().catch(() => 0)
+		const count = await page.locator(`.ide-ext-doc[data-doc-id="${docId}"]:visible`).count().catch(() => 0)
 		if (count > 0) return true
 		await page.waitForTimeout(300)
 	}
@@ -375,13 +382,13 @@ try {
 	const docIds = (reg.documents || []).filter((d) => d.auto !== false).map((d) => d.id)
 	const textDoc = (reg.documents || []).find((d) => d.id === 'wispkit.text')
 	const readonlyAutoDoc = (reg.documents || []).find((d) => d.id === 'wispkit.readonlyAuto')
-	step('注册 8 个格式默认接管 + 全局只读兜底 + 1 个显式只读 provider（共 10 个）', reg.ok
-		&& ['wispkit.markdown', 'wispkit.mermaid', 'wispkit.image', 'wispkit.video', 'wispkit.html', 'wispkit.xaml', 'wispkit.shellLink', 'wispkit.executable', 'wispkit.readonlyAuto'].every((id) => docIds.includes(id))
+	step('注册 11 个格式默认接管 + 全局只读兜底 + 1 个显式只读 provider', reg.ok
+		&& ['wispkit.treemd', 'wispkit.drawcode', 'wispkit.flowscope', 'wispkit.markdown', 'wispkit.mermaid', 'wispkit.image', 'wispkit.video', 'wispkit.html', 'wispkit.xaml', 'wispkit.shellLink', 'wispkit.executable', 'wispkit.readonlyAuto'].every((id) => docIds.includes(id))
 		&& Boolean(readonlyAutoDoc) && readonlyAutoDoc.auto === true
 		&& Boolean(textDoc) && textDoc.auto === false
-		&& (reg.documents || []).length === 10,
+		&& (reg.documents || []).filter(d => d.id.startsWith('wispkit.')).length === 13,
 		`documents=${JSON.stringify(reg.documents)}`)
-	step('注册工具：3D / 子树 / 对比', reg.ok && ['wispkit.graph3d', 'wispkit.subtree', 'wispkit.compare'].every((id) => (reg.tools || []).includes(id)), `tools=${JSON.stringify(reg.tools)}`)
+	step('注册工具：3D / 子树 / 对比 / 转换', reg.ok && ['wispkit.graph3d', 'wispkit.subtree', 'wispkit.compare', 'wispkit.convert'].every((id) => (reg.tools || []).includes(id)), `tools=${JSON.stringify(reg.tools)}`)
 	step('注册 Wispkit 资源管理面板（不再只有 3D）', reg.ok && (reg.panels || []).some((p) => p.id === 'wispkit.panel' && p.title.includes('资源管理')), `panels=${JSON.stringify(reg.panels)}`)
 	step('注册命令与右键/标签菜单', reg.ok
 		&& (reg.panels || []).some((p) => p.id === 'wispkit.panel' && p.title.includes('资源管理'))
@@ -426,6 +433,27 @@ try {
 
 	// ── 1. 默认打开：各格式走 Wispkit 可编辑文档 ────────────────────────
 	const formatCases = [
+		{
+			file: 'plan.tree.md', doc: 'wispkit.treemd', view: 'treemd',
+			check: async f => {
+				await f.locator('.vrow[data-id="367WA0"]').waitFor({ timeout: 10000 })
+				return f.evaluate(() => typeof window.__wispkitBridge?.saveNow === 'function')
+			},
+		},
+		{
+			file: 'signal.csv', doc: 'wispkit.flowscope', view: 'flowscope',
+			check: async f => {
+				await f.getByTestId('plot-canvas').first().waitFor({ timeout: 15000 })
+				return (await f.getByTestId('dataset-item').first().innerText()).includes('signal.csv')
+			},
+		},
+		{
+			file: 'board.o', doc: 'wispkit.drawcode', view: 'drawcode',
+			check: async f => {
+				await f.getByText('board.o', { exact: true }).first().waitFor({ timeout: 10000 })
+				return await f.locator('[data-key] input[type=checkbox]').count() > 0
+			},
+		},
 		{
 			file: 'demo.md', doc: 'wispkit.markdown', view: 'markdown',
 			check: async f => {
@@ -586,6 +614,26 @@ let markdownDetail = null
 		step('note.txt 不被 Wispkit 只读 provider 自动接管（仍由 DSH 文本编辑器打开）', state.wispDoc === 0 && state.activeTab.includes('note.txt'), JSON.stringify(state))
 	}
 
+	for (const target of ['convert.md', 'docs']) {
+		try {
+			const row = await openExplorerRow(page, target)
+			await row.click({ button: 'right', timeout: 5000 })
+			await page.getByRole('menuitem', { name: /转换与生成|Convert or generate|Convertir o generar/ }).first().click({ timeout: 5000 })
+			const frame = await waitForFrame(page, 'convert')
+			if (!frame) throw new Error('转换页面未加载')
+			await frame.locator('main > p').filter({ hasText: target }).waitFor({ timeout: 5000 })
+			await frame.locator('#action').selectOption('md2html', { timeout: 5000 })
+			const [done] = await Promise.all([
+				page.waitForResponse(r => r.url().endsWith('/convert') && r.request().method() === 'POST', { timeout: 20000 }),
+				frame.locator('#run').click({ timeout: 5000 }),
+			])
+			const result = await done.json()
+			await frame.locator('output').filter({ hasText: '已完成' }).waitFor({ timeout: 5000 })
+			const marker = target === 'docs' ? 'folder menu fixture' : 'DSH conversion'
+			const ok = result.outputs?.some(path => path.endsWith('.html') && readFileSync(path, 'utf8').includes(marker))
+			step(`右键 ${target} 转换 HTML 并核对落盘`, ok, '', await shot(page, `03-convert-${target}`))
+		} catch (error) { step(`右键 ${target} 转换 HTML`, false, error) }
+	}
 	// ── 2. Wispkit 资源管理面板 ─────────────────────────────────────────
 	const panelBtn = page.locator('.ide-activity-btn[aria-label="Wispkit 资源管理"]').first()
 	step('活动栏存在 Wispkit 资源管理入口（旧的 Wispkit 3D 面板已移除）', await panelBtn.count() > 0, `count=${await panelBtn.count()}`)
@@ -830,7 +878,7 @@ let markdownDetail = null
 		await page.locator('[role="menu"] [role="menuitem"]').filter({ hasText: '用 DSH 文本编辑器打开' }).first().click({ timeout: 4000 }).catch(() => {})
 		await page.waitForTimeout(1800)
 		const afterText = await page.evaluate(() => ({
-			wispDoc: document.querySelectorAll('.ide-ext-doc[data-doc-id="wispkit.markdown"]').length,
+			wispDoc: document.querySelectorAll('.ide-ext-doc[data-doc-id="wispkit.markdown"] iframe[title="demo.md"]').length,
 			monaco: document.querySelectorAll('.monaco-editor').length,
 			textarea: document.querySelectorAll('textarea.inputarea, .ide-editor textarea').length,
 			mdTabs: Array.from(document.querySelectorAll('.ide-tabs [role="tab"]')).filter((t) => (t.textContent || '').includes('demo.md')).length,
