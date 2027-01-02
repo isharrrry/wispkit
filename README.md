@@ -42,7 +42,7 @@ Open the file directly in Wispkit; the embedded workbench receives the selected 
 |---|---|
 | `.tree.md` | **TreeMD** — Edit the selected tree, validate and save; external changes trigger conflict checks. |
 | `.dll` `.so` `.out` `.a` `.o` | **Drawcode** — Inspect metadata and module links. Export Drawio, Mermaid, Markdown or JSON. |
-| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — Plot fields, filter rows, inspect statistics and export a selection. |
+| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — Plot fields, filter rows, inspect statistics and export a selection. Charts and tables follow the host’s light or dark theme without reopening the dataset. |
 | `.md` `.markdown` `.docx` `.doc` | **Convert or generate…** → mdbook: Markdown → Word or HTML; Word → Markdown. Extract a style profile from DOCX. |
 | Folder / `book.yaml` / `book.yml` | **Convert or generate…** → mdbook: Batch-convert a folder, or use a book manifest for one HTML book or combined DOCX. |
 | `.c` `.h` `.cpp` `.hpp` `.cc` `.hh` `.cs` | **Convert or generate…** → Drawcode: Generate a `.drawio` diagram from C, C++ or C# files or a folder. |

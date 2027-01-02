@@ -42,7 +42,7 @@
 |---|---|
 | `.tree.md` | **TreeMD** — 直接编辑选中的树文档，校验并保存；外部修改触发冲突检查。 |
 | `.dll` `.so` `.out` `.a` `.o` | **Drawcode** — 查看元数据和模块交联，导出 Drawio、Mermaid、Markdown 或 JSON。 |
-| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — 选择字段绘图、筛选表格、查看统计并导出选区。 |
+| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — 选择字段绘图、筛选表格、查看统计并导出选区。图表与表格跟随宿主的浅色或深色主题，切换时不重新打开数据集。 |
 | `.md` `.markdown` `.docx` `.doc` | **转换与生成…** → mdbook: Markdown 转 Word 或 HTML，Word 转 Markdown；DOCX 可提取样式配置。 |
 | 文件夹 / `book.yaml` / `book.yml` | **转换与生成…** → mdbook: 文件夹可逐个批量转换；按书籍清单可合订为一本 HTML 书或 Word 文档。 |
 | `.c` `.h` `.cpp` `.hpp` `.cc` `.hh` `.cs` | **转换与生成…** → Drawcode: 从 C、C++、C# 源文件或目录生成 `.drawio` 图。 |

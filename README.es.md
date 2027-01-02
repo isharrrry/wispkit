@@ -42,7 +42,7 @@ Abre el archivo directamente en Wispkit. El panel recibe la ruta elegida sin vol
 |---|---|
 | `.tree.md` | **TreeMD** — Edita, valida y guarda el árbol seleccionado. Se comprueban los conflictos por cambios externos. |
 | `.dll` `.so` `.out` `.a` `.o` | **Drawcode** — Consulta metadatos y relaciones entre módulos. Exporta Drawio, Mermaid, Markdown o JSON. |
-| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — Grafica campos, filtra filas, consulta estadísticas y exporta una selección. |
+| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — Grafica campos, filtra filas, consulta estadísticas y exporta una selección. Los gráficos y las tablas siguen el tema claro u oscuro del entorno sin volver a abrir los datos. |
 | `.md` `.markdown` `.docx` `.doc` | **Convertir o generar…** → mdbook: Markdown → Word o HTML; Word → Markdown. Extrae un perfil de estilo de DOCX. |
 | Carpeta / `book.yaml` / `book.yml` | **Convertir o generar…** → mdbook: Convierte por lotes una carpeta o usa un manifiesto para crear un libro HTML o un DOCX combinado. |
 | `.c` `.h` `.cpp` `.hpp` `.cc` `.hh` `.cs` | **Convertir o generar…** → Drawcode: Genera un diagrama `.drawio` a partir de archivos C, C++ o C# o de una carpeta. |
