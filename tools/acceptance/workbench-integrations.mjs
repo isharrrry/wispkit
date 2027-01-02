@@ -67,7 +67,8 @@ async function verify(browser, base, mobile) {
 		assert.ok((await readFile(join(root, output))).length > 0);
 	}
 	try {
-		await page.goto(`${base}/${mobile ? 'app' : ''}?token=${token}&lang=zh-CN`);
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.goto(`${base}/${mobile ? 'app' : ''}?token=${token}&lang=zh-CN&theme=light`);
 		if (mobile) await select('explorer');
 		await page.locator('.rm-node-more').first().click();
 		await page.locator('.rm-menu-item').filter({ hasText: '文档转换与源码出图' }).click();
@@ -100,7 +101,25 @@ async function verify(browser, base, mobile) {
 		await open('signal.csv');
 		await frame.locator('[data-testid=plot-canvas]').first().waitFor();
 		await frame.locator('body').filter({ hasText: /绘制\s*3\s*点/ }).waitFor();
+		await frame.locator('html[data-theme=light]').waitFor();
 		await snap('flowscope');
+		if (!mobile) {
+			const canvas = await frame.locator('[data-testid=plot-canvas]').first().elementHandle();
+			for (const theme of ['dark', 'light']) {
+				await page.locator('#wk-theme-btn').click();
+				await frame.locator(`html[data-theme=${theme}]`).waitFor();
+				assert.ok(await canvas.evaluate(el => el.isConnected), 'Theme switch reloaded FlowScope');
+				await snap(`flowscope-${theme}`);
+			}
+			const tabId = await page.locator('.wk-frame.is-active').getAttribute('data-tab-id');
+			await select('settings');
+			await page.locator('[data-theme-mode=auto]').click();
+			await select(tabId);
+			await frame.locator('html[data-theme=dark]').waitFor();
+			await page.emulateMedia({ colorScheme: 'light' });
+			await frame.locator('html[data-theme=light]').waitFor();
+			assert.ok(await canvas.evaluate(el => el.isConnected), 'Automatic theme change reloaded the chart');
+		}
 		await select('files');
 		await page.locator(mobile ? '[data-eaction=subtree]' : '.wk-chip-btn').filter({ hasText: '子树' }).first().click();
 		await frame.locator('.wispkit-subtree-row').filter({ hasText: '数据 #1.md' }).click({ button: 'right' });

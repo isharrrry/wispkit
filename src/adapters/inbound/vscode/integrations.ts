@@ -24,18 +24,36 @@ export function activeResource(): vscode.Uri | undefined {
 	return input instanceof vscode.TabInputCustom ? input.uri : vscode.window.activeTextEditor?.document.uri;
 }
 
-/** Only the session origin may be framed. Only editable TreeMD needs a bridge. */
+/** VS Code updates the body classes on theme changes, including high contrast. */
+function flowThemeScript(nonce: string): string {
+	return `<script nonce="${nonce}">(() => {
+		const frame = document.querySelector('iframe');
+		const sync = () => {
+			const light = document.body.matches('.vscode-light, .vscode-high-contrast-light');
+			frame.contentWindow?.postMessage({ type: 'wispkit.theme', mode: light ? 'light' : 'dark' }, new URL(frame.src).origin);
+		};
+		new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+		frame.addEventListener('load', sync);
+		sync();
+	})();</script>`;
+}
+
+/** Only the session origin may be framed. Only editable TreeMD gets an editor bridge. */
 function frameHtml(url: string, view: Integration, tree?: TreeDocument): string {
 	const nonce = generateNonce();
 	const address = new URL(url);
 	const origin = escapeHtml(address.origin);
 	if (tree) { address.hash = `vscode=${tree.key}`; }
+	if (view === 'flowscope') {
+		const kind = vscode.window.activeColorTheme.kind;
+		address.searchParams.set('theme', kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight ? 'light' : 'dark');
+	}
 	return `<!doctype html><html><head><meta charset="utf-8">
 		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 		<style nonce="${nonce}">html,body,iframe{display:block;border:0;padding:0;margin:0;width:100%;height:100%;overflow:hidden}</style>
 		</head><body><iframe title="Wispkit ${view}" src="${escapeHtml(address.href)}" referrerpolicy="no-referrer"
 		sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-modals"></iframe>
-		${tree ? treeFrameScript(nonce, tree.key) : ''}</body></html>`;
+		${tree ? treeFrameScript(nonce, tree.key) : view === 'flowscope' ? flowThemeScript(nonce) : ''}</body></html>`;
 }
 
 /** Keep files on disk: neither the extension nor the webview reads an entire dataset. */

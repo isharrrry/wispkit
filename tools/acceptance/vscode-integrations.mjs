@@ -46,6 +46,14 @@ exports.run = async function () {
     await vscode.commands.executeCommand(command, vscode.Uri.file(path.resolve(${JSON.stringify(ws)}, file)));
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     fs.writeFileSync(path.join(__dirname, key + '.json'), JSON.stringify({file, view:tab?.input?.viewType}));
+    if (key === 'flowscope') {
+      const config = vscode.workspace.getConfiguration('workbench');
+      for (const [mode, theme] of [['light','Default Light Modern'], ['dark','Default Dark Modern']]) {
+        for (let i=0; i<350 && !fs.existsSync(path.join(__dirname,mode+'.go')); i++) await new Promise(r=>setTimeout(r,100));
+        await config.update('colorTheme', theme, vscode.ConfigurationTarget.Global);
+        fs.writeFileSync(path.join(__dirname,mode+'.changed'), '');
+      }
+    }
     if (key === 'treemd') {
       const active = () => vscode.window.tabGroups.activeTabGroup.activeTab;
       for (const [name, action] of [['save','workbench.action.files.save'], ['revert','workbench.action.files.revert'], ['pageSave','']]) {
@@ -112,6 +120,16 @@ try {
 				await until(async () => await title.inputValue() === `TreeMD test ${expected}`, op + ' title', 5_000);
 				assert.ok(readFileSync(join(ws, 'plan.tree.md'), 'utf8').includes(`TreeMD test ${expected}`));
 				console.log(`TreeMD ${op}: dirty → clean and disk verified`);
+			}
+		}
+		if (key === 'flowscope') {
+			const canvas = await frame.locator('[data-testid=plot-canvas]').first().elementHandle();
+			for (const mode of ['light', 'dark']) {
+				writeFileSync(join(dir, mode + '.go'), '');
+				await until(() => existsSync(join(dir, mode + '.changed')), 'change VS Code theme');
+				await frame.locator(`html[data-theme=${mode}]`).waitFor({ timeout: 10000 });
+				assert.ok(await canvas.evaluate(el => el.isConnected));
+				await page.screenshot({ path: join(out, `flowscope-${mode}.png`) });
 			}
 		}
 		if (key === 'convert') {

@@ -1444,6 +1444,10 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		url.searchParams.set('path', tab.path || activeWorkspace().path);
 		url.searchParams.set('lang', LANG);
 		url.searchParams.set('android', '1');
+		if (tab.kind === 'file' && (tab.view === 'flowscope' || (!tab.view && viewerName(tab.path) === 'FlowScope'))) {
+			// Follow the WebView shell itself, not Android's independent system night mode.
+			url.searchParams.set('theme', getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light');
+		}
 		if (tab.kind === 'compare') {
 			url.searchParams.set('view', 'compare');
 			url.searchParams.set('right', ROOT);

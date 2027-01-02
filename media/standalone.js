@@ -398,6 +398,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 
 	function applyTheme() {
 		document.documentElement.dataset.theme = effectiveTheme();
+		for (const tab of state.tabs) syncFlowTheme(tab, frames.get(tab.id));
 		const btn = $('wk-theme-btn');
 		if (btn) {
 			const next = effectiveTheme() === 'dark' ? tr('themeLight') : tr('themeDark');
@@ -414,7 +415,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		// Existing frames carry the old theme query; rebuild them for the new theme.
 		for (const tab of state.tabs) {
 			// Embedded workbenches own their theme; rebuilding them would discard edits or running tasks.
-			if (tab.view === 'convert' || (tab.kind === 'file' && !tab.view && viewerName(tab.path))) continue;
+			if (tab.view === 'convert' || tab.view === 'flowscope' || (tab.kind === 'file' && !tab.view && viewerName(tab.path))) continue;
 			if (tab.kind === 'file' || tab.kind === 'subtree' || tab.kind === 'compare') destroyFrame(tab.id);
 		}
 		if (activeTab() && activeTab().kind === 'settings') renderSettings();
@@ -1101,7 +1102,14 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		destroyFrame(tab.id);
 	}
 
+	function syncFlowTheme(tab, frame) {
+		if (tab.kind === 'file' && (tab.view === 'flowscope' || (!tab.view && viewerName(tab.path) === 'FlowScope'))) {
+			frame?.contentWindow?.postMessage({ type: 'wispkit.theme', mode: effectiveTheme() }, location.origin);
+		}
+	}
+
 	function onFrameLoad(tab, frame) {
+		syncFlowTheme(tab, frame);
 		try {
 			const win = frame.contentWindow;
 			if (!win) return;
