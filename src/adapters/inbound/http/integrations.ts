@@ -140,7 +140,7 @@ export function integrationSessions(managedByEditor = false) {
 		void Promise.resolve().then(() => entry.session.dispose()).catch(() => undefined);
 	};
 	return {
-		async open(options: OpenOptions) {
+		async open(options: OpenOptions, authorizedRoot = options.root) {
 			if (closed || sessions.size + opening >= 64) { throw new Error('分析会话不可用，请关闭旧视图后重试'); }
 			opening++;
 			let session: Session;
@@ -150,7 +150,7 @@ export function integrationSessions(managedByEditor = false) {
 			const timer = setTimeout(() => {
 				if (managedByEditor || sessions.get(id)?.active) { timer.refresh(); } else { drop(id); }
 			}, 60 * 60 * 1000).unref();
-			sessions.set(id, { session, root: options.root, timer, active: 0 });
+			sessions.set(id, { session, root: authorizedRoot, timer, active: 0 });
 			return `/integrations/${id}/`;
 		},
 		async dispatch(req: IncomingMessage, res: ServerResponse, url: URL, roots: readonly string[]) {

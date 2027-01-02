@@ -11,12 +11,11 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 (function () {
 	'use strict';
 
-	const STORAGE_KEY = 'wispkit.desktop.shell.v1';
 	const THEME_KEY = 'wispkit.desktop.theme';
 	const CFG = readConfig();
 	const ROOT = normalizePath(CFG.root);
 	const ALLOWED_ROOTS = Array.from(new Set(
-		[ROOT].concat(Array.isArray(CFG.allowedRoots) ? CFG.allowedRoots : []).map(normalizePath).filter(Boolean),
+		(Array.isArray(CFG.allowedRoots) && CFG.allowedRoots.length ? CFG.allowedRoots : [ROOT]).map(normalizePath).filter(Boolean),
 	));
 	const RAW_LANG = String(CFG.lang || 'zh-CN');
 	const LANG = RAW_LANG.toLowerCase().indexOf('zh') === 0 ? 'zh-CN'
@@ -24,6 +23,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 	const LANG_KEY = LANG === 'zh-CN' ? 'zh' : (LANG === 'es' ? 'es' : 'en');
 	const PLATFORM = String(CFG.platform || '');
 	const IS_WIN = PLATFORM === 'win32' || /^[A-Za-z]:/.test(ROOT);
+	const STORAGE_KEY = 'wispkit.desktop.shell.v1:' + compareKey(ROOT);
 	const VERSION = String(CFG.wispkitVersion || CFG.version || '0.2.20');
 	const NODE_VERSION = String(CFG.nodeVersion || '');
 
@@ -39,6 +39,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: '固定', closeTab: '关闭标签',
 			drawerOpenGroup: '快捷操作', drawerToolsGroup: '工具', drawerViewsGroup: '能力视图',
 			openFilesAction: '浏览工作区文件', openFilesDesc: '在文件标签中浏览当前工作区并打开文件',
+			openWorkspace: '打开文件夹为工作区…', useWorkspace: '设为当前工作区', parentFolder: '上一级',
+			workspaceBusy: '转换任务正在运行，请在完成或取消后再切换工作区。',
 			refreshActive: '刷新当前标签', refreshActiveDesc: '重新加载文件、对比或资源管理器',
 			workspaceInfo: '工作区信息', workspaceInfoDesc: '查看当前根目录与允许访问的根目录',
 			about: '关于 Wispkit', aboutDesc: '版本、宿主信息与安全说明',
@@ -67,7 +69,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			languageZh: '简体中文', languageEn: 'English', languageEs: 'Español',
 			appearanceTitle: '外观', appearanceDesc: '主题只影响工作台外壳；文档视图会跟随相同主题。',
 			themeAuto: '跟随系统', themeLight: '浅色', themeDark: '深色',
-			workspaceTitle: '当前工作区', workspaceDesc: '独立本地 Web 服务由一个 --root 指定主工作区根目录；所有打开、保存与系统操作都在允许根目录内。',
+			workspaceTitle: '当前工作区', workspaceDesc: '可以将允许范围内的文件夹设为工作区。每个工作区分别保留标签和浏览位置。',
 			allowedRootsLine: '允许访问的根目录',
 			capabilitiesTitle: '能力与限制', capabilitiesDesc: '独立本地 Web 复用共享前端，但不是 VS Code 扩展；VS Code 生态能力在这里不可用。',
 			availableTitle: '可用', limitedTitle: '不可用 / 受限',
@@ -101,6 +103,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: 'Pinned', closeTab: 'Close tab',
 			drawerOpenGroup: 'Quick actions', drawerToolsGroup: 'Tools', drawerViewsGroup: 'Views',
 			openFilesAction: 'Browse workspace files', openFilesDesc: 'Browse the current workspace and open files in a Files tab',
+			openWorkspace: 'Open Folder as Workspace…', useWorkspace: 'Set as Current Workspace', parentFolder: 'Parent folder',
+			workspaceBusy: 'Finish or cancel the conversion before switching workspaces.',
 			refreshActive: 'Reload current tab', refreshActiveDesc: 'Reload files, Compare or the resource manager',
 			workspaceInfo: 'Workspace info', workspaceInfoDesc: 'Current root and the allowed root directories',
 			about: 'About Wispkit', aboutDesc: 'Versions, host information and security notes',
@@ -129,7 +133,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			languageZh: '简体中文', languageEn: 'English', languageEs: 'Español',
 			appearanceTitle: 'Appearance', appearanceDesc: 'The theme applies to the workbench shell; document views follow the same theme.',
 			themeAuto: 'Follow system', themeLight: 'Light', themeDark: 'Dark',
-			workspaceTitle: 'Current workspace', workspaceDesc: 'The standalone local Web host takes one primary workspace root from --root; opening, saving and system actions stay inside the allowed roots.',
+			workspaceTitle: 'Current workspace', workspaceDesc: 'Open any allowed folder as a workspace. Tabs and browsing locations are saved separately for each workspace.',
 			allowedRootsLine: 'Allowed roots',
 			capabilitiesTitle: 'Capabilities and limits', capabilitiesDesc: 'The standalone local Web host reuses the shared front end but is not a VS Code extension; VS Code ecosystem features are unavailable here.',
 			availableTitle: 'Available', limitedTitle: 'Unavailable / limited',
@@ -163,6 +167,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: 'Fija', closeTab: 'Cerrar pestaña',
 			drawerOpenGroup: 'Acciones rápidas', drawerToolsGroup: 'Herramientas', drawerViewsGroup: 'Vistas',
 			openFilesAction: 'Explorar archivos del espacio', openFilesDesc: 'Explora el espacio actual y abre archivos en una pestaña Archivos',
+			openWorkspace: 'Abrir carpeta como espacio de trabajo…', useWorkspace: 'Usar como espacio actual', parentFolder: 'Carpeta superior',
+			workspaceBusy: 'Finaliza o cancela la conversión antes de cambiar de espacio.',
 			refreshActive: 'Recargar pestaña actual', refreshActiveDesc: 'Recargar Archivos, Comparar o el gestor de recursos',
 			workspaceInfo: 'Información del espacio', workspaceInfoDesc: 'Raíz actual y directorios raíz permitidos',
 			about: 'Acerca de Wispkit', aboutDesc: 'Versiones, información del host y notas de seguridad',
@@ -191,7 +197,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			languageZh: '简体中文', languageEn: 'English', languageEs: 'Español',
 			appearanceTitle: 'Apariencia', appearanceDesc: 'El tema se aplica a la interfaz; las vistas de documentos siguen el mismo tema.',
 			themeAuto: 'Seguir al sistema', themeLight: 'Claro', themeDark: 'Oscuro',
-			workspaceTitle: 'Espacio actual', workspaceDesc: 'El host local independiente toma una raíz principal de --root; abrir, guardar y las acciones del sistema permanecen en las raíces permitidas.',
+			workspaceTitle: 'Espacio actual', workspaceDesc: 'Abre cualquier carpeta permitida como espacio de trabajo. Las pestañas y la ubicación se guardan por separado para cada espacio.',
 			allowedRootsLine: 'Raíces permitidas',
 			capabilitiesTitle: 'Capacidades y límites', capabilitiesDesc: 'El host local independiente reutiliza el front-end compartido pero no es una extensión de VS Code; las funciones del ecosistema VS Code no están disponibles.',
 			availableTitle: 'Disponible', limitedTitle: 'No disponible / limitado',
@@ -255,7 +261,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 	function normalizePath(value) {
 		let out = String(value === undefined || value === null ? '' : value).replace(/\\/g, '/');
 		out = out.replace(/\/+/g, '/');
-		if (out.length > 1) out = out.replace(/\/+$/, '');
+		if (out.length > 1 && !/^[A-Za-z]:\/$/.test(out)) out = out.replace(/\/+$/, '');
 		return out;
 	}
 
@@ -269,7 +275,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		const p = compareKey(candidate);
 		if (!root || !p) return false;
 		if (p === root) return true;
-		return root === '/' ? p.indexOf('/') === 0 : p.indexOf(root + '/') === 0;
+		return p.startsWith(root.endsWith('/') ? root : root + '/');
 	}
 
 	function isAllowedPath(candidate) {
@@ -293,6 +299,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 	function dirname(value) {
 		const p = normalizePath(value);
 		const index = p.lastIndexOf('/');
+		if (index === 2 && /^[A-Za-z]:/.test(p)) return p.slice(0, 3);
 		if (index <= 0) return '/';
 		return p.slice(0, index);
 	}
@@ -301,7 +308,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		const b = normalizePath(base);
 		const p = normalizePath(target);
 		if (compareKey(p) === compareKey(b)) return '';
-		if (b === '/') return p.replace(/^\//, '');
+		if (b.endsWith('/') && isInside(b, p)) return p.slice(b.length);
 		if (compareKey(p).indexOf(compareKey(b) + '/') === 0) return p.slice(b.length + 1);
 		return p;
 	}
@@ -449,7 +456,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 				{ id: 'compare', kind: 'compare', pinned: true, path: ROOT },
 				{ id: 'settings', kind: 'settings', pinned: true },
 			],
-			activeTabId: 'explorer',
+			activeTabId: params.has('root') ? 'files' : 'explorer',
 			fileDirs: { default: ROOT },
 		};
 	}
@@ -900,6 +907,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		heading.textContent = tr('drawerOpenGroup');
 		dom.drawerActions.appendChild(heading);
 		const actions = [
+			{ icon: 'workspace', label: tr('openWorkspace'), desc: tr('allowedRootsNote'), onClick: () => chooseWorkspace(ROOT) },
 			{ icon: 'files', label: tr('openFilesAction'), desc: tr('openFilesDesc'), onClick: () => selectTab('files') },
 			{ icon: 'refresh', label: tr('refreshActive'), desc: tr('refreshActiveDesc'), onClick: reloadActive },
 			{ icon: 'workspace', label: tr('workspaceInfo'), desc: tr('workspaceInfoDesc'), onClick: openWorkspaceSheet },
@@ -1060,6 +1068,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 
 	function viewUrl(tab) {
 		const url = new URL('/view', location.origin);
+		url.searchParams.set('root', ROOT);
 		url.searchParams.set('path', tab.path || ROOT);
 		url.searchParams.set('lang', LANG);
 		url.searchParams.set('theme', effectiveTheme());
@@ -1308,6 +1317,14 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		filterInput.value = files.filter;
 		filterInput.addEventListener('input', () => { files.filter = filterInput.value; applyFilesFilter(); });
 		tools.appendChild(filterInput);
+		const workspaceBtn = document.createElement('button');
+		workspaceBtn.type = 'button';
+		workspaceBtn.className = 'wk-chip-btn';
+		workspaceBtn.innerHTML = icon('workspace') + '<span></span>';
+		const atRoot = compareKey(filesDir()) === compareKey(ROOT);
+		workspaceBtn.querySelector('span').textContent = tr(atRoot ? 'openWorkspace' : 'useWorkspace');
+		workspaceBtn.addEventListener('click', () => atRoot ? chooseWorkspace(ROOT) : switchWorkspace(filesDir()));
+		tools.appendChild(workspaceBtn);
 		const subtreeBtn = document.createElement('button');
 		subtreeBtn.type = 'button';
 		subtreeBtn.className = 'wk-chip-btn';
@@ -1454,6 +1471,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		const items = [];
 		if (entry.isDirectory) {
 			items.push({ icon: 'folder', label: tr('openRowTitle'), onClick: () => navigateFiles(path) });
+			items.push({ icon: 'workspace', label: tr('useWorkspace'), onClick: () => switchWorkspace(path) });
 			items.push({ icon: 'subtree', label: tr('openRowTree'), onClick: () => openSubtreeTab(path) });
 			items.push({ icon: 'compare', label: tr('openRowCompare'), onClick: () => openCompareFor(path) });
 			items.push({ icon: 'copy', label: tr('openRowCopy'), onClick: () => { void copyPath(path); } });
@@ -1542,9 +1560,15 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		wsCard.appendChild(rootsList);
 		const wsActions = document.createElement('div');
 		wsActions.className = 'wk-actions-row';
+		const chooseBtn = document.createElement('button');
+		chooseBtn.type = 'button';
+		chooseBtn.className = 'wk-btn wk-btn-primary';
+		chooseBtn.textContent = tr('openWorkspace');
+		chooseBtn.addEventListener('click', () => chooseWorkspace(ROOT));
+		wsActions.appendChild(chooseBtn);
 		const copyBtn = document.createElement('button');
 		copyBtn.type = 'button';
-		copyBtn.className = 'wk-btn wk-btn-primary';
+		copyBtn.className = 'wk-btn';
 		copyBtn.innerHTML = icon('copy') + '<span></span>';
 		copyBtn.querySelector('span').textContent = tr('copyRootPath');
 		copyBtn.addEventListener('click', () => { void copyPath(ROOT); });
@@ -1600,9 +1624,57 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		panel.appendChild(wrap);
 	}
 
+	async function workspaceDirectory(path) {
+		const query = new URLSearchParams({ path, root: ROOT });
+		const response = await fetch('/api/tree?' + query, { cache: 'no-store' });
+		const data = await response.json();
+		if (!response.ok || !data.path || !isAllowedPath(data.path)) throw new Error(data.error || tr('allowedRootsNote'));
+		return data;
+	}
+
+	async function switchWorkspace(path) {
+		try {
+			const next = normalizePath((await workspaceDirectory(path)).path);
+			if (compareKey(next) === compareKey(ROOT)) { selectTab('files'); navigateFiles(ROOT); return; }
+			for (const frame of frames.values()) {
+				if (frame.contentWindow?.__wispkitBusy) { showToast(tr('workspaceBusy'), 'error'); return; }
+			}
+			for (const frame of frames.values()) if (!canDiscard(frame, LANG)) return;
+			saveState();
+			const url = new URL('/', location.origin);
+			url.searchParams.set('root', next);
+			url.searchParams.set('lang', LANG);
+			if (themeMode !== 'auto') url.searchParams.set('theme', themeMode);
+			location.assign(url.href);
+		} catch (error) { showToast(error.message, 'error'); }
+	}
+
+	async function chooseWorkspace(path) {
+		const list = document.createElement('div');
+		list.className = 'wk-sheet-list';
+		list.textContent = tr('loading');
+		openSheetNode(tr('openWorkspace'), list, { description: toNativePath(path) });
+		try {
+			const data = await workspaceDirectory(path);
+			if (!list.isConnected) return;
+			const dir = normalizePath(data.path);
+			const parent = dirname(dir);
+			list.replaceChildren();
+			list.appendChild(sheetItem({ icon: 'check', label: tr('useWorkspace'), desc: toNativePath(dir), onClick: () => switchWorkspace(dir) }));
+			if (isAllowedPath(parent) && compareKey(parent) !== compareKey(dir)) {
+				list.appendChild(sheetItem({ icon: 'up', label: tr('parentFolder'), onClick: () => chooseWorkspace(parent) }));
+			}
+			for (const item of data.entries) {
+				if (!item.isDirectory || ['.wispkit', '.WispkitView', '.git'].includes(item.name)) continue;
+				list.appendChild(sheetItem({ icon: 'folder', label: item.name, onClick: () => chooseWorkspace(item.path) }));
+			}
+		} catch (error) { list.textContent = error.message; }
+	}
+
 	function openWorkspaceSheet() {
 		const items = [
 			{ icon: 'check', label: workspaceName(), desc: toNativePath(ROOT), badge: tr('currentBadge') },
+			{ icon: 'folder', label: tr('openWorkspace'), onClick: () => chooseWorkspace(ROOT) },
 			{ section: tr('allowedRootsTitle') },
 		];
 		for (const root of ALLOWED_ROOTS) {
@@ -1611,7 +1683,7 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 				label: basename(root) || root,
 				desc: toNativePath(root),
 				badge: compareKey(root) === compareKey(ROOT) ? tr('currentBadge') : '',
-				onClick: () => { void copyPath(root); },
+				onClick: () => chooseWorkspace(root),
 			});
 		}
 		items.push({ icon: 'copy', label: tr('copyRootPath'), onClick: () => { void copyPath(ROOT); } });
@@ -1669,6 +1741,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			capabilities: { systemExplorer: true, systemTerminal: true, builtinTerminal: false },
 			callbacks: {
 				openFolder: path => openSubtreeTab(path),
+				openWorkspace: path => switchWorkspace(path),
+				workspaceLabel: tr('useWorkspace'),
 				openConvert: path => openFileTab(path, 'convert'),
 				openCompare: path => openCompareFor(path),
 				openFile: path => openFileTab(path),

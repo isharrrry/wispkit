@@ -1930,6 +1930,12 @@ import { conversionLabel } from './integration-menu.js';
 			var items = [];
 			if (node.type === 'folder') {
 				items.push({ action: 'browse', label: lt('menuBrowse'), icon: 'folder-open', run: function () { browseFolderNode(node); } });
+				if (typeof state.callbacks.openWorkspace === 'function') {
+					items.push({ action: 'workspace', label: state.callbacks.workspaceLabel, icon: 'folder-open', run: function () {
+						var target = resolvedFolderTarget(node);
+						if (target) callCallback('openWorkspace', [target], 'openFailed');
+					} });
+				}
 				if (typeof state.callbacks.openConvert === 'function') {
 					items.push({ action: 'convert', label: conversionLabel(node.path, true, state.lang), icon: 'export', run: function () {
 						var target = resolvedFolderTarget(node);

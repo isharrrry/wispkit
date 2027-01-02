@@ -124,7 +124,7 @@ async function selectRealRoot(
 			// `root` 可以是允许根内的子目录：Android 的副本 / 压缩包 / 原路径工作区与
 			// 资源树按工作区存储都依赖它（`<workspace>/.WispkitView/resource-tree.json`）。
 			// 仍必须落在允许根内，越界提示被忽略并回退到其他线索。
-			if (rootContaining(deps.runtime, roots, canonical) !== undefined) {
+			if (rootContaining(deps.runtime, roots, canonical) !== undefined && (await deps.runtime.fileSystem.stat(canonical)).isDirectory) {
 				return canonical;
 			}
 		} catch {
@@ -208,7 +208,8 @@ export function createRouter(deps: RouterDeps) {
 				const controller = new AbortController();
 				res.once('close', () => controller.abort());
 				try {
-					const result = await convertIntegration({ filePath, root, baseDir, ...conversionParams(body), signal: controller.signal });
+					const workspace = isInside(realRoot, filePath, deps.runtime.pathOps) ? realRoot : root;
+					const result = await convertIntegration({ filePath, root: workspace, baseDir, ...conversionParams(body), signal: controller.signal });
 					writeResponse(res, jsonResponse(200, result));
 				} catch (error) {
 					writeResponse(res, jsonResponse(400, { error: error instanceof Error ? error.message : String(error) }));
@@ -343,7 +344,8 @@ export function createRouter(deps: RouterDeps) {
 				if (kind === 'treemd' || kind === 'drawcode' || kind === 'flowscope' || kind === 'convert') {
 					try {
 						const root = rootContaining(deps.runtime, roots, allowedPath)!;
-						let route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: root === deps.fallbackRoot, baseDir });
+						const workspace = isInside(realRoot, allowedPath, deps.runtime.pathOps) ? realRoot : root;
+						let route = await sessions.open({ view: kind, root: workspace, filePath: allowedPath, readOnly: root === deps.fallbackRoot, baseDir }, root);
 						const theme = query.get('theme');
 						if (kind === 'flowscope' && (theme === 'light' || theme === 'dark')) { route += `?theme=${theme}`; }
 						const headers: Record<string, string> = { Location: prefixed(ctx, route), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };

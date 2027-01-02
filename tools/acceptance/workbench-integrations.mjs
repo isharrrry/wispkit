@@ -20,6 +20,8 @@ if (process.env.WISPKIT_ANDROID_EMULATOR) {
 }
 const root = await mkdtemp(join(artifacts, 'workspace-'));
 await mkdir(join(root, 'docs'));
+await mkdir(join(root, 'docs', '子项目 #1'));
+await writeFile(join(root, 'docs', '子项目 #1', 'inside.md'), '# Workspace only');
 await mkdir(join(root, '.WispkitView'));
 await writeFile(join(root, '.WispkitView/resource-tree.json'), JSON.stringify({
 	version: 1, roots: [{ type: 'folder', id: 'docs', name: 'Documents', path: '${workspaceFolder}/docs', children: [] }],
@@ -128,6 +130,43 @@ async function verify(browser, base, mobile) {
 		assert.equal(await page.locator('.wk-frame[src*="view=convert"]').count(), 4);
 		await page.reload();
 		await frame.locator('#action').waitFor();
+		if (!mobile) {
+			const choose = text => page.locator('.wk-sheet-item-label').filter({ hasText: text }).first().click();
+			const currentRoot = async () => page.locator('#wk-config').evaluate(el => JSON.parse(el.dataset.wispkit).root.replaceAll('\\', '/'));
+			const initial = await currentRoot();
+			await page.locator('.wk-drawer-action').filter({ hasText: '打开文件夹为工作区' }).click();
+			await choose(/^docs$/);
+			await snap('workspace-picker');
+			await choose(/^子项目 #1$/);
+			await choose('设为当前工作区');
+			await page.waitForURL(url => url.searchParams.get('root') === initial + '/docs/子项目 #1');
+			await page.locator('.wk-file-row').filter({ hasText: 'inside.md' }).waitFor();
+			assert.equal(await currentRoot(), initial + '/docs/子项目 #1');
+			assert.equal(await page.locator('.wk-frame[src*="view=convert"]').count(), 0);
+			await page.reload();
+			await page.locator('.wk-file-row').filter({ hasText: 'inside.md' }).waitFor();
+			await snap('workspace-open');
+			await open('inside.md', true);
+			await page.locator('.wk-sheet-item').filter({ hasText: '转换文档' }).click();
+			await frame.locator('#action').selectOption('md2html');
+			await frame.locator('#out').fill('result.html');
+			await frame.locator('#run').click();
+			await frame.locator('output').filter({ hasText: '已完成' }).waitFor();
+			assert.match(await readFile(join(root, 'docs', '子项目 #1', 'result.html'), 'utf8'), /Workspace only/);
+			await page.locator('#wk-workspace-chip').click();
+			await choose('打开文件夹为工作区');
+			await choose('上一级');
+			await choose('上一级');
+			await choose('设为当前工作区');
+			await page.waitForURL(url => url.searchParams.get('root') === initial);
+			await frame.locator('#action').waitFor();
+			await open('docs', true);
+			await choose('设为当前工作区');
+			await page.waitForURL(url => url.searchParams.get('root') === initial + '/docs');
+			await page.locator('.wk-file-row').filter({ hasText: '子项目 #1' }).waitFor();
+			assert.equal(await currentRoot(), initial + '/docs');
+			console.log('Workspace picker, reload, isolated tabs, parent restore and folder menu passed');
+		}
 		assert.deepEqual(errors, []);
 		console.log(`${host}: resource folder, Markdown roundtrip, Drawio, TreeMD, Drawcode, FlowScope, subtree and tab restore passed`);
 	} catch (error) {
