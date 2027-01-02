@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CustomReadonlyEditorProvider, CustomDocument, WebviewPanel, Uri } from 'vscode';
 import { integrationViewFor, registerIntegrations } from '../../../../../src/adapters/inbound/vscode/integrations.js';
+import { TreeDocument } from '../../../../../src/adapters/inbound/vscode/tree-editor.js';
 
 const host = vi.hoisted(() => ({
 	editors: new Map<string, CustomReadonlyEditorProvider<CustomDocument>>(),
@@ -15,6 +16,7 @@ vi.mock('vscode', () => {
 		static from(...all: Disposable[]) { return new Disposable(() => all.forEach(d => d.dispose())); }
 	}
 	return {
+		EventEmitter: class extends Disposable { event = vi.fn(); fire = vi.fn(); },
 		Disposable, env: {}, FilePermission: { Readonly: 1 }, FileType: { Directory: 2 }, ViewColumn: { Active: -1 },
 		workspace: {
 			textDocuments: [], isTrusted: true, fs: { stat: async () => ({ type: 1 }) },
@@ -40,12 +42,12 @@ function setup(readOnly = false) {
 	const context = { asAbsolutePath: (name: string) => `/extension/${name}` };
 	const registration = registerIntegrations(context as never, { enabled: readOnly } as never, open);
 	const uri = { scheme: 'file', fsPath: '/work/plan.tree.md', path: '/work/plan.tree.md' } as Uri;
-	const webview = { html: '', options: {} };
+	const webview = { html: '', options: {}, onDidReceiveMessage: vi.fn() };
 	let close: () => void = () => {};
 	const panel = { webview, onDidDispose: (fn: () => void) => { close = fn; } } as unknown as WebviewPanel;
 	host.panel.mockReturnValue(panel);
 	const editor = host.editors.get('wispkit.treemd')!;
-	const start = () => editor.resolveCustomEditor({ uri, dispose() {} }, panel, {} as never);
+	const start = async () => editor.resolveCustomEditor(await editor.openCustomDocument(uri, {} as never, {} as never), panel, {} as never);
 	return { start, uri, webview, open, session, registration, close: () => close() };
 }
 
@@ -86,5 +88,30 @@ describe('VS Code integration sessions', () => {
 		expect(test.open).not.toHaveBeenCalled();
 		expect(test.webview.html).not.toContain('<iframe');
 		test.registration.dispose();
+	});
+
+	it('TreeMD rejects foreign, stale and failed saves; disposing rejects pending work', async () => {
+		const changed = vi.fn();
+		const mode = { enabled: false };
+		const doc = new TreeDocument({} as Uri, changed, mode as never);
+		const messages = vi.fn();
+		const postMessage = vi.fn(async () => true);
+		doc.attach({ webview: { onDidReceiveMessage: messages, postMessage } } as never);
+		const receive = messages.mock.calls[0]![0];
+		receive({ key: 'wrong', data: { type: 'dirty', dirty: true } });
+		expect(changed).not.toHaveBeenCalled();
+		receive({ key: doc.key, data: { type: 'dirty', dirty: true } });
+		expect(changed).toHaveBeenCalledOnce();
+		const save = doc.perform('save');
+		receive({ key: 'wrong', data: { id: 1, ok: true } });
+		receive({ key: doc.key, data: { id: 2, ok: true } });
+		receive({ key: doc.key, data: { id: 1, error: 'conflict' } });
+		await expect(save).rejects.toThrow('conflict');
+		mode.enabled = true;
+		await expect(doc.perform('save')).rejects.toThrow('read-only');
+		const revert = doc.perform('revert');
+		doc.dispose();
+		await expect(revert).rejects.toThrow('closed');
+		expect(postMessage).toHaveBeenCalledTimes(2);
 	});
 });

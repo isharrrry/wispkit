@@ -46,6 +46,19 @@ exports.run = async function () {
     await vscode.commands.executeCommand(command, vscode.Uri.file(path.resolve(${JSON.stringify(ws)}, file)));
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     fs.writeFileSync(path.join(__dirname, key + '.json'), JSON.stringify({file, view:tab?.input?.viewType}));
+    if (key === 'treemd') {
+      const active = () => vscode.window.tabGroups.activeTabGroup.activeTab;
+      for (const [name, action] of [['save','workbench.action.files.save'], ['revert','workbench.action.files.revert'], ['pageSave','']]) {
+        for (let n=0; n<500 && !active()?.isDirty; n++) await new Promise(r => setTimeout(r, 80));
+        if (!active()?.isDirty) throw Error('Expected a dirty tab: ' + name);
+        fs.writeFileSync(path.join(__dirname, name + '.dirty'), '');
+        for (let n=0; n<500 && !fs.existsSync(path.join(__dirname, name + '.go')); n++) await new Promise(r => setTimeout(r, 80));
+        if (action) await vscode.commands.executeCommand(action);
+        for (let n=0; n<500 && active()?.isDirty; n++) await new Promise(r => setTimeout(r, 80));
+        if (active()?.isDirty) throw Error('Tab still dirty: ' + name);
+        fs.writeFileSync(path.join(__dirname, name + '.clean'), '');
+      }
+    }
     for (let n=0; n<900 && !fs.existsSync(path.join(__dirname, key + '.ok')); n++) await new Promise(r => setTimeout(r, 100));
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
   }
@@ -85,6 +98,22 @@ try {
 				if (marker.test(content)) return frame;
 			}
 		}, key + ' rendered');
+		if (key === 'treemd') {
+			await frame.locator('.vrow[data-id]').first().click();
+			const title = frame.locator('#inspector [data-field="title"]').first();
+			for (const op of ['save', 'revert', 'pageSave']) {
+				await title.fill(`TreeMD test ${op}`);
+				await until(() => existsSync(join(dir, `${op}.dirty`)), op + ' dirty tab', 12_000);
+				if (op === 'save') await page.screenshot({ path: join(out, 'treemd-dirty.png') });
+				if (op === 'pageSave') await title.press('Control+s');
+				writeFileSync(join(dir, `${op}.go`), '');
+				await until(() => existsSync(join(dir, `${op}.clean`)), op + ' clean tab', 12_000);
+				const expected = op === 'revert' ? 'save' : op;
+				await until(async () => await title.inputValue() === `TreeMD test ${expected}`, op + ' title', 5_000);
+				assert.ok(readFileSync(join(ws, 'plan.tree.md'), 'utf8').includes(`TreeMD test ${expected}`));
+				console.log(`TreeMD ${op}: dirty → clean and disk verified`);
+			}
+		}
 		if (key === 'convert') {
 			await frame.locator('#action').selectOption('md2html');
 			await frame.locator('#out').fill('sample.html');

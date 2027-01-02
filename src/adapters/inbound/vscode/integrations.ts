@@ -5,6 +5,7 @@ import { viewKindForPath } from '../../../application/standalone/index.js';
 import { escapeHtml } from '../../../ui/shared/html.js';
 import { generateNonce } from './webview/nonce.js';
 import type { ReadOnlyMode } from './readonly/state.js';
+import { registerTreeEditor, treeFrameScript, type TreeDocument } from './tree-editor.js';
 
 const editors = ['treemd', 'drawcode', 'flowscope'] as const;
 type Editor = typeof editors[number];
@@ -23,27 +24,31 @@ export function activeResource(): vscode.Uri | undefined {
 	return input instanceof vscode.TabInputCustom ? input.uri : vscode.window.activeTextEditor?.document.uri;
 }
 
-/** Only the session origin may be framed. The parent has no script or command URI bridge. */
-function frameHtml(url: string, view: Integration): string {
+/** Only the session origin may be framed. Only editable TreeMD needs a bridge. */
+function frameHtml(url: string, view: Integration, tree?: TreeDocument): string {
 	const nonce = generateNonce();
-	const origin = escapeHtml(new URL(url).origin);
+	const address = new URL(url);
+	const origin = escapeHtml(address.origin);
+	if (tree) { address.hash = `vscode=${tree.key}`; }
 	return `<!doctype html><html><head><meta charset="utf-8">
-		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'nonce-${nonce}';">
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 		<style nonce="${nonce}">html,body,iframe{display:block;border:0;padding:0;margin:0;width:100%;height:100%;overflow:hidden}</style>
-		</head><body><iframe title="Wispkit ${view}" src="${escapeHtml(url)}" referrerpolicy="no-referrer"
-		sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-modals"></iframe></body></html>`;
+		</head><body><iframe title="Wispkit ${view}" src="${escapeHtml(address.href)}" referrerpolicy="no-referrer"
+		sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-modals"></iframe>
+		${tree ? treeFrameScript(nonce, tree.key) : ''}</body></html>`;
 }
 
 /** Keep files on disk: neither the extension nor the webview reads an entire dataset. */
 export function registerIntegrations(context: vscode.ExtensionContext, mode: ReadOnlyMode, open: OpenIntegration): vscode.Disposable {
 	const sessions = new Set<vscode.Disposable>();
 	const baseDir = context.asAbsolutePath('out/integrations');
-	async function show(view: Integration, uri: vscode.Uri, panel: vscode.WebviewPanel): Promise<void> {
+	async function show(view: Integration, uri: vscode.Uri, panel: vscode.WebviewPanel, tree?: TreeDocument): Promise<void> {
 		let disposed = false;
 		let session: Awaited<ReturnType<OpenIntegration>> | undefined;
 		const cleanup = new vscode.Disposable(() => {
 			disposed = true;
 			sessions.delete(cleanup);
+			tree?.dispose();
 			session?.dispose();
 		});
 		sessions.add(cleanup);
@@ -68,7 +73,9 @@ export function registerIntegrations(context: vscode.ExtensionContext, mode: Rea
 			session = await open({ view, filePath: uri.fsPath, root, readOnly, baseDir });
 			if (disposed) { session.dispose(); return; }
 			const url = vscode.env.remoteName ? (await vscode.env.asExternalUri(vscode.Uri.parse(session.url))).toString(true) : session.url;
-			if (!disposed) { panel.webview.html = frameHtml(url, view); }
+			if (disposed) { return; }
+			if (!readOnly) { tree?.attach(panel); }
+			panel.webview.html = frameHtml(url, view, readOnly ? undefined : tree);
 		} catch (error) {
 			if (disposed) { return; }
 			cleanup.dispose();
@@ -78,7 +85,8 @@ export function registerIntegrations(context: vscode.ExtensionContext, mode: Rea
 	}
 
 	return vscode.Disposable.from(
-		...editors.map(view => vscode.window.registerCustomEditorProvider(`wispkit.${view}`, {
+		registerTreeEditor((doc, panel) => show('treemd', doc.uri, panel, doc), mode),
+		...editors.filter(view => view !== 'treemd').map(view => vscode.window.registerCustomEditorProvider(`wispkit.${view}`, {
 			openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose() { /* panel owns the session */ } }),
 			resolveCustomEditor: (document: vscode.CustomDocument, panel: vscode.WebviewPanel) => show(view, document.uri, panel),
 		}, { webviewOptions: { retainContextWhenHidden: true } })),
