@@ -1,5 +1,15 @@
 /* 子树浏览视图：树的观感对齐资源管理器（紧凑行 + 选中态 + 多列），右侧是选中条目的操作区。 */
 
+html, body {
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size, 13px);
+}
+
 .wispkit-subtree-shell {
 	display: flex;
 	flex-direction: column;
@@ -569,4 +579,197 @@ body.is-wispkit-pointer-drag.is-move-drag * {
 
 .wispkit-subtree-drag-ghost.is-outside.is-move {
 	border-color: var(--vscode-charts-green, #89d185);
+}
+
+/* 窄屏「操作」按钮：桌面由右侧操作栏承担，默认隐藏；≤820px 才显示。 */
+.wispkit-subtree-actions-toggle {
+	display: none;
+}
+
+/* ---------------------------------------------------------------- 提示条（explain toast） */
+
+.wispkit-notice {
+	position: fixed;
+	left: 50%;
+	bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+	z-index: 10050;
+	max-width: min(90vw, 460px);
+	box-sizing: border-box;
+	padding: 10px 14px;
+	border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.45));
+	border-radius: 8px;
+	background: var(--vscode-editorWidget-background, #f3f3f3);
+	color: var(--vscode-editorWidget-foreground, #1f2933);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: center;
+	transform: translateX(-50%);
+	pointer-events: none;
+	animation: wispkit-notice-in 140ms ease-out;
+}
+
+@keyframes wispkit-notice-in {
+	from { opacity: 0; transform: translate(-50%, 8px); }
+	to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ---------------------------------------------------------------- 超窄屏（≤520px） */
+/*
+ * 只保留名称列：390px 下 size / type / mtime 等列会把名称列压得只剩几十像素。
+ * 行不再按 max-content 撑宽（否则仍会被裁切），名称列吃掉剩余宽度、自己截断。
+ * compare 页复用这份 subtree.css，因此 compare 的 size/mtime 列也一起隐藏。
+ */
+@media (max-width: 520px) {
+	.wispkit-subtree-rows {
+		min-width: 0;
+	}
+
+	.wispkit-subtree-header .wispkit-subtree-cell:not([data-column="name"]),
+	.wispkit-subtree-row .wispkit-subtree-cell:not([data-column="name"]) {
+		display: none !important;
+	}
+
+	.wispkit-subtree-header .wispkit-subtree-cell[data-column="name"],
+	.wispkit-subtree-row .wispkit-subtree-cell[data-column="name"] {
+		flex: 1 1 auto;
+		width: auto !important;
+		min-width: 0;
+	}
+}
+
+/* ---------------------------------------------------------------- 窄屏（≤820px） */
+/*
+ * 390px 下桌面「左树 + 右操作栏」把树挤得只剩一百多像素：窄屏隐藏操作栏与
+ * splitter，工具栏放一个「操作」按钮，用共享菜单列命令；行右键行为完全保留。
+ */
+@media (max-width: 820px) {
+	.wispkit-subtree-toolbar {
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		padding: 6px 8px;
+	}
+
+	.wispkit-subtree-toolbar-spacer {
+		display: none;
+	}
+
+	.wispkit-subtree-btn {
+		min-height: 40px;
+		padding: 6px 10px;
+		border-radius: 5px;
+	}
+
+	.wispkit-subtree-actions-toggle {
+		display: inline-flex;
+	}
+
+	.wispkit-subtree-actions,
+	.wispkit-subtree-splitter {
+		display: none !important;
+	}
+
+	.wispkit-subtree-tree {
+		flex: 1 1 auto;
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior: contain;
+	}
+
+	.wispkit-subtree-status,
+	.wispkit-subtree-selected-path {
+		flex: 1 1 100%;
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	.wispkit-subtree-status:empty {
+		display: none;
+	}
+
+	.wispkit-subtree-selected-path {
+		padding-left: 2px;
+		text-overflow: ellipsis;
+	}
+
+	/* 触控行高：22px 的桌面密度在手机上几乎点不中。 */
+	.wispkit-subtree-header {
+		height: 30px;
+	}
+
+	.wispkit-subtree-row {
+		height: 36px;
+	}
+
+	.wispkit-subtree-cell {
+		font-size: 14px;
+	}
+
+	.wispkit-subtree-twisty {
+		flex-basis: 24px;
+		width: 24px;
+		height: 24px;
+		font-size: 13px;
+	}
+
+	/* 共享菜单：窄屏下宽 min(86vw,340px)、项高约 40px；菜单变量缺失时回退到可读亮色。 */
+	.wispkit-menu {
+		width: min(86vw, 340px);
+		min-width: 0;
+		max-width: min(86vw, 340px);
+		max-height: 70vh;
+		padding: 6px;
+		border-radius: 8px;
+		border-color: var(--vscode-menu-border, #c8c8c8);
+		background: var(--vscode-menu-background, #ffffff);
+		color: var(--vscode-menu-foreground, #1f2933);
+		box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+		-webkit-overflow-scrolling: touch;
+	}
+
+	.wispkit-menu-item {
+		min-height: 40px;
+		padding: 8px 12px;
+		border-radius: 5px;
+		font-size: 14px;
+		white-space: normal;
+	}
+
+	.wispkit-menu-item:hover:not(:disabled),
+	.wispkit-menu-item:focus-visible {
+		background: var(--vscode-menu-selectionBackground, #e7f0fb);
+		color: var(--vscode-menu-selectionForeground, #16293a);
+	}
+
+	.wispkit-menu-item.is-disabled,
+	.wispkit-menu-item[aria-disabled='true'] {
+		opacity: 0.55;
+	}
+
+	.wispkit-menu-item[aria-disabled='true'] {
+		cursor: pointer;
+	}
+
+	.wispkit-menu-icon-svg {
+		width: 16px;
+		height: 16px;
+	}
+
+	.wispkit-menu-label {
+		min-width: 0;
+	}
+
+	.wispkit-menu-badge {
+		padding-left: 8px;
+		font-size: 11px;
+	}
+
+	.wispkit-notice {
+		max-width: min(88vw, 380px);
+		padding: 10px 14px;
+		font-size: 14px;
+	}
 }

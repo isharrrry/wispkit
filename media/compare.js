@@ -8,6 +8,7 @@
 import { createContextMenu } from './shared/contextmenu.js';
 import { t } from './shared/i18n.js';
 import { MAX_DROP_STRING_CHARS, readDroppedFiles, snapshotDrop } from './shared/filedrop.js';
+import { showNotice } from './shared/notice.js';
 
 const READING = t('正在打开…');
 /** 请求发出后等宿主回包的上限；超时就自己收尾，不让状态栏永远停在「正在打开…」。 */
@@ -86,6 +87,8 @@ try {
 } catch {
 	hostApi = null;
 }
+/** 独立 Web / DSH 由 view.ts 注入 __wispkitBridge；VS Code webview 没有它（必须走 acquireVsCodeApi 消息）。 */
+const isHttpHost = typeof window !== 'undefined' && Boolean(window.__wispkitBridge);
 
 let config = readConfig() ?? { panes: [], columns: [], locationGroups: [], commands: [], tools: [] };
 let locationGroups = Array.isArray(config.locationGroups) ? config.locationGroups : [];
@@ -112,7 +115,33 @@ const panes = new Map();
 
 function post(message) {
 	lastMessage = message;
-	hostApi?.postMessage(message);
+	return hostApi?.postMessage(message);
+}
+
+/** 打开条目：DSH 工具 iframe 交给父级 IDE 打开；独立 Web 直接导航到对应视图。 */
+function openPath(pane, path, isDirectory) {
+	if (!path) {
+		return;
+	}
+	if (!isHttpHost) {
+		post({ type: 'wispkit.compare.open', pane: pane.id, path });
+		return;
+	}
+	if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+		try { window.parent.postMessage({ source: 'wispkit-dsh', type: 'openPath', path, isDirectory: isDirectory === true }, '*'); } catch { /* ignore */ }
+		return;
+	}
+	const current = new URLSearchParams(location.search);
+	const next = new URLSearchParams();
+	next.set('path', path);
+	// android=1 也要带过去：它决定 Android 视口锁定 / 命令过滤 / 滚动自动隐藏头部。
+	for (const key of ['root', 'theme', 'lang', 'android']) {
+		const value = current.get(key);
+		if (value) {
+			next.set(key, value);
+		}
+	}
+	location.href = location.pathname + '?' + next.toString();
 }
 
 function byId(id) {
@@ -872,17 +901,85 @@ function commandTitle(command, enabled) {
  * `childId` 存在时是二级菜单项（目前只有「系统终端打开」）：终端种类单独走一条消息，
  * 让宿主按平台选启动方式。缺了这条分支，子项会被当成父命令回传，宿主只能报「未知操作」。
  */
+function applyActionResult(pane, result, shouldRefresh) {
+	if (!result || typeof result.then !== 'function') {
+		return;
+	}
+	result.then(reply => {
+		const status = reply && typeof reply === 'object' && (reply.type === 'wispkit.subtree.status' || reply.type === 'wispkit.compare.status') ? reply : null;
+		if (status && status.kind === 'error') {
+			setStatus(pane, String(status.message || ''), 'error');
+			return;
+		}
+		if (shouldRefresh) {
+			refreshPanePreserving(pane);
+		}
+		if (status && status.message) {
+			setStatus(pane, String(status.message), status.kind);
+		}
+	}).catch(() => {});
+}
+
 function runPaneCommand(pane, command, childId) {
-	const paths = pane.selection ? [pane.selection] : [];
+	const paths = pane.selection ? [pane.selection] : (isHttpHost && pane.root ? [pane.root] : []);
 	if (childId) {
-		post({ type: 'wispkit.compare.systemTerminal', pane: pane.id, kind: childId, paths });
+		const result = post({ type: 'wispkit.compare.systemTerminal', pane: pane.id, kind: childId, paths });
+		if (isHttpHost) {
+			applyActionResult(pane, result, false);
+		}
+		return;
+	}
+	if (isHttpHost && command.id === 'wispkit.subtree.openInVSCode') {
+		if (pane.selection) {
+			openPath(pane, pane.selection, findRow(pane, pane.selection)?.isDirectory === true);
+		}
+		return;
+	}
+	if (isHttpHost && command.id === 'wispkit.subtree.openInTerminal') {
+		const target = pane.selection || pane.root || ''
+		try {
+			if (window.parent && window.parent !== window) {
+				window.parent.postMessage({ source: 'wispkit-dsh', type: 'openTerminal', path: target }, '*');
+			} else {
+				post({ type: 'wispkit.compare.fileAction', pane: pane.id, action: 'wispkit.subtree.openInTerminal', paths: [target] });
+			}
+		} catch { /* ignore */ }
 		return;
 	}
 	if (command.kind === 'native') {
-		post({ type: 'wispkit.compare.fileAction', pane: pane.id, action: command.id, paths });
+		const extra = {};
+		if (isHttpHost && (command.id === 'wispkit.subtree.newFile' || command.id === 'wispkit.subtree.newFolder')) {
+			const isFile = command.id === 'wispkit.subtree.newFile';
+			const name = window.prompt(isFile ? '新建文件名' : '新建文件夹名', isFile ? '新建文件.txt' : '新建文件夹');
+			if (!name || !name.trim()) {
+				return;
+			}
+			extra.name = name.trim();
+		} else if (isHttpHost && command.id === 'wispkit.subtree.rename') {
+			const row = pane.selection ? findRow(pane, pane.selection) : null;
+			const name = window.prompt('新名称', row?.name || '');
+			if (!name || !name.trim()) {
+				return;
+			}
+			extra.name = name.trim();
+		} else if (isHttpHost && command.id === 'wispkit.subtree.moveTo') {
+			const targetDir = window.prompt('移动到目录（绝对路径）', pane.root || '');
+			if (!targetDir || !targetDir.trim()) {
+				return;
+			}
+			extra.targetDir = targetDir.trim();
+		}
+		const shouldRefresh = ['wispkit.subtree.paste', 'wispkit.subtree.newFile', 'wispkit.subtree.newFolder', 'wispkit.subtree.rename', 'wispkit.subtree.delete', 'wispkit.subtree.moveTo'].includes(command.id);
+		const result = post({ type: 'wispkit.compare.fileAction', pane: pane.id, action: command.id, paths, ...extra });
+		if (isHttpHost) {
+			applyActionResult(pane, result, shouldRefresh);
+		}
 		return;
 	}
-	post({ type: 'wispkit.compare.command', pane: pane.id, command: command.id, paths });
+	const result = post({ type: 'wispkit.compare.command', pane: pane.id, command: command.id, paths });
+	if (isHttpHost) {
+		applyActionResult(pane, result, false);
+	}
 }
 
 /** 二级菜单项：与子树浏览同一套展开方式。 */
@@ -926,6 +1023,14 @@ function buildContextMenuItems(pane, row) {
 	if (row) {
 		if (row.isDirectory) {
 			const isExpanded = pane.expanded.has(row.path);
+			if (isHttpHost) {
+				items.push({
+					label: t('打开'),
+					icon: 'folder-open',
+					title: row.path,
+					run: () => openPath(pane, row.path, true),
+				});
+			}
 			items.push({
 				label: isExpanded ? t('折叠') : t('展开'),
 				icon: isExpanded ? 'collapse-all' : 'expand-all',
@@ -943,7 +1048,7 @@ function buildContextMenuItems(pane, row) {
 				label: t('打开'),
 				icon: 'file',
 				title: row.path,
-				run: () => post({ type: 'wispkit.compare.open', pane: pane.id, path: row.path }),
+				run: () => openPath(pane, row.path, false),
 			});
 		}
 		items.push({ separator: true });
@@ -983,17 +1088,22 @@ function buildContextMenuItems(pane, row) {
 		for (const command of group.commands) {
 			const enabled = isApplicableForContext(pane, command);
 			const hasChildren = Array.isArray(command.children) && command.children.length > 0;
+			const title = enabled
+				? commandTitle(command, true)
+				: t('{label} 不可用：{reason}', {
+					label: command.label,
+					reason: command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用'),
+				});
 			const item = {
 				label: command.label,
 				icon: command.icon || 'action',
-				title: enabled
-					? commandTitle(command, true)
-					: t('{label} 不可用：{reason}', {
-						label: command.label,
-						reason: command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用'),
-					}),
+				title,
 				disabled: !enabled,
 			};
+			if (!enabled) {
+				// 置灰但可点：点击弹出 notice 解释原因（title 里已有 disabledReason），不执行命令。
+				item.explain = () => showNotice(title);
+			}
 			items.push(hasChildren
 				? { ...item, children: commandChildItems(pane, command) }
 				: { ...item, run: () => runPaneCommand(pane, command) });
@@ -1004,19 +1114,27 @@ function buildContextMenuItems(pane, row) {
 	if (tools.length > 0) {
 		items.push({ separator: true });
 		tools.forEach((tool, index) => {
-			items.push({
+			const enabled = Boolean(pane.selection);
+			const title = enabled
+				? t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell })
+				: t('{label} 不可用：{reason}', { label: tool.label, reason: DEFAULT_DISABLED_REASON.any });
+			const item = {
 				label: tool.label,
 				icon: 'terminal',
 				badge: tool.shell,
-				title: t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell }),
-				disabled: !pane.selection,
+				title,
+				disabled: !enabled,
 				run: () => post({
 					type: 'wispkit.compare.tool',
 					pane: pane.id,
 					index,
 					paths: pane.selection ? [pane.selection] : [],
 				}),
-			});
+			};
+			if (!enabled) {
+				item.explain = () => showNotice(title);
+			}
+			items.push(item);
 		});
 	}
 
@@ -1119,12 +1237,25 @@ function makeRow(pane, row, depth) {
 	element.addEventListener('click', () => {
 		pane.selection = row.path;
 		renderRows(pane);
+		// 窄屏 / Android 没有鼠标双击：单击文件夹在本栏导航，单击文件交父壳
+		// 打开新标签。桌面继续保留“单击选中、双击打开”的既有语义。
+		let narrow = false;
+		try {
+			narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 820px)').matches;
+		} catch (_error) { /* jsdom / old WebView */ }
+		if (narrow) {
+			if (row.isDirectory) {
+				navigate(pane, row.path);
+			} else {
+				openPath(pane, row.path, false);
+			}
+		}
 	});
 	element.addEventListener('dblclick', () => {
 		if (row.isDirectory) {
 			navigate(pane, row.path);
 		} else {
-			post({ type: 'wispkit.compare.open', pane: pane.id, path: row.path });
+			openPath(pane, row.path, false);
 		}
 	});
 
@@ -1238,6 +1369,21 @@ function requestLevel(pane, path) {
 		requestId: String(requestSeed),
 		path,
 	});
+}
+
+/** 文件操作后刷新一侧：保留展开状态与选中项。 */
+function refreshPanePreserving(pane) {
+	const keepExpanded = new Set(pane.expanded);
+	pane.levels.clear();
+	pane.selection = null;
+	setStatus(pane, READING);
+	renderRows(pane);
+	requestLevel(pane, pane.root);
+	for (const path of keepExpanded) {
+		if (path !== pane.root) {
+			requestLevel(pane, path);
+		}
+	}
 }
 
 function toggleExpand(pane, path) {

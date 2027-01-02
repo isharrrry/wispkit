@@ -132,7 +132,7 @@ function iconMarkup(name: string): string {
  * 所以图标不会被运行时改写抹掉。
  */
 function toolbarButton(id: string, icon: string, label: string, title: string): string {
-	return `<button type="button" class="wispkit-xaml-btn" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}">`
+	return `<button type="button" class="wispkit-xaml-btn" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}" aria-label="${escapeAttribute(title)}">`
 		+ `${iconMarkup(icon)}<span class="wispkit-xaml-btn-label">${escapeHtml(label)}</span></button>`;
 }
 
@@ -145,7 +145,7 @@ function layoutButton(
 	title: string,
 ): string {
 	const active = mode === current;
-	return `<button type="button" class="wispkit-xaml-btn${active ? ' wispkit-xaml-btn-active' : ''}" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}" aria-pressed="${active ? 'true' : 'false'}">`
+	return `<button type="button" class="wispkit-xaml-btn${active ? ' wispkit-xaml-btn-active' : ''}" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}" aria-label="${escapeAttribute(title)}" aria-pressed="${active ? 'true' : 'false'}">`
 		+ `${iconMarkup(icon)}<span class="wispkit-xaml-btn-label">${escapeHtml(label)}</span></button>`;
 }
 

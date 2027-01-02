@@ -1,11 +1,10 @@
 /**
- * wispkit-dsh「3D 图浏览」Host 半入口。
+ * wispkit-dsh Host 半入口。
  *
- * 只读：注册 /wispkit/asset（静态资源）、/wispkit/page（图页面）、
- * /wispkit/api（health / parse）三条同源路由，全部走 ctx.webServer.register。
- * 不引入运行时 npm 依赖，仅用 Node 内置 fs/path/url。
+ * 复用独立本地 Web 的全部视图路由与消息桥，挂载在 DSH webServer 的 `/wispkit` 前缀下；
+ * 具体实现由 esbuild 打进 `host/core.js`（见 packages/wispkit-dsh/scripts/build.mjs）。
  */
-import { registerRoutes } from './host/graph3d.js'
+import { registerRoutes } from './host/core.js'
 
 export const name = 'wispkit-dsh'
 export const inject = ['webServer']

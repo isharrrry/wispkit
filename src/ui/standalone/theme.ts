@@ -219,9 +219,10 @@ function renderBlock(selector: string, vars: Readonly<Record<string, string>>): 
 	return `${selector} {\n${lines.join('\n')}\n}`;
 }
 
-/** 生成完整主题 CSS：`:root` 为浅色，`html[data-theme="dark"]` 为深色。 */
+/** 生成完整主题 CSS：`:root` 为浅色，`html[data-theme="dark"]` 为深色，`html[data-theme="auto"]` 跟随系统偏好。 */
 export function renderThemeCss(): string {
-	return `${renderBlock(':root', LIGHT)}\n${renderBlock('html[data-theme="dark"]', DARK)}`;
+	const autoDark = `@media (prefers-color-scheme: dark) {\n${renderBlock('html[data-theme="auto"]', DARK)}\n}`;
+	return `${renderBlock(':root', LIGHT)}\n${renderBlock('html[data-theme="dark"]', DARK)}\n${autoDark}`;
 }
 
 /** 主题变量去重集合大小（供测试断言：与 media CSS 引用的集合保持一致）。 */

@@ -220,3 +220,94 @@ body.wispkit-binary {
 .wispkit-binary-status[data-level='ok'] {
 	color: var(--vscode-testing-iconPassed, #73c991);
 }
+
+/* ---------------------------------------------------------------- 窄屏（手机） */
+/*
+ * 390px 视口下属性表若仍是「160px 标签列 + 值列」，长路径/命令行会把整页撑出
+ * 横向滚动；手机改为上下排列的属性行，表头标签在上、值在下。
+ */
+@media (max-width: 600px) {
+	body.wispkit-binary {
+		-webkit-text-size-adjust: 100%;
+	}
+
+	.wispkit-binary-head {
+		padding: 16px 14px 8px;
+	}
+
+	.wispkit-binary-head h1 {
+		font-size: 1.25em;
+		line-height: 1.35;
+	}
+
+	.wispkit-binary-body {
+		padding: 12px 14px 28px;
+		gap: 16px;
+	}
+
+	.wispkit-binary-head-action,
+	.wispkit-binary-actions button {
+		min-height: 40px;
+		padding: 8px 14px;
+		border-radius: 5px;
+	}
+
+	.wispkit-binary-notices {
+		padding: 10px 12px 10px 26px;
+	}
+
+	.wispkit-binary-section table,
+	.wispkit-binary-section tbody,
+	.wispkit-binary-section tr,
+	.wispkit-binary-section th,
+	.wispkit-binary-section td {
+		display: block;
+		width: auto;
+	}
+
+	.wispkit-binary-section table {
+		table-layout: auto;
+	}
+
+	.wispkit-binary-section tr {
+		padding: 7px 0;
+		border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.18));
+	}
+
+	.wispkit-binary-section th,
+	.wispkit-binary-section td {
+		padding: 1px 0;
+		border-bottom: 0;
+	}
+
+	.wispkit-binary-section th {
+		width: auto;
+		font-size: 0.85em;
+		opacity: 0.68;
+	}
+
+	.wispkit-binary-section td code {
+		display: block;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+	}
+
+	.wispkit-binary-hint {
+		margin-top: 3px;
+	}
+
+	.wispkit-binary-edit {
+		padding-top: 14px;
+	}
+
+	.wispkit-binary-field input,
+	.wispkit-binary-field textarea {
+		min-height: 40px;
+		padding: 8px 9px;
+		font-size: 16px; /* 避免移动浏览器聚焦时自动放大页面 */
+	}
+
+	.wispkit-binary-field textarea {
+		min-height: 72px;
+	}
+}

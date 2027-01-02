@@ -1,7 +1,7 @@
 {
   "name": "wispkit-dsh",
   "version": "0.1.0",
-  "description": "Wispkit 3D 图浏览的 DSH 插件：通过 dsh-ide-code 的 ideCode 服务注册只读工具页，复用 Wispkit graph3d 纯逻辑。",
+  "description": "Wispkit 的 DSH 插件：通过 dsh-ide-code 的 ideCode 服务注册 10 个可编辑文档 provider（8 个格式默认打开、全局只读兜底与显式只读），提供资源管理/存储器面板与 3D/子树/对比工具，复用独立 Web 路由与视图。",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -14,6 +14,7 @@
     "host",
     "media",
     "demo",
+    "xaml-render",
     "cordis.patch.yml",
     "README.md"
   ],

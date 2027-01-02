@@ -43,7 +43,7 @@ for (const name of readdirSync(root)) {
 
 for (const required of [
 	'src/adapters/inbound/dsh/index.js',
-	'src/adapters/inbound/dsh/host/graph3d.js',
+	'src/adapters/inbound/dsh/host/main.ts',
 	'src/adapters/inbound/dsh/client/index.js',
 	'packages/wispkit-dsh/package.json',
 	'packages/wispkit-dsh/cordis.patch.yml',
@@ -129,7 +129,13 @@ const staged = join(root, 'out', 'dsh-plugin');
 if (!existsSync(staged)) {
 	fail('缺少 out/dsh-plugin：请先运行 npm run compile 或 npm run build:dsh');
 } else {
-	for (const name of ['package.json', 'cordis.patch.yml', 'README.md', 'index.js', 'client.js', 'host/pure.js', 'host/graph3d.js', 'media/graph3d.js', 'media/graph3d.css', 'demo/demo.md', 'demo/demo.mmd']) {
+	for (const name of [
+		'package.json', 'cordis.patch.yml', 'README.md', 'index.js', 'client.js', 'host/pure.js', 'host/core.js',
+		'media/graph3d.js', 'media/graph3d.css', 'media/markdown.js', 'media/markdown.css', 'media/mermaid-lib.js',
+		'media/mermaid.js', 'media/image.js', 'media/video.js', 'media/html.js', 'media/xaml.js', 'media/readonly.js',
+		'media/binary.js', 'media/subtree.js', 'media/compare.js',
+		'demo/demo.md', 'demo/demo.mmd',
+	]) {
 		if (!existsSync(join(staged, name))) fail(`DSH 发布包缺少：${name}`);
 	}
 }

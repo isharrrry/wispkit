@@ -17,6 +17,9 @@ const MAX_WIDTH_RATIO = 0.6;
 
 const KEY_WIDTH = 'wispkit.toc.width';
 const KEY_SIDEBAR = 'wispkit.toc.sidebar';
+/** 移动端单独记偏好：桌面「展开」不能污染窄屏默认隐藏，反之亦然。 */
+const KEY_SIDEBAR_MOBILE = 'wispkit.toc.sidebar.mobile';
+const MOBILE_QUERY = '(max-width: 720px)';
 
 /**
  * 找最近的、**用户本来就能滚**的祖先容器。
@@ -53,6 +56,12 @@ export function createTableOfContents(options) {
 	const resizeTarget = options.resizeTarget ?? content;
 	/** 正文是否处于大文档虚拟化（`content-visibility: auto`），决定跳转后要不要补正。 */
 	const isVirtualized = typeof options.virtualized === 'function' ? options.virtualized : () => false;
+	/** ≤720px：目录默认隐藏，展开时作为覆盖正文的 drawer。没有 matchMedia（jsdom 单测）时按桌面处理。 */
+	const view = content.ownerDocument?.defaultView ?? null;
+	const mobileQuery = view && typeof view.matchMedia === 'function' ? view.matchMedia(MOBILE_QUERY) : null;
+	const isNarrow = () => Boolean(mobileQuery && mobileQuery.matches);
+	const toggleButton = options.toggleButton ?? null;
+	const scrim = options.scrim ?? null;
 
 	const readSetting = (key, fallback) => {
 		try {
@@ -79,7 +88,9 @@ export function createTableOfContents(options) {
 	let activeElement = null;
 	let frame = 0;
 
-	let sidebarVisible = readSetting(KEY_SIDEBAR, '1') !== '0';
+	let narrow = isNarrow();
+	let desktopVisible = readSetting(KEY_SIDEBAR, '1') !== '0';
+	let mobileVisible = readSetting(KEY_SIDEBAR_MOBILE, '0') === '1';
 	let width = Number.parseInt(readSetting(KEY_WIDTH, ''), 10);
 	if (!Number.isFinite(width)) {
 		width = DEFAULT_WIDTH;
@@ -98,14 +109,46 @@ export function createTableOfContents(options) {
 	};
 
 	const applySidebar = () => {
-		const visible = enabled && sidebarVisible;
+		const visible = enabled && (narrow ? mobileVisible : desktopVisible);
 		nav.hidden = !visible;
 		if (splitter) {
-			splitter.hidden = !visible;
+			// 移动端目录是覆盖层，拖拽调宽没有意义，隐藏分隔条（拖拽逻辑里也再挡一次）。
+			splitter.hidden = !visible || narrow;
 		}
-		if (visible) {
+		if (visible && !narrow) {
 			applyWidth();
+		} else if (narrow) {
+			// 桌面记住的行内宽度会在窄屏覆盖 CSS 的 min(82vw, 320px)，这里清掉。
+			nav.style.width = '';
 		}
+		if (scrim) {
+			scrim.hidden = !(narrow && visible);
+		}
+		if (layout) {
+			layout.classList.toggle('wispkit-toc-drawer-open', narrow && visible);
+		}
+		if (toggleButton) {
+			toggleButton.setAttribute('aria-expanded', visible ? 'true' : 'false');
+		}
+	};
+
+	const setSidebarVisible = visible => {
+		if (narrow) {
+			mobileVisible = Boolean(visible);
+			writeSetting(KEY_SIDEBAR_MOBILE, mobileVisible ? '1' : '0');
+		} else {
+			desktopVisible = Boolean(visible);
+			writeSetting(KEY_SIDEBAR, desktopVisible ? '1' : '0');
+		}
+		applySidebar();
+	};
+
+	const closeDrawer = () => {
+		if (!(narrow && mobileVisible)) {
+			return false;
+		}
+		setSidebarVisible(false);
+		return true;
 	};
 
 	const setActive = element => {
@@ -430,6 +473,8 @@ export function createTableOfContents(options) {
 		// `nearest` 只在目录项不在视野里时才滚，而它的滚动容器就是目录栏自己，
 		// 所以这一步不会波及文档。
 		entry.link.scrollIntoView?.({ block: 'nearest' });
+		// 移动端点目录链接后收起覆盖抽屉，正文重新拿回完整宽度。
+		closeDrawer();
 		return true;
 	};
 
@@ -455,6 +500,10 @@ export function createTableOfContents(options) {
 		let dragging = false;
 
 		const onPointerDown = event => {
+			// 移动端目录是覆盖抽屉：隐藏分隔条，也禁掉拖拽改宽度。
+			if (isNarrow()) {
+				return;
+			}
 			if (event.button !== undefined && event.button !== 0) {
 				return;
 			}
@@ -464,7 +513,7 @@ export function createTableOfContents(options) {
 			event.preventDefault();
 		};
 		const onPointerMove = event => {
-			if (!dragging) {
+			if (!dragging || isNarrow()) {
 				return;
 			}
 			const box = layout?.getBoundingClientRect?.() ?? { left: 0, right: 0 };
@@ -496,6 +545,44 @@ export function createTableOfContents(options) {
 	attachSplitter();
 	content.addEventListener('scroll', onScroll, { passive: true });
 
+	const onScrimClick = () => {
+		if (closeDrawer()) {
+			toggleButton?.focus?.();
+		}
+	};
+	scrim?.addEventListener('click', onScrimClick);
+
+	const onDocumentKeyDown = event => {
+		if (event.key !== 'Escape' || event.defaultPrevented) {
+			return;
+		}
+		if (closeDrawer()) {
+			toggleButton?.focus?.();
+		}
+	};
+	content.ownerDocument?.addEventListener('keydown', onDocumentKeyDown);
+
+	const onMobileQueryChange = () => {
+		const next = isNarrow();
+		if (next === narrow) {
+			applySidebar();
+			return;
+		}
+		narrow = next;
+		// 刚进入窄屏时总是先收起（默认隐藏）；两种布局的偏好分别保存，互不污染。
+		if (narrow) {
+			mobileVisible = false;
+		}
+		applySidebar();
+	};
+	if (mobileQuery) {
+		if (typeof mobileQuery.addEventListener === 'function') {
+			mobileQuery.addEventListener('change', onMobileQueryChange);
+		} else if (typeof mobileQuery.addListener === 'function') {
+			mobileQuery.addListener(onMobileQueryChange);
+		}
+	}
+
 	return {
 		rebuild: build,
 		reveal,
@@ -505,14 +592,11 @@ export function createTableOfContents(options) {
 		collapseAll() {
 			setAllCollapsed(true);
 		},
-		setSidebarVisible(visible) {
-			sidebarVisible = visible;
-			applySidebar();
-			writeSetting(KEY_SIDEBAR, visible ? '1' : '0');
-		},
+		setSidebarVisible,
 		toggleSidebar() {
-			this.setSidebarVisible(!sidebarVisible);
-			return enabled && sidebarVisible;
+			const visible = enabled && (narrow ? mobileVisible : desktopVisible);
+			setSidebarVisible(!visible);
+			return enabled && (narrow ? mobileVisible : desktopVisible);
 		},
 		setConfig(next) {
 			depth = next.tocDepth ?? depth;
@@ -523,7 +607,15 @@ export function createTableOfContents(options) {
 			return headings.length;
 		},
 		get sidebarVisible() {
-			return enabled && sidebarVisible;
+			return enabled && (narrow ? mobileVisible : desktopVisible);
+		},
+		/** 当前是否处于窄屏目录抽屉模式（没有 matchMedia 的环境恒为 false）。 */
+		get narrow() {
+			return narrow;
+		},
+		/** 窄屏目录抽屉是否正打开。 */
+		get drawerOpen() {
+			return Boolean(narrow && enabled && mobileVisible);
 		},
 		get navWidth() {
 			return width;
@@ -535,6 +627,15 @@ export function createTableOfContents(options) {
 			content.removeEventListener('pointerdown', cancelReveal);
 			content.removeEventListener('keydown', cancelReveal);
 			resizeObserver?.disconnect?.();
+			scrim?.removeEventListener('click', onScrimClick);
+			content.ownerDocument?.removeEventListener('keydown', onDocumentKeyDown);
+			if (mobileQuery) {
+				if (typeof mobileQuery.removeEventListener === 'function') {
+					mobileQuery.removeEventListener('change', onMobileQueryChange);
+				} else if (typeof mobileQuery.removeListener === 'function') {
+					mobileQuery.removeListener(onMobileQueryChange);
+				}
+			}
 			if (frame) {
 				cancelAnimationFrame(frame);
 			}

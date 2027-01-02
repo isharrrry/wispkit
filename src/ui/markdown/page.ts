@@ -12,6 +12,8 @@ import { DEFAULT_MARKDOWN_THEME_MODE, type MarkdownThemeMode } from './theme.js'
 export interface MarkdownViewConfig {
 	readonly tocEnabled: boolean;
 	readonly tocDepth: number;
+	/** 独立 Web/DSH：页面自带 mermaid-lib.js 与渲染器，把 .mermaid 容器渲染成 SVG。 */
+	readonly builtinMermaid?: boolean;
 }
 
 /**
@@ -39,6 +41,8 @@ export interface MarkdownPageOptions {
 	readonly contributionScripts: readonly WebviewScript[];
 	readonly runtimeScript: string;
 	readonly runtimeStyle: string;
+	/** 可选：在 runtimeScript 之前加载的经典脚本（独立端 mermaid-lib.js）。 */
+	readonly mermaidScript?: string;
 	readonly bodyHtml: string;
 	readonly config: MarkdownViewConfig;
 	readonly typography: MarkdownTypography;
@@ -112,7 +116,7 @@ function iconMarkup(name: string, size = 14): string {
 
 /** 按钮 = 图标 + 可被脚本改写的文字节点（图标只在标记里，脚本不会碰它）。 */
 function toolbarButton(id: string, icon: string, label: string, title: string, attrs = ''): string {
-	return `<button type="button" class="wispkit-btn" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}"${attrs}>`
+	return `<button type="button" class="wispkit-btn" id="${escapeAttribute(id)}" title="${escapeAttribute(title)}" aria-label="${escapeAttribute(title)}"${attrs}>`
 		+ `${iconMarkup(icon)}<span class="wispkit-btn-label">${escapeHtml(label)}</span></button>`;
 }
 
@@ -260,6 +264,11 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 	const htmlStyle = style ? ` style="${escapeAttribute(style)}"` : '';
 	const themeMode = options.themeMode ?? DEFAULT_MARKDOWN_THEME_MODE;
 	const mermaidTheme = options.mermaidTheme ?? DEFAULT_MARKDOWN_MERMAID_THEME;
+	/**
+	 * 独立 Web 宿主会在 config 里带 `builtinMermaid`（VS Code 侧的 readViewConfig 没有这个字段）。
+	 * 只有独立端才需要自带正文排版兜底：VS Code 的贡献样式里已经有官方 markdown.css。
+	 */
+	const standalone = options.config.builtinMermaid !== undefined;
 
 	// 镜像 documentRenderer.ts:237（样式 link 不带 nonce）与 :249（脚本带 async/type/nonce/charset）。
 	const styles = [...options.contributionStyles, options.runtimeStyle]
@@ -274,7 +283,7 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 		.join('\n\t');
 
 	return `<!DOCTYPE html>
-<html lang="${escapeAttribute(currentLocale())}" class="wispkit-theme-${themeMode}" data-wispkit-theme="${themeMode}" data-wispkit-mermaid-theme="${mermaidTheme}"${htmlStyle}>
+<html lang="${escapeAttribute(currentLocale())}" class="wispkit-theme-${themeMode}${standalone ? ' wispkit-standalone' : ''}" data-wispkit-theme="${themeMode}" data-wispkit-mermaid-theme="${mermaidTheme}"${htmlStyle}>
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -294,7 +303,7 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 			<span class="wispkit-dirty" id="wispkit-dirty" role="status" hidden>${escapeHtml(t('未保存'))}</span>
 			${toolbarButton('wispkit-save', 'save', t('保存'), t('保存到文件（Ctrl+S）'), ' hidden')}
 			<span class="wispkit-toolbar-sep" aria-hidden="true"></span>
-			${toolbarButton('wispkit-sidebar-toggle', 'toc', t('目录'), t('显示 / 隐藏目录栏'))}
+			${toolbarButton('wispkit-sidebar-toggle', 'toc', t('目录'), t('显示 / 隐藏目录栏'), ' aria-controls="wispkit-toc" aria-expanded="true"')}
 			${toolbarButton('wispkit-toc-side', 'arrow-left', t('目录靠左'), t('把目录栏移到左侧'))}
 			${toolbarButton('wispkit-expand-all', 'expand-all', t('展开'), t('展开全部层级'))}
 			${toolbarButton('wispkit-collapse-all', 'collapse-all', t('折叠'), t('折叠全部层级'))}
@@ -310,6 +319,7 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 			${themeSwitch(themeMode)}
 		</div>
 		<div class="wispkit-layout wispkit-toc-right" id="wispkit-layout">
+			<div class="wispkit-toc-scrim" id="wispkit-toc-scrim" hidden></div>
 			<nav id="wispkit-toc" class="wispkit-toc" aria-label="${escapeAttribute(t('目录'))}"></nav>
 			<div class="wispkit-splitter" id="wispkit-splitter" role="separator" aria-orientation="vertical" title="${escapeAttribute(t('拖动调整目录宽度，双击复位'))}"></div>
 			<div class="wispkit-main" id="wispkit-main">
@@ -332,7 +342,7 @@ export function renderMarkdownPage(options: MarkdownPageOptions): string {
 		</div>
 	</div>
 	${scripts}
-	<script src="${escapeAttribute(options.runtimeScript)}" nonce="${options.nonce}" charset="UTF-8"></script>
+	${options.mermaidScript ? `<script src="${escapeAttribute(options.mermaidScript)}" nonce="${options.nonce}" charset="UTF-8"></script>\n\t` : ''}<script src="${escapeAttribute(options.runtimeScript)}" nonce="${options.nonce}" charset="UTF-8"></script>
 </body>
 </html>`;
 }

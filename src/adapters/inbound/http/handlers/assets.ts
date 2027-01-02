@@ -18,6 +18,17 @@ export async function handleAsset(ctx: HttpContext, assetPath: string): Promise<
 		const bytes = await fs.readFile(resolved);
 		return binaryResponse(200, new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), mimeForPath(resolved));
 	} catch {
+		// 开发/测试可直接以 media/ 作为 mediaRoot，此时 out/web/mermaid-lib.js 尚未生成到同目录；
+		// 回退到构建产物目录，避免 Mermaid 静默降级为源码块。生产包在 mediaRoot 内已有该文件，不会走这里。
+		if (assetPath === 'mermaid-lib.js') {
+			try {
+				const fallback = path.resolve(process.cwd(), 'out', 'web', 'mermaid-lib.js');
+				const bytes = await fs.readFile(fallback);
+				return binaryResponse(200, new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), 'text/javascript; charset=utf-8');
+			} catch {
+				/* 继续返回 404 */
+			}
+		}
 		return binaryResponse(404, new TextEncoder().encode('资源不存在'), 'text/plain; charset=utf-8');
 	}
 }

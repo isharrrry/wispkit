@@ -39,5 +39,10 @@ export function readStandaloneHttpConfig(input: {
 		open: input.open,
 		requestedView: input.requestedView,
 		mediaRoot: input.mediaRoot,
+		sandboxHtml: process.env.WISPKIT_SANDBOX_HTML === '1',
+		extraRoots: (process.env.WISPKIT_EXTRA_ROOTS ?? '')
+			.split(';')
+			.map(part => part.trim())
+			.filter(part => part.length > 0),
 	});
 }

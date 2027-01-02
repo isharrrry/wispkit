@@ -10,6 +10,7 @@
 import { createContextMenu } from './shared/contextmenu.js';
 import { t } from './shared/i18n.js';
 import { MAX_DROP_STRING_CHARS, readDroppedFiles, snapshotDrop } from './shared/filedrop.js';
+import { showNotice } from './shared/notice.js';
 
 const READING = t('正在读取…');
 
@@ -99,9 +100,14 @@ try {
 } catch {
 	hostApi = null;
 }
+/** 独立 Web / DSH 由 view.ts 注入 __wispkitBridge；VS Code webview 没有它（必须走 acquireVsCodeApi 消息）。 */
+const isHttpHost = typeof window !== 'undefined' && Boolean(window.__wispkitBridge);
 
 /** 页面内右键菜单（VS Code 没有从 webview 弹原生菜单的 API）。 */
-const contextMenu = createContextMenu();
+const contextMenu = createContextMenu({
+	// 点菜单项 / Esc / 点外面 / 滚动关闭时，一并把窄屏「操作」按钮的 aria-expanded 复位。
+	onClose: () => document.getElementById('wispkit-subtree-actions-toggle')?.setAttribute('aria-expanded', 'false'),
+});
 
 let config = readConfig() ?? {
 	rootPath: '', rootName: '', owner: '', columns: [], commands: [], tools: [], sort: { key: 'name', direction: 'asc' },
@@ -116,6 +122,7 @@ const selectedPathElement = document.getElementById('wispkit-subtree-selected-pa
 const statusElement = document.getElementById('wispkit-subtree-status');
 const actionsElement = document.getElementById('wispkit-subtree-actions');
 const splitter = document.getElementById('wispkit-subtree-splitter');
+const actionsToggle = document.getElementById('wispkit-subtree-actions-toggle');
 
 /** path -> { rows, error }；只有展开过的层级才会在这里。 */
 const levels = new Map();
@@ -147,10 +154,35 @@ const DRAG_SESSION_MAX_AGE_MS = 30_000;
 function post(message, transfer) {
 	lastMessage = message;
 	if (transfer && transfer.length > 0) {
-		hostApi?.postMessage(message, transfer);
-	} else {
-		hostApi?.postMessage(message);
+		return hostApi?.postMessage(message, transfer);
 	}
+	return hostApi?.postMessage(message);
+}
+
+/** 打开条目：DSH 工具 iframe 交给父级 IDE 打开（保持内部标签）；独立 Web 直接导航到对应视图。 */
+function openPath(path, isDirectory) {
+	if (!path) {
+		return;
+	}
+	if (!isHttpHost) {
+		post({ type: 'wispkit.subtree.open', path });
+		return;
+	}
+	if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+		try { window.parent.postMessage({ source: 'wispkit-dsh', type: 'openPath', path, isDirectory: isDirectory === true }, '*'); } catch { /* ignore */ }
+		return;
+	}
+	const current = new URLSearchParams(location.search);
+	const next = new URLSearchParams();
+	next.set('path', path);
+	// android=1 也要带过去：它决定 Android 视口锁定 / 命令过滤 / 滚动自动隐藏头部。
+	for (const key of ['root', 'theme', 'lang', 'android']) {
+		const value = current.get(key);
+		if (value) {
+			next.set(key, value);
+		}
+	}
+	location.href = location.pathname + '?' + next.toString();
 }
 
 function setStatus(message, kind) {
@@ -940,7 +972,7 @@ function makeRow(row, depth) {
 		if (row.isDirectory) {
 			toggle(path => path === row.path, row.path);
 		} else {
-			post({ type: 'wispkit.subtree.open', path: row.path });
+			openPath(row.path, false);
 		}
 	});
 
@@ -1335,8 +1367,59 @@ function runCommand(command, childId) {
 		post({ type: 'wispkit.subtree.systemTerminal', kind: childId, paths: [...selection] });
 		return;
 	}
+	if (isHttpHost && command.id === 'wispkit.subtree.openInVSCode') {
+		const target = selection[0];
+		if (target) {
+			openPath(target, findRow(target)?.isDirectory === true);
+		}
+		return;
+	}
+	if (isHttpHost && command.id === 'wispkit.subtree.openInTerminal') {
+		const target = selection[0] || config.rootPath;
+		try {
+			if (window.parent && window.parent !== window) {
+				window.parent.postMessage({ source: 'wispkit-dsh', type: 'openTerminal', path: target }, '*');
+			} else {
+				post({ type: 'wispkit.subtree.fileAction', action: 'wispkit.subtree.openInTerminal', paths: [target] });
+			}
+		} catch { /* ignore */ }
+		return;
+	}
 	if (command.kind === 'native') {
-		post({ type: 'wispkit.subtree.fileAction', action: command.id, paths: [...selection] });
+		const extra = {};
+		if (isHttpHost && (command.id === 'wispkit.subtree.newFile' || command.id === 'wispkit.subtree.newFolder')) {
+			const isFile = command.id === 'wispkit.subtree.newFile';
+			const name = window.prompt(isFile ? '新建文件名' : '新建文件夹名', isFile ? '新建文件.txt' : '新建文件夹');
+			if (!name || !name.trim()) {
+				return;
+			}
+			extra.name = name.trim();
+		} else if (isHttpHost && command.id === 'wispkit.subtree.rename') {
+			const row = selection[0] ? findRow(selection[0]) : null;
+			const name = window.prompt('新名称', row?.name || '');
+			if (!name || !name.trim()) {
+				return;
+			}
+			extra.name = name.trim();
+		} else if (isHttpHost && command.id === 'wispkit.subtree.moveTo') {
+			const targetDir = window.prompt('移动到目录（绝对路径）', config.rootPath);
+			if (!targetDir || !targetDir.trim()) {
+				return;
+			}
+			extra.targetDir = targetDir.trim();
+		}
+		const shouldRefresh = ['wispkit.subtree.paste', 'wispkit.subtree.newFile', 'wispkit.subtree.newFolder', 'wispkit.subtree.rename', 'wispkit.subtree.delete', 'wispkit.subtree.moveTo'].includes(command.id);
+		const result = post({ type: 'wispkit.subtree.fileAction', action: command.id, paths: [...selection], ...extra });
+		if (isHttpHost && result && typeof result.then === 'function') {
+			result.then(reply => {
+				if (reply && reply.kind === 'error') {
+					return;
+				}
+				if (shouldRefresh) {
+					refreshTreePreserving();
+				}
+			}).catch(() => {});
+		}
 		return;
 	}
 	post({ type: 'wispkit.subtree.command', command: command.id, paths: [...selection] });
@@ -1481,8 +1564,13 @@ function commandChildItems(command) {
 	}));
 }
 
-function contextCommandItem(command) {
-	const enabled = isApplicableForContext(command);
+function contextCommandItem(command, options = {}) {
+	const strictSelection = options.strictSelection === true;
+	// 移动端「操作」菜单：没选中时所有命令都不可用（右侧操作栏里 folders 命令在
+	// selection=0 时可用，是因为它隐含目标为根目录；工具栏菜单没有这个隐含目标）。
+	const enabled = strictSelection
+		? selection.length > 0 && isApplicable(command)
+		: isApplicableForContext(command);
 	const hasChildren = Array.isArray(command.children) && command.children.length > 0;
 	let title = commandTitle(command);
 	if (enabled) {
@@ -1493,36 +1581,45 @@ function contextCommandItem(command) {
 			title += t('（展开选择具体类型）');
 		}
 	} else {
-		title = t('{label} 不可用：', { label: command.label })
-			+ `${command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用')}`;
+		const reason = strictSelection && selection.length === 0
+			? DEFAULT_DISABLED_REASON.any
+			: command.disabledReason || DEFAULT_DISABLED_REASON[command.appliesTo] || t('当前选中状态不适用');
+		title = t('{label} 不可用：', { label: command.label }) + reason;
 	}
-	if (hasChildren) {
-		return {
-			label: command.label,
-			icon: command.icon || 'action',
-			title,
-			disabled: !enabled,
-			children: commandChildItems(command),
-		};
-	}
-	return {
+	const item = {
 		label: command.label,
 		icon: command.icon || 'action',
 		title,
 		disabled: !enabled,
-		run: () => runCommand(command),
 	};
+	if (!enabled) {
+		// 置灰但可点：点击只解释原因（title 里已带 disabledReason），不执行命令。
+		item.explain = () => showNotice(title);
+	}
+	return hasChildren
+		? { ...item, children: commandChildItems(command) }
+		: { ...item, run: () => runCommand(command) };
 }
 
 function contextToolItems() {
-	return config.tools.map((tool, index) => ({
-		label: tool.label,
-		icon: 'terminal',
-		badge: tool.shell,
-		title: t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell }),
-		disabled: selection.length === 0,
-		run: () => post({ type: 'wispkit.subtree.tool', index, paths: [...selection] }),
-	}));
+	const hasSelection = selection.length > 0;
+	return config.tools.map((tool, index) => {
+		const title = hasSelection
+			? t('{command}（执行方式：{shell}）', { command: tool.command, shell: tool.shell })
+			: t('{label} 不可用：{reason}', { label: tool.label, reason: DEFAULT_DISABLED_REASON.any });
+		const item = {
+			label: tool.label,
+			icon: 'terminal',
+			badge: tool.shell,
+			title,
+			disabled: !hasSelection,
+			run: () => post({ type: 'wispkit.subtree.tool', index, paths: [...selection] }),
+		};
+		if (!hasSelection) {
+			item.explain = () => showNotice(title);
+		}
+		return item;
+	});
 }
 
 function buildContextMenuItems(row) {
@@ -1531,6 +1628,14 @@ function buildContextMenuItems(row) {
 	if (row) {
 		if (row.isDirectory) {
 			const isExpanded = expanded.has(row.path);
+			if (isHttpHost) {
+				items.push({
+					label: t('打开'),
+					icon: 'folder-open',
+					title: row.path,
+					run: () => openPath(row.path, true),
+				});
+			}
 			items.push({
 				label: isExpanded ? t('折叠') : t('展开'),
 				icon: isExpanded ? 'collapse-all' : 'expand-all',
@@ -1548,7 +1653,7 @@ function buildContextMenuItems(row) {
 				label: t('打开'),
 				icon: iconFor(row),
 				title: row.path,
-				run: () => post({ type: 'wispkit.subtree.open', path: row.path }),
+				run: () => openPath(row.path, false),
 			});
 		}
 		items.push({ separator: true });
@@ -1594,6 +1699,49 @@ function openContextMenu(row, x, y) {
 		renderActions();
 	}
 	return contextMenu.open(buildContextMenuItems(row), x, y);
+}
+
+/**
+ * 窄屏工具栏「操作」菜单（≤820px 才显示按钮；桌面仍用右侧操作栏 + 行右键）。
+ *
+ * - 恰好选中 1 行：复用行右键的完整菜单（打开 / 展开 + 文件操作 + 工具）；
+ * - 多选 / 未选中：只列命令与工具（不带任何单行动作），并且**不改 selection**；
+ *   未选中时全部置灰并带 explain（点了弹 notice 说明「请先选中…」），不会毫无反应。
+ */
+function buildActionsMenuItems() {
+	if (selection.length === 1) {
+		const row = findRow(selection[0]);
+		if (row) {
+			return buildContextMenuItems(row);
+		}
+	}
+	const items = [];
+	let firstGroup = true;
+	for (const group of groupCommandBuckets(config.commands)) {
+		if (!firstGroup) {
+			items.push({ separator: true });
+		}
+		firstGroup = false;
+		for (const command of group.commands) {
+			items.push(contextCommandItem(command, { strictSelection: true }));
+		}
+	}
+	const tools = contextToolItems();
+	if (tools.length > 0) {
+		items.push({ separator: true });
+		items.push(...tools);
+	}
+	return items;
+}
+
+function openActionsMenu() {
+	if (!actionsToggle) {
+		return false;
+	}
+	const rect = actionsToggle.getBoundingClientRect();
+	const opened = contextMenu.open(buildActionsMenuItems(), rect.left, rect.bottom + 4);
+	actionsToggle.setAttribute('aria-expanded', opened ? 'true' : 'false');
+	return opened;
 }
 
 /**
@@ -1645,6 +1793,23 @@ function refreshTree() {
 	requestLevel(config.rootPath);
 }
 
+/** 文件操作后刷新：保留展开状态与选中项（目标仍在时）。 */
+function refreshTreePreserving() {
+	const keepExpanded = new Set(expanded);
+	const keepSelection = new Set(selection);
+	levels.clear();
+	setStatus(READING);
+	renderTree();
+	requestLevel(config.rootPath);
+	for (const path of keepExpanded) {
+		if (path !== config.rootPath) {
+			requestLevel(path);
+		}
+	}
+	selection = selection.filter(path => keepSelection.has(path));
+	anchorPath = selection[0] ?? null;
+}
+
 function collapseAllTree() {
 	expanded.clear();
 	pendingExpand.clear();
@@ -1653,6 +1818,13 @@ function collapseAllTree() {
 
 document.getElementById('wispkit-subtree-refresh')?.addEventListener('click', refreshTree);
 document.getElementById('wispkit-subtree-collapse-all')?.addEventListener('click', collapseAllTree);
+actionsToggle?.addEventListener('click', () => {
+	if (contextMenu.isOpen) {
+		contextMenu.close();
+		return;
+	}
+	openActionsMenu();
+});
 
 document.getElementById('wispkit-subtree-dnd-help')?.addEventListener('click', () => {
 	setStatus(t('拖入：文件会问「复制 / 移动」，文本、HTML、图片等会问存储类型和名称；从系统资源管理器直接拖文件进来即可（不需要按 Shift）。树内拖动条目时按住 Ctrl 再拖 = 直接移动（不再询问）；左右两个子树面板之间互拖同样适用。拖出：指针拖到窗口外松手 = 复制 / 移动到光标下的资源管理器窗口（按住 Ctrl = 移动），找不到窗口时放入剪贴板。右键任意条目或空白处可打开与右侧操作栏相同的文件操作菜单（带图标）。'));
@@ -2176,6 +2348,18 @@ Object.defineProperty(window, '__wispkitSelftest', {
 		openContextSubmenu: label => contextMenu.openSubmenu(label),
 		clickContextSubmenu: label => contextMenu.clickInSubmenu(label),
 		closeContextMenu: () => contextMenu.close(),
+		// —— 窄屏「操作」弹出菜单 / 不可用项 explain ——
+		openActionsMenu: () => {
+			document.getElementById('wispkit-subtree-actions-toggle')?.click();
+			return contextMenu.isOpen;
+		},
+		actionsMenu: () => ({
+			open: contextMenu.isOpen,
+			labels: contextMenu.labels,
+			disabled: contextMenu.disabledLabels,
+			expanded: document.getElementById('wispkit-subtree-actions-toggle')?.getAttribute('aria-expanded') ?? null,
+		}),
+		noticeText: () => document.querySelector('.wispkit-notice')?.textContent ?? '',
 
 		// —— 拖拽 ——
 		toFileUrl,

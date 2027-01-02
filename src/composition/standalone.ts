@@ -4,6 +4,7 @@ import { NodeProcessRunner } from '../adapters/outbound/node-process/index.js';
 import { pathOpsForPlatform } from '../adapters/outbound/system/node-path-ops.js';
 import { PowerShellShortcutWriter } from '../adapters/outbound/system/powershell-shortcut-writer.js';
 import { openPathWithSystem } from '../adapters/outbound/system/system-open.js';
+import { launchSystemTerminal } from '../adapters/outbound/system/system-terminal-launcher.js';
 import {
 	GuardPath,
 	ResolveView,
@@ -31,6 +32,11 @@ export function buildStandaloneRuntime(platform: NodeJS.Platform): StandaloneRun
 		processRunner,
 		systemOpener,
 		clipboard: new PowerShellClipboard(processRunner, platform),
+		systemTerminal: {
+			async launch(kind: string, folderPath: string): Promise<{ ok: boolean; message?: string }> {
+				return launchSystemTerminal(kind as Parameters<typeof launchSystemTerminal>[0], folderPath, platform);
+			},
+		},
 		shortcutWriter: new PowerShellShortcutWriter(),
 		pathOps,
 		resolveView: new ResolveView(),

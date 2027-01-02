@@ -121,8 +121,19 @@ export function createLightbox(options) {
 		}
 		rescopeClone(clone, element.getAttribute('id'));
 		clone.classList.add('wispkit-lightbox-svg');
-		// mermaid 用行内 max-width 限制宽度；放大时由容器决定尺寸
-		clone.removeAttribute('style');
+		// mermaid v13 会把配色变量写在 <svg style="max-width:...;--_mb:...;--_sw:..."> 行内；
+		// 放大时只去掉限制宽度的 max-width，其余自定义属性必须保留，否则图形会掉色变黑。
+		const inlineStyle = clone.getAttribute('style') ?? '';
+		const keptStyle = inlineStyle
+			.split(';')
+			.map(part => part.trim())
+			.filter(part => part !== '' && !/^max-width\s*:/i.test(part))
+			.join('; ');
+		if (keptStyle !== '') {
+			clone.setAttribute('style', keptStyle);
+		} else {
+			clone.removeAttribute('style');
+		}
 		clone.setAttribute('width', '100%');
 		clone.setAttribute('height', '100%');
 		return clone;
@@ -149,6 +160,7 @@ export function createLightbox(options) {
 		root.hidden = false;
 		document.body.classList.add('wispkit-lightbox-open');
 		open = true;
+		options.onOpen?.();
 
 		panzoom = createPanZoom(viewport, stage, {
 			wheelStep: options.wheelStep ?? 1.1,

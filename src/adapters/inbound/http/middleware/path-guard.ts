@@ -1,9 +1,31 @@
-import { FileAccessError, type StandaloneRuntime } from '../../../../application/standalone/index.js';
+import { FileAccessError, PathNotAllowedError, type StandaloneRuntime } from '../../../../application/standalone/index.js';
+
+function normalizeRoots(roots: string | readonly string[]): readonly string[] {
+	const list = typeof roots === 'string' ? [roots] : roots;
+	return list.filter((root): root is string => typeof root === 'string' && root.length > 0);
+}
+
+function inside(root: string, candidate: string, runtime: StandaloneRuntime): boolean {
+	try {
+		runtime.guardPath.execute(root, candidate);
+		return true;
+	} catch (error) {
+		if (error instanceof PathNotAllowedError) {
+			return false;
+		}
+		throw error;
+	}
+}
 
 /**
- * 读路径：realpath 候选（要求存在），再做 root 白名单判定。越界抛 `PathNotAllowedError`。
+ * 读路径：realpath 候选（要求存在），再对允许根集合做白名单判定。命中任一允许根即通过；
+ * 全部越界抛 `PathNotAllowedError`。
  */
-export async function resolveAllowedPath(runtime: StandaloneRuntime, realRoot: string, candidate: string): Promise<string> {
+export async function resolveAllowedPath(
+	runtime: StandaloneRuntime,
+	roots: string | readonly string[],
+	candidate: string,
+): Promise<string> {
 	let resolved: string;
 	try {
 		resolved = await runtime.fileSystem.realpath(candidate);
@@ -11,7 +33,13 @@ export async function resolveAllowedPath(runtime: StandaloneRuntime, realRoot: s
 		const reason = error instanceof Error ? error.message : String(error);
 		throw new FileAccessError(`无法访问路径：${candidate}（${reason}）`);
 	}
-	return runtime.guardPath.execute(realRoot, resolved);
+	const allowed = normalizeRoots(roots);
+	for (const root of allowed) {
+		if (inside(root, resolved, runtime)) {
+			return resolved;
+		}
+	}
+	throw new PathNotAllowedError(`路径不在允许的根目录范围内：${candidate}`);
 }
 
 /**
@@ -20,7 +48,7 @@ export async function resolveAllowedPath(runtime: StandaloneRuntime, realRoot: s
  */
 export async function resolveAllowedParentPath(
 	runtime: StandaloneRuntime,
-	realRoot: string,
+	roots: string | readonly string[],
 	candidate: string,
 ): Promise<{ dir: string; name: string }> {
 	const parent = runtime.pathOps.dirname(candidate);
@@ -32,6 +60,11 @@ export async function resolveAllowedParentPath(
 		const reason = error instanceof Error ? error.message : String(error);
 		throw new FileAccessError(`无法访问父目录：${parent}（${reason}）`);
 	}
-	const allowedParent = runtime.guardPath.execute(realRoot, realParent);
-	return { dir: allowedParent, name };
+	const allowed = normalizeRoots(roots);
+	for (const root of allowed) {
+		if (inside(root, realParent, runtime)) {
+			return { dir: realParent, name };
+		}
+	}
+	throw new PathNotAllowedError(`路径不在允许的根目录范围内：${parent}`);
 }

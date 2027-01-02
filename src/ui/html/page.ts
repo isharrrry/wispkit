@@ -11,8 +11,8 @@ export function permissiveContentSecurityPolicy(cspSource: string): string {
 		`default-src 'none'`,
 		`img-src 'self' ${rule} data: https: http:`,
 		`media-src 'self' ${rule} https: http:`,
-		`script-src 'self' ${rule} 'unsafe-inline' 'unsafe-eval' https: http:`,
-		`style-src 'self' ${rule} 'unsafe-inline' https: http:`,
+		`script-src 'self' ${rule} 'unsafe-inline' 'unsafe-eval' https: http: data:`,
+		`style-src 'self' ${rule} 'unsafe-inline' https: http: data:`,
 		`font-src 'self' ${rule} data: https: http:`,
 		`connect-src 'self' ${rule} https: http:`,
 		`frame-src 'self' ${rule} https: http:`,
@@ -45,10 +45,13 @@ export interface HtmlPageOptions {
 	 * 点击必须由前端截住、把原始 href 送回扩展 —— 详见 `media/shared/links.js`。
 	 */
 	readonly scriptSrc?: string;
+	/** 默认 true：把 `vscode://file/...` 改写成 VS Code 的 `command:vscode.open`（webview 兼容）；
+	 * 独立 Web / DSH 没有 command URI 处理器，需保留原 href 交给链接路由/IDE 内打开。 */
+	readonly rewriteVscodeLinks?: boolean;
 }
 
 export function buildHtmlFromSource(source: string, options: HtmlPageOptions): string {
-	const rewritten = rewriteVscodeFileLinksInHtml(source);
+	const rewritten = options.rewriteVscodeLinks === false ? source : rewriteVscodeFileLinksInHtml(source);
 	const script = options.scriptSrc
 		? `<script defer src="${escapeAttribute(options.scriptSrc)}"></script>`
 		: '';

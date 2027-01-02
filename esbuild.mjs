@@ -15,6 +15,9 @@ const targets = [
 	{ entry: 'media/compare.js', out: 'out/web/compare.js' },
 	{ entry: 'media/subtree.js', out: 'out/web/subtree.js' },
 	{ entry: 'media/standalone.js', out: 'out/web/standalone.js' },
+	{ entry: 'media/android-shell.js', out: 'out/web/android-shell.js' },
+	{ entry: 'media/shared/resource-manager.js', out: 'out/web/resource-manager.js' },
+	{ entry: 'media/mmd.js', out: 'out/web/mmd.js' },
 	// three.js 体积较大，这个 bundle 单独压缩；其余 webview 保持未压缩便于排查。
 	{ entry: 'media/graph3d.js', out: 'out/web/graph3d.js', minify: true },
 ];

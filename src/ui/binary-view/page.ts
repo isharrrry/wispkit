@@ -105,6 +105,7 @@ export function renderBinaryPage(options: BinaryPageOptions): string {
 <html lang="${escapeAttribute(currentLocale())}">
 <head>
 	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(options.csp)}">
 	<title>${escapeHtml(options.title)}</title>
 	<meta id="wispkit-binary" data-kind="${escapeAttribute(options.kind)}" data-title="${escapeAttribute(options.title)}">

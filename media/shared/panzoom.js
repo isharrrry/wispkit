@@ -22,6 +22,8 @@ export function createPanZoom(viewport, target, options = {}) {
 		width: target.naturalWidth || target.clientWidth,
 		height: target.naturalHeight || target.clientHeight,
 	};
+	/** 每次缩放 / 平移 / fit 后通知调用方（图片提示条的百分比、lightbox 的 zoom label 等）。 */
+	const onChange = typeof options.onChange === 'function' ? options.onChange : null;
 
 	const buttonIndex = dragButton === 'left' ? 0 : dragButton === 'middle' ? 1 : 2;
 
@@ -33,6 +35,25 @@ export function createPanZoom(viewport, target, options = {}) {
 	let pointerId = -1;
 	let lastX = 0;
 	let lastY = 0;
+	/**
+	 * 触摸手势：用 Map 跟踪每根手指（pointerId → 最新坐标）。
+	 * 单指平移；两指捏合把「两指距离变化」换成以两指中点为锚的缩放，
+	 * 同时把中点位移叠加为平移 —— 缩放时图跟着手指走，不会只放大在一角。
+	 */
+	const touchPointers = new Map();
+	let touchPinch = null;
+
+	const isTouch = event => event.pointerType === 'touch';
+
+	const touchGeometry = () => {
+		if (touchPointers.size < 2) {
+			return null;
+		}
+		const [a, b] = Array.from(touchPointers.values());
+		const dx = b.x - a.x;
+		const dy = b.y - a.y;
+		return { distance: Math.hypot(dx, dy), midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2 };
+	};
 
 	const apply = () => {
 		if (scaleMode === 'box') {
@@ -48,6 +69,7 @@ export function createPanZoom(viewport, target, options = {}) {
 			target.style.imageRendering = scale >= 3 ? 'pixelated' : '';
 		}
 		viewport.classList.toggle('has-transform', scale !== fitScale || translateX !== 0 || translateY !== 0);
+		onChange?.();
 	};
 
 	const clampScale = value => Math.min(maxScale, Math.max(minScale, value));
@@ -89,6 +111,15 @@ export function createPanZoom(viewport, target, options = {}) {
 	};
 
 	const onPointerDown = event => {
+		if (isTouch(event)) {
+			// 触摸不看 dragButton：单指/双指都归局部手势，拦掉浏览器自己的滚动与整页缩放。
+			event.preventDefault();
+			touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+			viewport.setPointerCapture?.(event.pointerId);
+			touchPinch = touchGeometry();
+			viewport.classList.add('wispkit-dragging');
+			return;
+		}
 		if (event.button !== buttonIndex) {
 			return;
 		}
@@ -102,6 +133,36 @@ export function createPanZoom(viewport, target, options = {}) {
 	};
 
 	const onPointerMove = event => {
+		if (isTouch(event)) {
+			const previous = touchPointers.get(event.pointerId);
+			if (!previous) {
+				return;
+			}
+			event.preventDefault();
+			const before = touchGeometry();
+			touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+			if (touchPointers.size >= 2) {
+				const after = touchGeometry();
+				if (after) {
+					const last = touchPinch ?? before ?? after;
+					// 先按两指中点位移平移，再以当前中点为锚缩放。
+					translateX += after.midX - last.midX;
+					translateY += after.midY - last.midY;
+					const factor = last.distance > 0 && after.distance > 0 ? after.distance / last.distance : 1;
+					if (Math.abs(factor - 1) > 1e-6) {
+						zoomAt(after.midX, after.midY, factor);
+					}
+					apply();
+					touchPinch = after;
+				}
+			} else {
+				translateX += event.clientX - previous.x;
+				translateY += event.clientY - previous.y;
+				touchPinch = null;
+				apply();
+			}
+			return;
+		}
 		if (!dragging || event.pointerId !== pointerId) {
 			return;
 		}
@@ -113,6 +174,23 @@ export function createPanZoom(viewport, target, options = {}) {
 	};
 
 	const endDrag = event => {
+		if (isTouch(event)) {
+			if (!touchPointers.has(event.pointerId)) {
+				return;
+			}
+			touchPointers.delete(event.pointerId);
+			try {
+				viewport.releasePointerCapture?.(event.pointerId);
+			} catch {
+				/* 指针已释放 */
+			}
+			// 还有手指在屏上：把剩下的两指/一指重新当作新的手势起点，避免下一次 move 跳一下。
+			touchPinch = touchGeometry();
+			if (touchPointers.size === 0) {
+				viewport.classList.remove('wispkit-dragging');
+			}
+			return;
+		}
 		if (!dragging || event.pointerId !== pointerId) {
 			return;
 		}
@@ -137,8 +215,8 @@ export function createPanZoom(viewport, target, options = {}) {
 	};
 
 	viewport.addEventListener('wheel', onWheel, { passive: false });
-	viewport.addEventListener('pointerdown', onPointerDown);
-	viewport.addEventListener('pointermove', onPointerMove);
+	viewport.addEventListener('pointerdown', onPointerDown, { passive: false });
+	viewport.addEventListener('pointermove', onPointerMove, { passive: false });
 	viewport.addEventListener('pointerup', endDrag);
 	viewport.addEventListener('pointercancel', endDrag);
 	viewport.addEventListener('dblclick', onDoubleClick);

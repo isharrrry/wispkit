@@ -13,6 +13,7 @@ import {
 } from './shared/paragraph.js';
 import { createFinder } from './shared/find.js';
 import { t } from './shared/i18n.js';
+import { buildMermaidConfig } from './shared/mermaid-theme.js';
 import { createPageZoom } from './shared/pagezoom.js';
 import { createTableOfContents } from './shared/toc.js';
 
@@ -260,6 +261,8 @@ const dirtyBadge = document.getElementById('wispkit-dirty');
  * 老页面 / 测试里若没有这一层，退回 content，功能照常但缩放会作用在滚动容器上。
  */
 const zoomLayer = document.getElementById('wispkit-zoom-layer') ?? content;
+/** Android 滚动自动隐藏头部的控制器（仅 android=1 / window.WispkitAndroid 时初始化）。 */
+let androidHeader = null;
 
 /* ---------------------------------------------------------------- Mermaid 图表主题 */
 
@@ -309,6 +312,74 @@ function applyMermaidThemeToConfigSpan() {
 	config.darkModeTheme = mermaidTheme;
 	span.dataset.config = JSON.stringify(config);
 	return true;
+}
+
+/** 当前页面实际明暗：显式 data-wispkit-theme > 强制 body 类别 / 系统偏好。 */
+function mermaidDarkMode() {
+	const explicit = document.documentElement?.dataset?.wispkitTheme;
+	const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+	return explicit === 'dark' || (explicit !== 'light' && (document.body?.classList.contains('vscode-dark') || prefersDark));
+}
+
+/**
+ * Mermaid 13 渲染出的 `<svg>` 自己也带 `class="mermaid"`（例如 `mermaid mermaid-flowchart`），
+ * 所以只把**不在 SVG 里的 `div.mermaid`** 当容器 —— 否则还原 / 重渲染时会把 SVG 当源码再渲染。
+ */
+function mermaidContainers() {
+	if (!zoomLayer?.querySelectorAll) {
+		return [];
+	}
+	return [...zoomLayer.querySelectorAll('div.mermaid')].filter(container => !container.closest('svg'));
+}
+
+/** 独立端内置 Mermaid：把 mermaid 围栏生成的 .mermaid 容器渲染成 SVG，并让主题切换能还原重画。 */
+let standaloneMermaidSeq = 0;
+/** 串行化：首屏微任务渲染与 DOMContentLoaded 的 refresh 可能同时触发，避免互相覆盖 / 竞争。 */
+let standaloneMermaidQueue = Promise.resolve();
+
+function renderStandaloneMermaid() {
+	const task = standaloneMermaidQueue.then(renderStandaloneMermaidNow);
+	standaloneMermaidQueue = task.then(() => undefined, () => undefined);
+	return task;
+}
+
+async function renderStandaloneMermaidNow() {
+	if (!config.builtinMermaid || typeof window.mermaid === 'undefined') return { count: 0, rendered: 0 };
+	const containers = mermaidContainers();
+	if (containers.length === 0) return { count: 0, rendered: 0 };
+	try {
+		if (typeof window.mermaid.initialize === 'function') {
+			// `vscode` 走 shared/mermaid-theme.js 的浅/深两套样式；其余主题保留 Mermaid 原生配色。
+			window.mermaid.initialize(buildMermaidConfig({ theme: mermaidTheme, dark: mermaidDarkMode() }));
+		}
+	} catch {
+		/* 初始化失败时按下面的 render 错误逐容器记录 */
+	}
+	let rendered = 0;
+	for (const container of containers) {
+		if (container.dataset?.wispkitStandaloneRendered === '1' && container.querySelector('svg')) continue;
+		const source = (container.textContent || '').trim();
+		if (!source) continue;
+		try {
+			const id = 'wispkit-mermaid-' + (++standaloneMermaidSeq);
+			const result = await window.mermaid.render(id, source);
+			const svg = result && typeof result.svg === 'string' ? result.svg : '';
+			if (!svg) throw new Error('empty svg');
+			container.innerHTML = svg;
+			container.dataset.vscodeContext = JSON.stringify({ mermaidSource: source });
+			container.dataset.wispkitStandaloneRendered = '1';
+			delete container.dataset.wispkitStandaloneError;
+			rendered += 1;
+		} catch (error) {
+			container.dataset.wispkitStandaloneError = String(error && error.message ? error.message : error);
+		}
+	}
+	return { count: containers.length, rendered };
+}
+
+window.addEventListener('vscode.markdown.updateContent', () => { void renderStandaloneMermaid(); });
+if (config.builtinMermaid) {
+	queueMicrotask(() => { void renderStandaloneMermaid(); });
 }
 
 /** 离容器最近的、最外层的 `.mermaid-wrapper`（内置扩展每次重渲染都会再套一层）。 */
@@ -362,7 +433,7 @@ function restoreMermaidSources() {
 		return 0;
 	}
 	let restored = 0;
-	for (const container of [...zoomLayer.querySelectorAll('.mermaid')]) {
+	for (const container of mermaidContainers()) {
 		const wrapper = outermostMermaidWrapper(container);
 		const { source, fromRender } = mermaidSourceOf(container);
 		// 内置脚本接管过（data 里有源码）就必须还原，哪怕它正在解析、容器暂时是空的；
@@ -423,6 +494,8 @@ const toc = createTableOfContents({
 	content,
 	nav,
 	splitter: document.getElementById('wispkit-splitter'),
+	toggleButton: document.getElementById('wispkit-sidebar-toggle'),
+	scrim: document.getElementById('wispkit-toc-scrim'),
 	depth: config.tocDepth,
 	enabled: config.tocEnabled,
 	storage,
@@ -439,6 +512,8 @@ const lightbox = createLightbox({
 	closeButton: document.getElementById('wispkit-lightbox-close'),
 	resetButton: document.getElementById('wispkit-lightbox-reset'),
 	wheelZoom: () => true,
+	// 打开放大预览时若头部被滚动隐藏，先恢复（预览本身全屏，但关掉后头部应回来）。
+	onOpen: () => androidHeader?.showForOverlay(),
 });
 
 /* ---------------------------------------------------------------- 正文多级缩放 */
@@ -607,6 +682,8 @@ const find = createFinder({
 		toggle?.classList.toggle('wispkit-active', open);
 		// 开/关查找会启用/停用正文虚拟化，块高度整体换一套 —— 目录位置缓存作废。
 		toc.invalidatePositions?.();
+		// 查找栏打开期间头部不自动隐藏；如果已经隐藏，先恢复，别让查找控件贴着屏幕顶。
+		if (open) androidHeader?.showForOverlay();
 	},
 });
 document.getElementById('wispkit-find-toggle')?.addEventListener('click', () => find.openFromShortcut());
@@ -633,6 +710,7 @@ function applyBodyHtml(bodyHtml) {
 	sourceRelay.stop();
 	zoomLayer.innerHTML = bodyHtml;
 	content.scrollTop = scrollTop;
+	androidHeader?.syncScroll();
 	sourceRelay.start();
 	refresh();
 	// 正文换了，查找栏若开着要按同一查询在新 DOM 上重跑（mermaid 在另一个块里，不参与搜索）。
@@ -1114,6 +1192,8 @@ function setEditMode(active) {
 			: t('进入段落编辑模式：点正文任意一段，就地改它的 Markdown 原文'),
 	);
 	setDirty(paragraphState.dirty === true);
+	// 编辑态不自动隐藏头部；进入编辑时如果已经隐藏，先恢复。
+	if (active) androidHeader?.showForOverlay();
 
 	if (!active) {
 		paragraph.commit();
@@ -1229,10 +1309,66 @@ content.addEventListener('click', onClickContent);
  * 链接点击：把原始 href 送回宿主解析（相对路径 → 文档所在目录）。
  * 编辑模式下不拦 —— 点正文任何位置都应该是"改这一段"，包括链接。
  */
+/**
+ * 独立端 link router 的 postMessage 会返回 `/api/message` 的响应（Promise）。
+ * 宿主对文件链接返回 `{ navigate: '/view?...' }`，这里补齐当前页的 lang / theme /
+ * mermaidTheme 后执行顶层导航（同源 /view 才补；外链原样跳转）。
+ * VS Code 的 postMessage 返回 undefined，DSH 返回 `{ handled: true }`，都不会进这里。
+ */
+function followLinkNavigation(raw) {
+	if (typeof raw !== 'string' || !raw) {
+		return;
+	}
+	let target = raw;
+	try {
+		const next = new URL(raw, window.location.href);
+		if (next.origin === window.location.origin) {
+			const current = new URLSearchParams(window.location.search);
+			const lang = current.get('lang');
+			if (lang && !next.searchParams.get('lang')) {
+				next.searchParams.set('lang', lang);
+			}
+			// Android 的滚动隐藏头部依赖 android=1；链接跳转后别把它丢掉。
+			const android = current.get('android');
+			if (android && !next.searchParams.get('android')) {
+				next.searchParams.set('android', android);
+			}
+			// 当前页工具栏里的主题选择比 URL 里的初始 theme 更新，以它为准。
+			const mode = document.documentElement?.dataset?.wispkitTheme;
+			if (mode === 'light' || mode === 'dark') {
+				next.searchParams.set('theme', mode);
+			} else if (mode === 'auto') {
+				next.searchParams.delete('theme');
+			} else if (!next.searchParams.get('theme')) {
+				const theme = current.get('theme');
+				if (theme) next.searchParams.set('theme', theme);
+			}
+			const mmd = document.documentElement?.dataset?.wispkitMermaidTheme;
+			if (mmd && !next.searchParams.get('mermaidTheme')) {
+				next.searchParams.set('mermaidTheme', mmd);
+			}
+			target = next.pathname + next.search + next.hash;
+		}
+	} catch {
+		// 非法 URL：交给浏览器按原值处理
+	}
+	window.location.href = target;
+}
+
 if (hostApi) {
 	installLinkRouter({
 		canHandle: () => !paragraphState.mode,
-		onOpenLink: href => hostApi.postMessage({ type: 'wispkit.openLink', href }),
+		routeAll: Boolean(typeof window !== 'undefined' && window.__wispkitRouteAllLinks),
+		onOpenLink: href => {
+			const maybe = hostApi.postMessage({ type: 'wispkit.openLink', href });
+			if (maybe && typeof maybe.then === 'function') {
+				maybe.then(reply => {
+					if (reply && typeof reply.navigate === 'string' && reply.navigate) {
+						followLinkNavigation(reply.navigate);
+					}
+				}).catch(() => {});
+			}
+		},
 	});
 }
 
@@ -1447,6 +1583,160 @@ if (document.readyState === 'loading') {
 	refresh();
 }
 
+/* ---------------------------------------------------------------- Android 自动隐藏头部 */
+
+/**
+ * 仅 Android（`?android=1` 或注入了 `window.WispkitAndroid`）启用：
+ * - 正文（#wispkit-content）向下滚超过阈值且 scrollTop>30 → 给 .wispkit-shell 加
+ *   `wispkit-header-hidden`，用负 `margin-top`（= 实测工具栏高度）把工具栏移出布局，
+ *   正文真正拿到全屏高度；
+ * - 向上滚超过阈值、或回到顶部 → 立即恢复；
+ * - 收起/展开时同步补偿 scrollTop，抵消布局高度变化，画面内容不跳；
+ * - 编辑态 / 查找栏 / 放大预览期间绝不隐藏（进入时若已隐藏就恢复）；
+ * - 工具栏高度由 ResizeObserver 写进 `--wispkit-toolbar-height`（编辑态按钮变化时跟着更新）。
+ * 没有 android 标志时完全不注册监听，桌面 / VS Code 行为不变。
+ */
+function createAndroidHeaderAutoHide() {
+	const shell = document.querySelector('.wispkit-shell');
+	const toolbar = document.querySelector('.wispkit-toolbar');
+	const androidFlag = new URLSearchParams(window.location.search).get('android') === '1'
+		|| (typeof window.WispkitAndroid !== 'undefined' && window.WispkitAndroid !== null);
+	if (!androidFlag || !shell || !toolbar || !content) {
+		return null;
+	}
+	const HIDE_DELTA = 10;
+	const SHOW_DELTA = 10;
+	const MIN_TOP = 30;
+	let hidden = false;
+	let height = 0;
+	let lastTop = content.scrollTop;
+	let downDelta = 0;
+	let upDelta = 0;
+	let adjusting = false;
+	let disposed = false;
+
+	const measure = () => {
+		const next = Math.round(toolbar.getBoundingClientRect().height * 100) / 100;
+		if (next > 0 && Math.abs(next - height) > 0.25) {
+			height = next;
+			shell.style.setProperty('--wispkit-toolbar-height', `${next}px`);
+		}
+		return height;
+	};
+
+	const setHidden = next => {
+		if (disposed || next === hidden) {
+			return false;
+		}
+		// 覆盖层期间不允许隐藏（按钮在 scroll 后才被点开的情况也拦住）。
+		if (next && (paragraphState.mode || find.isOpen || lightbox.isOpen)) {
+			return false;
+		}
+		const beforeTop = content.scrollTop;
+		hidden = next;
+		shell.classList.toggle('wispkit-header-hidden', next);
+		shell.dataset.wispkitHeaderHidden = next ? '1' : '0';
+		if (next) {
+			toolbar.setAttribute('aria-hidden', 'true');
+			toolbar.setAttribute('inert', '');
+		} else {
+			toolbar.removeAttribute('aria-hidden');
+			toolbar.removeAttribute('inert');
+		}
+		const h = measure();
+		if (h > 0) {
+			// 收起时容器顶部上移 h：scrollTop -= h 让视口里的内容原地不动；展开时 scrollTop += h。
+			// 只在 scrollTop >= h 时才允许收起（见 onScroll），否则减到 0 后仍有残余跳动。
+			adjusting = true;
+			content.scrollTop = next ? Math.max(0, beforeTop - h) : beforeTop + h;
+			adjusting = false;
+			lastTop = content.scrollTop;
+		}
+		downDelta = 0;
+		upDelta = 0;
+		return true;
+	};
+
+	const showForOverlay = () => {
+		if (hidden) {
+			setHidden(false);
+		}
+	};
+
+	const onScroll = () => {
+		if (disposed || adjusting) {
+			return;
+		}
+		const top = content.scrollTop;
+		if (top <= 0) {
+			lastTop = top;
+			downDelta = 0;
+			upDelta = 0;
+			if (hidden) {
+				setHidden(false);
+			}
+			return;
+		}
+		const delta = top - lastTop;
+		lastTop = top;
+		if (delta > 0) {
+			upDelta = 0;
+			downDelta += delta;
+			if (!hidden && downDelta >= HIDE_DELTA && top > MIN_TOP && top >= height) {
+				setHidden(true);
+			}
+		} else if (delta < 0) {
+			downDelta = 0;
+			upDelta += -delta;
+			if (hidden && upDelta >= SHOW_DELTA) {
+				setHidden(false);
+			}
+		}
+	};
+
+	content.addEventListener('scroll', onScroll, { passive: true });
+	measure();
+	let observer = null;
+	const ResizeObserverCtor = window.ResizeObserver;
+	if (typeof ResizeObserverCtor === 'function') {
+		observer = new ResizeObserverCtor(() => {
+			measure();
+		});
+		observer.observe(toolbar);
+	}
+	window.addEventListener('resize', measure);
+	window.addEventListener('load', measure);
+
+	return {
+		enabled: true,
+		showForOverlay,
+		syncScroll() {
+			lastTop = content.scrollTop;
+			downDelta = 0;
+			upDelta = 0;
+		},
+		get hidden() {
+			return hidden;
+		},
+		get height() {
+			return height;
+		},
+		dispose() {
+			disposed = true;
+			content.removeEventListener('scroll', onScroll);
+			observer?.disconnect?.();
+			window.removeEventListener('resize', measure);
+			window.removeEventListener('load', measure);
+			shell.classList.remove('wispkit-header-hidden');
+			shell.removeAttribute('data-wispkit-header-hidden');
+			toolbar.removeAttribute('aria-hidden');
+			toolbar.removeAttribute('inert');
+		},
+	};
+}
+
+androidHeader = createAndroidHeaderAutoHide();
+
 // 供自动化验证读取：断言项不依赖人眼看
 Object.defineProperty(window, '__wispkitSelftest', {
 	value: {
@@ -1458,12 +1748,17 @@ Object.defineProperty(window, '__wispkitSelftest', {
 		lightboxOpen: () => lightbox.isOpen,
 		reveal: id => toc.reveal(id),
 		toggleSidebar: () => toc.toggleSidebar(),
+		tocNarrow: () => toc.narrow,
+		tocDrawerOpen: () => toc.drawerOpen,
 		expandAll: () => toc.expandAll(),
 		collapseAll: () => toc.collapseAll(),
 		sidebarVisible: () => toc.sidebarVisible,
 		tocSide: () => tocSide,
 		toggleTocSide,
 		navWidth: () => toc.navWidth,
+		androidHeaderEnabled: () => Boolean(androidHeader),
+		androidHeaderHidden: () => Boolean(androidHeader?.hidden),
+		androidHeaderHeight: () => androidHeader?.height ?? 0,
 
 		// —— 正文多级缩放 ——
 		zoomPercent: () => pageZoom.percent,
@@ -1518,7 +1813,7 @@ Object.defineProperty(window, '__wispkitSelftest', {
 				return { error: 'invalid data-config' };
 			}
 		},
-		mermaidContainerCount: () => zoomLayer.querySelectorAll('.mermaid').length,
+		mermaidContainerCount: () => mermaidContainers().length,
 		mermaidRenderedCount: () => zoomLayer.querySelectorAll('.mermaid svg').length,
 		mermaidWrapperCount: () => zoomLayer.querySelectorAll('.mermaid-wrapper').length,
 		/** 主动走一遍「还原源码 → 重画」通路；e2e 可用于模拟主题切换。 */

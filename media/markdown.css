@@ -234,9 +234,13 @@ html.wispkit-theme-dark {
 	gap: 4px;
 	flex: 0 0 auto;
 	padding: 4px 6px;
+	overflow-x: auto;
+	scrollbar-width: none;
 	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
 	background: var(--vscode-sideBar-background, transparent);
 }
+
+.wispkit-toolbar::-webkit-scrollbar { display: none; }
 
 .wispkit-toolbar-spacer {
 	flex: 1 1 auto;
@@ -244,6 +248,8 @@ html.wispkit-theme-dark {
 
 .wispkit-btn {
 	font: inherit;
+	white-space: nowrap;
+	flex: 0 0 auto;
 	color: var(--vscode-foreground);
 	background: transparent;
 	border: 1px solid transparent;
@@ -267,6 +273,11 @@ html.wispkit-theme-dark {
 	flex: 1 1 auto;
 	min-height: 0;
 	align-items: stretch;
+}
+
+/* 移动端目录抽屉的遮罩：桌面始终不显示，≤720px 时才由布局类 / [hidden] 控制。 */
+.wispkit-toc-scrim {
+	display: none;
 }
 
 /* 目录栏宽度由脚本写入行内 style（可拖拽、可双击复位） */
@@ -671,6 +682,9 @@ html.wispkit-theme-dark {
 	position: relative;
 	overflow: hidden;
 	cursor: grab;
+	/* 局部手势接管：双指捏合缩放由 panzoom 处理，浏览器不整页缩放/滚动。 */
+	touch-action: none;
+	overscroll-behavior: contain;
 }
 
 .wispkit-lightbox-body.wispkit-dragging {
@@ -780,7 +794,49 @@ body.wispkit-lightbox-open {
 	contain-intrinsic-size: auto 48px;
 }
 
-.wispkit-zoom-layer.wispkit-virtualized > table,
+.wispkit-zoom-layer.wispkit-virtualized > table { margin: 12px 0; }
+
+/*
+ * Mermaid 图表卡片化：轻边框 + 圆角 + 编辑器 widget 底色，明暗都由 --vscode-* 变量跟随。
+ * 只匹配 `div.mermaid`：Mermaid 13 渲染出的 `<svg>` 自己也带 `class="mermaid ..."`，
+ * 不限定标签会把卡片样式（padding / border / margin）套到 SVG 上，白边一堆。
+ */
+.wispkit-content div.mermaid {
+	margin: 16px 0;
+	padding: 14px 16px;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+	border-radius: 10px;
+	background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background, rgba(128, 128, 128, 0.06)));
+	box-shadow: 0 1px 2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.08));
+	text-align: center;
+	line-height: normal;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.wispkit-content div.mermaid > svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+}
+
+/* Mermaid 13 的 flowchart 节点 rect 默认是直角；用小圆角与卡片 / 主题对齐。 */
+.wispkit-content div.mermaid svg .node rect {
+	rx: 9px;
+	ry: 9px;
+}
+
+/* 渲染失败时保留源码文字，别让人误以为是空白。 */
+.wispkit-content div.mermaid[data-wispkit-standalone-error] {
+	text-align: left;
+	white-space: pre-wrap;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 12px;
+	line-height: 1.55;
+	color: var(--vscode-errorForeground, #f48771);
+}
 .wispkit-zoom-layer.wispkit-virtualized > .mermaid,
 .wispkit-zoom-layer.wispkit-virtualized > .drawio,
 .wispkit-zoom-layer.wispkit-virtualized > .mxgraph {
@@ -1074,4 +1130,491 @@ body.wispkit-lightbox-open {
 	color: var(--vscode-editorWarning-foreground, #cca700);
 	font-size: 12px;
 	white-space: nowrap;
+}
+
+/* ================================================================ 独立 Web 正文排版
+ *
+ * 独立宿主只加载本文件（没有 VS Code 官方 markdown.css），正文一度退回浏览器默认：
+ * Times New Roman、h1 32px、表格/代码块没有间距。这里只作用于独立端（page.ts 在
+ * config.builtinMermaid 存在时给 <html> 加 `.wispkit-standalone`），不碰 VS Code 预览。
+ */
+.wispkit-shell {
+	height: 100vh;
+	height: 100dvh;
+}
+
+.wispkit-standalone .wispkit-content {
+	font-family: var(--markdown-font-family, "Segoe UI", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", sans-serif);
+	font-size: var(--markdown-font-size, 16px);
+	line-height: var(--markdown-line-height, 1.75);
+	color: var(--vscode-editor-foreground, var(--vscode-foreground));
+	padding: 20px 24px 60vh;
+	overflow-wrap: break-word;
+	-webkit-text-size-adjust: 100%;
+}
+
+.wispkit-standalone .wispkit-content .wispkit-zoom-layer > :first-child {
+	margin-top: 0;
+}
+
+.wispkit-standalone .wispkit-content h1,
+.wispkit-standalone .wispkit-content h2,
+.wispkit-standalone .wispkit-content h3,
+.wispkit-standalone .wispkit-content h4,
+.wispkit-standalone .wispkit-content h5,
+.wispkit-standalone .wispkit-content h6 {
+	font-family: inherit;
+	font-weight: 650;
+	line-height: 1.32;
+	color: var(--vscode-editor-foreground, var(--vscode-foreground));
+	letter-spacing: -0.01em;
+	scroll-margin-top: 12px;
+}
+
+.wispkit-standalone .wispkit-content h1 {
+	margin: 0 0 0.75em;
+	padding-bottom: 0.35em;
+	font-size: 1.85em;
+	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+}
+
+.wispkit-standalone .wispkit-content h2 {
+	margin: 1.6em 0 0.55em;
+	padding-bottom: 0.3em;
+	font-size: 1.42em;
+	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.22));
+}
+
+.wispkit-standalone .wispkit-content h3 {
+	margin: 1.35em 0 0.45em;
+	font-size: 1.18em;
+}
+
+.wispkit-standalone .wispkit-content h4 {
+	margin: 1.2em 0 0.4em;
+	font-size: 1.05em;
+}
+
+.wispkit-standalone .wispkit-content h5 {
+	margin: 1.1em 0 0.35em;
+	font-size: 0.96em;
+}
+
+.wispkit-standalone .wispkit-content h6 {
+	margin: 1em 0 0.35em;
+	font-size: 0.9em;
+	color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+}
+
+.wispkit-standalone .wispkit-content p {
+	margin: 0.8em 0;
+}
+
+.wispkit-standalone .wispkit-content ul,
+.wispkit-standalone .wispkit-content ol {
+	margin: 0.8em 0;
+	padding-left: 1.6em;
+}
+
+.wispkit-standalone .wispkit-content li {
+	margin: 0.3em 0;
+}
+
+.wispkit-standalone .wispkit-content li > p {
+	margin: 0.35em 0;
+}
+
+.wispkit-standalone .wispkit-content li > ul,
+.wispkit-standalone .wispkit-content li > ol {
+	margin: 0.25em 0;
+}
+
+.wispkit-standalone .wispkit-content a {
+	color: var(--vscode-textLink-foreground, #0b66c3);
+	text-decoration: none;
+	text-underline-offset: 2px;
+	overflow-wrap: anywhere;
+}
+
+.wispkit-standalone .wispkit-content a:hover {
+	text-decoration: underline;
+}
+
+.wispkit-standalone .wispkit-content strong {
+	font-weight: 650;
+	color: var(--vscode-editor-foreground, var(--vscode-foreground));
+}
+
+.wispkit-standalone .wispkit-content blockquote {
+	margin: 1em 0;
+	padding: 0.55em 1em;
+	border-left: 3px solid var(--vscode-textBlockQuote-border, #86b7dd);
+	border-radius: 0 6px 6px 0;
+	background: var(--vscode-textBlockQuote-background, rgba(128, 128, 128, 0.08));
+	opacity: 1;
+	color: var(--vscode-editor-foreground, var(--vscode-foreground));
+}
+
+.wispkit-standalone .wispkit-content blockquote > :first-child {
+	margin-top: 0;
+}
+
+.wispkit-standalone .wispkit-content blockquote > :last-child {
+	margin-bottom: 0;
+}
+
+.wispkit-standalone .wispkit-content hr {
+	height: 0;
+	margin: 1.75em 0;
+	border: 0;
+	border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+}
+
+.wispkit-standalone .wispkit-content img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 6px;
+}
+
+.wispkit-standalone .wispkit-content code,
+.wispkit-standalone .wispkit-content kbd,
+.wispkit-standalone .wispkit-content samp {
+	font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+}
+
+.wispkit-standalone .wispkit-content :not(pre) > code {
+	padding: 0.14em 0.38em;
+	border-radius: 4px;
+	background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.14));
+	color: var(--vscode-editor-foreground, var(--vscode-foreground));
+	font-size: 0.88em;
+	overflow-wrap: anywhere;
+}
+
+.wispkit-standalone .wispkit-content pre {
+	max-width: 100%;
+	margin: 1em 0;
+	padding: 12px 14px;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.24));
+	border-radius: 8px;
+	background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.1));
+	font-size: 0.88em;
+	line-height: 1.6;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.wispkit-standalone .wispkit-content pre code {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	font-size: inherit;
+	white-space: pre;
+	overflow-wrap: normal;
+}
+
+/*
+ * 表格：自己成为横向滚动容器（窄屏不把整页撑出水平滚动条）。
+ * 用 display:block + max-width:100% 的经典写法；内部仍是 table 布局，列宽按内容分配。
+ */
+.wispkit-standalone .wispkit-content table {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	margin: 1em 0;
+	border-collapse: collapse;
+	font-size: 0.92em;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.wispkit-standalone .wispkit-content th,
+.wispkit-standalone .wispkit-content td {
+	padding: 7px 10px;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+	text-align: left;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.wispkit-standalone .wispkit-content th {
+	background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.wispkit-standalone .wispkit-content kbd {
+	padding: 0.1em 0.4em;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.4));
+	border-radius: 4px;
+	background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+	font-size: 0.85em;
+}
+
+/* ================================================================ 移动端 Markdown 布局 */
+
+@media (max-width: 720px) {
+	/* 目录：覆盖正文的 drawer，不再是挤压正文的 240px 侧栏。 */
+	.wispkit-layout {
+		position: relative;
+	}
+
+	.wispkit-toc-scrim {
+		display: block;
+		position: absolute;
+		inset: 0;
+		z-index: 39;
+		background: rgba(0, 0, 0, 0.4);
+	}
+
+	.wispkit-toc-scrim[hidden] {
+		display: none;
+	}
+
+	.wispkit-toc {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		right: 0;
+		left: auto;
+		z-index: 40;
+		width: min(82vw, 320px) !important;
+		max-width: 320px;
+		padding: 12px 10px 24px 44px;
+		border-right: none;
+		border-left: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+		box-shadow: -8px 0 26px rgba(0, 0, 0, 0.28);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		-webkit-overflow-scrolling: touch;
+		animation: wispkit-toc-drawer-in 160ms ease-out;
+	}
+
+	.wispkit-layout.wispkit-toc-left > .wispkit-toc {
+		left: 0;
+		right: auto;
+		border-left: none;
+		border-right: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+		box-shadow: 8px 0 26px rgba(0, 0, 0, 0.28);
+		animation-name: wispkit-toc-drawer-in-left;
+	}
+
+	.wispkit-splitter {
+		display: none !important;
+	}
+
+	.wispkit-toc-link {
+		box-sizing: border-box;
+		padding: 9px 8px;
+		min-height: 40px;
+		line-height: 22px;
+		border-radius: 5px;
+		font-size: 14px;
+	}
+
+	.wispkit-toc-level-2 > .wispkit-toc-link { padding-left: 18px; }
+	.wispkit-toc-level-3 > .wispkit-toc-link { padding-left: 32px; }
+	.wispkit-toc-level-4 > .wispkit-toc-link { padding-left: 46px; }
+	.wispkit-toc-level-5 > .wispkit-toc-link { padding-left: 60px; }
+	.wispkit-toc-level-6 > .wispkit-toc-link { padding-left: 74px; }
+
+	/* 折叠箭头目标放大到 40×40；目录左 padding 给它留出轨道。 */
+	.wispkit-toc-twisty {
+		left: -42px;
+		top: 0;
+		width: 40px;
+		height: 40px;
+	}
+
+	.wispkit-toc-twisty-icon {
+		width: 16px;
+		height: 16px;
+	}
+
+	/* 工具栏：两行换行 + 大触控目标；目录按钮排最前、保留文字。 */
+	.wispkit-toolbar {
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 4px;
+		overflow-x: visible;
+		padding: 4px 6px;
+	}
+
+	.wispkit-toolbar-spacer,
+	.wispkit-toolbar-sep {
+		display: none;
+	}
+
+	.wispkit-btn {
+		min-height: 40px;
+		padding: 6px 9px;
+		border-radius: 5px;
+	}
+
+	.wispkit-btn-icon-only {
+		min-width: 40px;
+		padding: 6px 8px;
+		justify-content: center;
+	}
+
+	.wispkit-btn-icon {
+		width: 16px;
+		height: 16px;
+	}
+
+	.wispkit-switch {
+		min-height: 40px;
+		padding: 5px 8px 5px 5px;
+		border-radius: 8px;
+	}
+
+	.wispkit-switch-track {
+		width: 34px;
+		height: 20px;
+	}
+
+	.wispkit-switch-thumb {
+		width: 16px;
+		height: 16px;
+	}
+
+	.wispkit-switch[aria-checked='true'] .wispkit-switch-thumb {
+		left: 16px;
+	}
+
+	.wispkit-theme-option {
+		width: 40px;
+		height: 40px;
+	}
+
+	.wispkit-theme-option .wispkit-btn-icon {
+		width: 16px;
+		height: 16px;
+	}
+
+	.wispkit-zoom-group {
+		order: 7;
+		gap: 2px;
+	}
+
+	.wispkit-zoom-value {
+		min-width: 52px;
+		min-height: 40px;
+	}
+
+	#wispkit-sidebar-toggle { order: 1; font-weight: 600; }
+	#wispkit-toc-side { order: 2; min-width: 40px; justify-content: center; }
+	#wispkit-expand-all { order: 3; min-width: 40px; justify-content: center; }
+	#wispkit-collapse-all { order: 4; min-width: 40px; justify-content: center; }
+	#wispkit-editor-toggle { order: 5; }
+	#wispkit-save { order: 5; }
+	#wispkit-dirty { order: 5; }
+	#wispkit-find-toggle { order: 6; }
+	.wispkit-toolbar > .wispkit-zoom-group { order: 7; }
+	.wispkit-toolbar > .wispkit-mermaid-theme { order: 8; }
+	.wispkit-toolbar > .wispkit-theme-switch { order: 9; }
+
+	/* 低价值文字只隐藏标签，功能和可访问名（aria-label / title）都在。 */
+	#wispkit-toc-side .wispkit-btn-label,
+	#wispkit-expand-all .wispkit-btn-label,
+	#wispkit-collapse-all .wispkit-btn-label {
+		display: none;
+	}
+
+	.wispkit-mermaid-theme-label {
+		display: none;
+	}
+
+	.wispkit-mermaid-theme select {
+		height: 40px;
+		max-width: 100px;
+		padding: 0 4px;
+		font-size: 12px;
+	}
+
+	.wispkit-find {
+		top: 8px;
+		right: 8px;
+	}
+
+	.wispkit-find-input {
+		max-width: 34vw;
+		height: 34px;
+		font-size: 14px;
+	}
+
+	.wispkit-find-btn {
+		width: 34px;
+		height: 34px;
+	}
+
+	/* 正文：16px 左右内边距，标题字号收一号，正文不再被目录挤成一条。 */
+	.wispkit-content {
+		padding: 0 16px 60vh;
+	}
+
+	.wispkit-standalone .wispkit-content {
+		padding: 14px 16px 60vh;
+		font-size: var(--markdown-font-size, 15px);
+		line-height: var(--markdown-line-height, 1.72);
+	}
+
+	.wispkit-standalone .wispkit-content h1 { font-size: 1.65em; }
+	.wispkit-standalone .wispkit-content h2 { font-size: 1.32em; }
+	.wispkit-standalone .wispkit-content h3 { font-size: 1.13em; }
+	.wispkit-standalone .wispkit-content h4 { font-size: 1.02em; }
+
+	.wispkit-standalone .wispkit-content pre {
+		padding: 10px 12px;
+		border-radius: 7px;
+		font-size: 0.84em;
+	}
+
+	.wispkit-standalone .wispkit-content table {
+		font-size: 0.86em;
+	}
+
+	.wispkit-standalone .wispkit-content th,
+	.wispkit-standalone .wispkit-content td {
+		padding: 6px 8px;
+	}
+
+	.wispkit-content div.mermaid {
+		margin: 14px 0;
+		padding: 10px;
+		border-radius: 8px;
+	}
+
+	.wispkit-toolbar .wispkit-btn:focus-visible,
+	.wispkit-toolbar .wispkit-switch:focus-visible,
+	.wispkit-toolbar .wispkit-theme-option:focus-visible {
+		outline: 2px solid var(--vscode-focusBorder);
+		outline-offset: -2px;
+	}
+}
+
+@keyframes wispkit-toc-drawer-in {
+	from { opacity: 0.4; transform: translateX(18px); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes wispkit-toc-drawer-in-left {
+	from { opacity: 0.4; transform: translateX(-18px); }
+	to { opacity: 1; transform: none; }
+}
+
+/* ================================================================ Android 滚动自动隐藏头部
+ *
+ * 只在 `?android=1` / 注入了 window.WispkitAndroid 时由 markdown.js 加类。
+ * 负 margin-top = 工具栏实测高度（--wispkit-toolbar-height 由 ResizeObserver 更新）：
+ * 工具栏移出布局，正文真正占满全屏；脚本同时补偿 scrollTop，画面内容不跳动。
+ * visibility:hidden 让按钮在动画/重排期间不可见也不可点，aria-hidden / inert 由脚本同步。
+ */
+.wispkit-shell.wispkit-header-hidden .wispkit-toolbar {
+	margin-top: calc(var(--wispkit-toolbar-height, 0px) * -1);
+	visibility: hidden;
+	pointer-events: none;
 }

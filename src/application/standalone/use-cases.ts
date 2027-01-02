@@ -1,5 +1,5 @@
 import { PathNotAllowedError } from './errors.js';
-import type { Clipboard, FileSystem, ProcessRunner, SystemOpener } from './ports.js';
+import type { Clipboard, FileSystem, ProcessRunner, SystemOpener, SystemTerminalRunner } from './ports.js';
 import type { PathOps } from '../shared/path-ops.js';
 import type { ShortcutWriter } from '../shell-link/index.js';
 import type { ListStorage } from '../storage/index.js';
@@ -12,6 +12,7 @@ export interface StandaloneRuntime {
 	readonly processRunner: ProcessRunner;
 	readonly systemOpener: SystemOpener;
 	readonly clipboard: Clipboard;
+	readonly systemTerminal?: SystemTerminalRunner;
 	readonly shortcutWriter: ShortcutWriter;
 	readonly pathOps: PathOps;
 	readonly resolveView: ResolveView;

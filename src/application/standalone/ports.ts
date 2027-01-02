@@ -56,6 +56,11 @@ export interface Clipboard {
 	writeText(text: string): Promise<void>;
 }
 
+/** 出站端口：启动系统终端（与 VS Code 的资源树/子树共用同一启动器实现）。 */
+export interface SystemTerminalRunner {
+	launch(kind: string, folderPath: string): Promise<{ ok: boolean; message?: string }>;
+}
+
 /** 独立工具的 HTTP 服务配置（核心 DTO；由组合根校验并冻结）。 */
 export interface StandaloneHttpConfig {
 	readonly platform: NodeJS.Platform;
@@ -67,4 +72,20 @@ export interface StandaloneHttpConfig {
 	readonly requestedView?: string;
 	/** 静态资源根（`media/`），由入口按运行位置计算传入。 */
 	readonly mediaRoot: string;
+	/** 路由前缀（如 DSH 下的 `/wispkit`）；独立 Web 默认空串。 */
+	readonly basePath?: string;
+	/** 可选：HTML 视图在沙箱 iframe 中渲染时，把相对 CSS/JS/图片内联为 data URL（DSH 使用）。 */
+	readonly inlineHtml?: boolean;
+	/**
+	 * 可选：独立端把 HTML 放进无 `allow-same-origin` 的 sandbox iframe（Android
+	 * 包装层使用）。资源先内联，链接经 `wispkit.openLink` 回到宿主路由。
+	 */
+	readonly sandboxHtml?: boolean;
+	/**
+	 * Android v3: extra allowed roots beyond the app's own workspace. The
+	 * Android host sets `WISPKIT_EXTRA_ROOTS=/storage` so original shared-
+	 * storage paths can be used in place once All files access is granted.
+	 * Every route still validates paths against the complete roots list.
+	 */
+	readonly extraRoots?: readonly string[];
 }

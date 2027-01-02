@@ -47,7 +47,7 @@ export function findAnchor(node) {
  *
  * 只接管"外壳一定处理不了"的那几类，是这次修复的边界：外链行为保持与内置预览一致。
  */
-export function isRoutableHref(href) {
+export function isRoutableHref(href, routeAll = false) {
 	const value = typeof href === 'string' ? href.trim() : '';
 	if (!value) {
 		return false;
@@ -58,7 +58,13 @@ export function isRoutableHref(href) {
 	const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value);
 	if (scheme) {
 		const name = scheme[1].toLowerCase();
-		if (name === 'command' || UNSAFE_SCHEMES.test(name)) {
+		if (UNSAFE_SCHEMES.test(name)) {
+			return false;
+		}
+		if (routeAll) {
+			return true;
+		}
+		if (name === 'command') {
 			return false;
 		}
 		if (HOST_SCHEMES.test(name)) {
@@ -78,6 +84,7 @@ export function installLinkRouter(options = {}) {
 	}
 	const send = typeof options.onOpenLink === 'function' ? options.onOpenLink : () => {};
 	const canHandle = typeof options.canHandle === 'function' ? options.canHandle : () => true;
+	const routeAll = options.routeAll === true;
 
 	const onClick = event => {
 		if (!event || event.defaultPrevented) {
@@ -92,7 +99,7 @@ export function installLinkRouter(options = {}) {
 			return;
 		}
 		const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') ?? '';
-		if (!isRoutableHref(href)) {
+		if (!isRoutableHref(href, routeAll)) {
 			return;
 		}
 		if (!canHandle(href, anchor)) {

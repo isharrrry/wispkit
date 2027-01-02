@@ -182,6 +182,7 @@ export function renderSubtreePage(options: SubtreePageOptions): string {
 			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-collapse-all" title="${escapeAttribute(t('折叠所有已展开的层级'))}">${subtreeIconMarkup('collapse-all')}<span>${escapeHtml(t('全部折叠'))}</span></button>
 			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-expand-root" title="${escapeAttribute(t('展开子树里选中文件夹的一层（可多选；没有选中时展开根目录）'))}">${subtreeIconMarkup('expand-all')}<span>${escapeHtml(t('展开一层'))}</span></button>
 			<button type="button" class="wispkit-subtree-btn" id="wispkit-subtree-dnd-help" title="${escapeAttribute(t('拖入文件 / 文本，树内按住 Ctrl 拖动条目 = 移动，或把条目拖出到桌面、资源管理器'))}">${subtreeIconMarkup('link')}<span>${escapeHtml(t('拖放说明'))}</span></button>
+			<button type="button" class="wispkit-subtree-btn wispkit-subtree-actions-toggle" id="wispkit-subtree-actions-toggle" aria-haspopup="menu" aria-expanded="false" title="${escapeAttribute(t('打开当前选中项的操作菜单；未选中时列出全部命令并说明为何不可用'))}">${subtreeIconMarkup('action')}<span>${escapeHtml(t('操作'))}</span></button>
 			<span class="wispkit-subtree-toolbar-spacer"></span>
 			<span class="wispkit-subtree-status" id="wispkit-subtree-status" role="status"></span>
 			<span class="wispkit-subtree-selected-path" id="wispkit-subtree-selected-path" title="${escapeAttribute(config.rootPath)}">${escapeHtml(config.rootPath)}</span>

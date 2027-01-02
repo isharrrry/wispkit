@@ -1,14 +1,16 @@
 import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
-import { isInside, PathNotAllowedError } from '../../../../application/standalone/index.js';
+import { FileAccessError, isInside, PathNotAllowedError } from '../../../../application/standalone/index.js';
 import type { PathOps } from '../../../../application/shared/path-ops.js';
 import { resolveAllowedParentPath, resolveAllowedPath } from '../middleware/path-guard.js';
 import { formatCell, sortEntries, type ColumnId, type SortState, type TreeEntry } from '../../../../application/subtree/index.js';
-import { planSystemTerminal, systemTerminalOptions, type SystemTerminalKind } from '../../../../application/shared/system-terminal.js';
+import { systemTerminalOptions, type SystemTerminalKind } from '../../../../application/shared/system-terminal.js';
 import { diffShortcutEdits, hasShortcutEdits, ParseShellLink, type ShortcutEditForm } from '../../../../application/shell-link/index.js';
 import { resolveLinkTarget, normalizeFsPath } from '../../../../ui/shared/links/target.js';
 import { resolveCompareInput } from '../../../../application/compare/index.js';
-import { jsonResponse, type HttpContext, type HttpResponse } from '../types.js';
+import { renderXamlText } from './xaml-render.js';
+import { renderMarkdownText, resolveMarkdownAsset } from './markdown-render.js';
+import { basePathOf, jsonResponse, type HttpContext, type HttpResponse } from '../types.js';
 
 /** 跨请求保持的内存状态（子树剪贴板）。 */
 export interface MessageState {
@@ -56,10 +58,17 @@ async function assertNotSymlink(target: string): Promise<void> {
 	}
 }
 
-/** 服务保留目录 `.wispkit`：用户文件动作不得写入其内。 */
-function isReservedWispkitPath(target: string, realRoot: string, pathOps: PathOps): boolean {
-	const reservedDir = pathOps.join(realRoot, '.wispkit');
-	return reservedDir === target || isInside(reservedDir, target, pathOps);
+/** 服务保留目录：`.wispkit`（渲染临时文件等）与 `.WispkitView`（资源树 JSON）。用户文件动作不得写入其内。 */
+function isReservedWispkitPath(target: string, roots: readonly string[], pathOps: PathOps): boolean {
+	for (const root of roots) {
+		for (const name of ['.wispkit', '.WispkitView']) {
+			const reservedDir = pathOps.join(root, name);
+			if (reservedDir === target || isInside(reservedDir, target, pathOps)) {
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 /** 新建专用：拒绝符号链接与已存在目标（避免覆盖）；目标不存在视为可新建。 */
@@ -110,7 +119,7 @@ function buildRows(entries: readonly TreeEntry[], sort: SortState, pathOps: Path
 
 async function readLevel(ctx: HttpContext, directoryPath: string, requestId: string, sort: SortState): Promise<HttpResponse> {
 	try {
-		const allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, directoryPath);
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, directoryPath);
 		const entries = await ctx.runtime.fileSystem.readDirectory(allowed);
 		return jsonResponse(200, {
 			type: 'wispkit.subtree.level',
@@ -131,7 +140,7 @@ async function readLevel(ctx: HttpContext, directoryPath: string, requestId: str
 
 async function compareLevelMessage(ctx: HttpContext, pane: string, directoryPath: string, requestId: string): Promise<Record<string, unknown>> {
 	try {
-		const allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, directoryPath);
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, directoryPath);
 		const entries = await ctx.runtime.fileSystem.readDirectory(allowed);
 		return {
 			type: 'wispkit.compare.level',
@@ -168,7 +177,7 @@ function comparePane(body: Record<string, unknown>): 'left' | 'right' {
 async function compareSetRoot(ctx: HttpContext, state: MessageState, pane: 'left' | 'right', directoryPath: string, requestId: string): Promise<HttpResponse> {
 	let allowed: string;
 	try {
-		allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, directoryPath);
+		allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, directoryPath);
 	} catch (error) {
 		return compareStatus(pane, `无法访问「${directoryPath}」：${error instanceof Error ? error.message : String(error)}`);
 	}
@@ -196,20 +205,26 @@ function readPaths(body: Record<string, unknown>): string[] {
 	return typeof body.path === 'string' && body.path.length > 0 ? [body.path] : [];
 }
 
-async function saveText(ctx: HttpContext, filePath: string, text: string, requestId: string): Promise<HttpResponse> {
+async function saveText(ctx: HttpContext, filePath: string, text: string, requestId: string, wantUpdate = false): Promise<HttpResponse> {
 	try {
-		const { dir, name } = await resolveAllowedParentPath(ctx.runtime, ctx.realRoot, filePath);
+		const { dir, name } = await resolveAllowedParentPath(ctx.runtime, ctx.roots, filePath);
 		const problem = validateEntryName(name);
 		if (problem) {
 			return jsonResponse(200, { type: 'wispkit.saveResult', requestId, ok: false, error: problem });
 		}
 		const target = ctx.runtime.pathOps.join(dir, name);
-		if (isReservedWispkitPath(target, ctx.realRoot, ctx.runtime.pathOps)) {
-			return jsonResponse(200, { type: 'wispkit.saveResult', requestId, ok: false, error: '不能写入 .wispkit 保留目录' });
+		if (isReservedWispkitPath(target, ctx.roots, ctx.runtime.pathOps)) {
+			return jsonResponse(200, { type: 'wispkit.saveResult', requestId, ok: false, error: '不能写入 .wispkit/.WispkitView 保留目录' });
 		}
 		await assertNotSymlink(target);
 		await ctx.runtime.fileSystem.writeFile(target, new TextEncoder().encode(text));
-		return jsonResponse(200, { type: 'wispkit.saveResult', requestId, ok: true });
+		const result = { type: 'wispkit.saveResult', requestId, ok: true };
+		// 页面桥（wantUpdate）保存 Markdown 后回推重渲染结果；外部 API 调用保持原对象响应不变。
+		if (wantUpdate && /\.(md|markdown)$/i.test(target)) {
+			const bodyHtml = renderMarkdownText(text, src => resolveMarkdownAsset(src, ctx.runtime.pathOps.dirname(target), ctx.runtime.pathOps, basePathOf(ctx)));
+			return jsonResponse(200, [result, { type: 'wispkit.update', source: text, bodyHtml }]);
+		}
+		return jsonResponse(200, result);
 	} catch (error) {
 		return jsonResponse(200, { type: 'wispkit.saveResult', requestId, ok: false, error: error instanceof Error ? error.message : String(error) });
 	}
@@ -218,7 +233,7 @@ async function saveText(ctx: HttpContext, filePath: string, text: string, reques
 async function copyPathToClipboard(ctx: HttpContext, filePath: string): Promise<HttpResponse> {
 	try {
 		if (isLocalFsPath(filePath)) {
-			await resolveAllowedPath(ctx.runtime, ctx.realRoot, filePath);
+			await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
 		}
 		await ctx.runtime.clipboard.writeText(filePath);
 		return jsonResponse(200, { ok: true });
@@ -227,10 +242,103 @@ async function copyPathToClipboard(ctx: HttpContext, filePath: string): Promise<
 	}
 }
 
+/** Markdown 段落编辑请求完整源码：返回 {type:'wispkit.source', text}。 */
+async function readSourceMessage(ctx: HttpContext, filePath: string): Promise<HttpResponse> {
+	try {
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
+		const text = await ctx.runtime.fileSystem.readText(allowed);
+		return jsonResponse(200, { type: 'wispkit.source', text });
+	} catch (error) {
+		return jsonResponse(200, { type: 'wispkit.source', text: '', error: error instanceof Error ? error.message : String(error) });
+	}
+}
+
+/** XAML 编辑器用当前文本重新渲染：返回 {type:'wispkit.xamlRendered', ...}。 */
+async function renderXamlMessage(ctx: HttpContext, filePath: string, text: string, requestId: string): Promise<HttpResponse> {
+	try {
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
+		const outcome = await renderXamlText(ctx, { filePath: allowed, code: text });
+		return jsonResponse(200, {
+			type: 'wispkit.xamlRendered',
+			requestId,
+			ok: outcome.ok,
+			imageSrc: outcome.imageSrc,
+			root: outcome.root,
+			width: outcome.width,
+			height: outcome.height,
+			mode: outcome.mode,
+			error: outcome.result.error,
+			errorType: outcome.result.errorType,
+		});
+	} catch (error) {
+		return jsonResponse(200, {
+			type: 'wispkit.xamlRendered',
+			requestId,
+			ok: false,
+			error: error instanceof Error ? error.message : String(error),
+			errorType: 'RenderError',
+		});
+	}
+}
+
+/** `.lnk` 目标解析：只返回位于允许根内的目标；客户端按文件/文件夹再打开。 */
+async function openLinkTargetMessage(ctx: HttpContext, filePath: string): Promise<HttpResponse> {
+	try {
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
+		const bytes = await ctx.runtime.fileSystem.readFile(allowed);
+		const parsed = new ParseShellLink().execute(bytes);
+		if (!parsed.ok) {
+			return jsonResponse(200, { type: 'wispkit.binary.target', ok: false, error: `无法读取快捷方式：${parsed.error}` });
+		}
+		const target = parsed.value.targetPath ?? parsed.value.environmentTarget;
+		if (!target) {
+			return jsonResponse(200, { type: 'wispkit.binary.target', ok: false, error: '这个快捷方式里没有可读的目标路径，只能用系统方式打开。' });
+		}
+		const resolvedTarget = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
+		const info = await ctx.runtime.fileSystem.stat(resolvedTarget);
+		return jsonResponse(200, {
+			type: 'wispkit.binary.target',
+			ok: true,
+			path: resolvedTarget,
+			isDirectory: info.isDirectory,
+		});
+	} catch (error) {
+		if (error instanceof PathNotAllowedError) {
+			return jsonResponse(200, { type: 'wispkit.binary.target', ok: false, error: '快捷方式目标不在允许的根目录范围内。' });
+		}
+		if (error instanceof FileAccessError) {
+			return jsonResponse(200, { type: 'wispkit.binary.target', ok: false, error: '快捷方式目标不存在或无法访问。' });
+		}
+		return jsonResponse(200, { type: 'wispkit.binary.target', ok: false, error: error instanceof Error ? error.message : String(error) });
+	}
+}
+
+/** DSH/独立端链接解析：在共享 resolveLinkTarget 之上补上 R5-02 的 command:vscode.open?[fileUri] 形式。 */
+function resolveDshLinkTarget(href: string, filePath: string, realRoot: string) {
+	const direct = resolveLinkTarget(href, filePath, realRoot);
+	if (direct.kind !== 'ignore' || !/^command:vscode\.open\?/i.test(href)) {
+		return direct;
+	}
+	try {
+		const raw = decodeURIComponent(href.slice('command:vscode.open?'.length));
+		const args: unknown = JSON.parse(raw);
+		const uri = Array.isArray(args) && typeof args[0] === 'string' ? args[0] : '';
+		if (uri && /^file:/i.test(uri)) {
+			const file = resolveLinkTarget(uri, filePath, realRoot);
+			if (file.kind === 'file') {
+				return file;
+			}
+		}
+	} catch {
+		/* 非法 command URI 按忽略处理 */
+	}
+	return direct;
+}
+
 async function openExternal(ctx: HttpContext, target: string): Promise<HttpResponse> {
 	try {
 		if (isLocalFsPath(target)) {
-			await resolveAllowedPath(ctx.runtime, ctx.realRoot, target);
+			await resolveAllowedPath(ctx.runtime, ctx.roots, target);
 		} else if (!SAFE_EXTERNAL_SCHEMES.test(target)) {
 			return jsonResponse(200, { ok: false, error: `不允许打开的链接：${target}` });
 		}
@@ -250,7 +358,18 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 	switch (type) {
 		case 'wispkit.save':
 		case 'wispkit.saveText':
-			return saveText(ctx, filePath, typeof body.text === 'string' ? body.text : '', requestId);
+			return saveText(ctx, filePath, typeof body.text === 'string' ? body.text : '', requestId, body.wantUpdate === true);
+
+		case 'wispkit.requestSource':
+			return readSourceMessage(ctx, filePath);
+
+		case 'wispkit.renderXaml':
+			return renderXamlMessage(ctx, filePath, typeof body.text === 'string' ? body.text : '', requestId);
+
+		case 'wispkit.dirty':
+		case 'wispkit.setTheme':
+		case 'wispkit.setMermaidTheme':
+			return jsonResponse(200, { ok: true });
 
 		case 'wispkit.media.openExternal':
 			return openExternal(ctx, filePath);
@@ -267,9 +386,60 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 			return jsonResponse(200, { ok: false, message: `暂不支持的媒体操作：${action}` });
 		}
 
+		case 'wispkit.resolveLink': {
+			const href = typeof body.href === 'string' ? body.href : '';
+			const target = resolveDshLinkTarget(href, filePath, ctx.realRoot);
+			if (target.kind === 'external') {
+				return jsonResponse(200, { type: 'wispkit.linkResult', ok: true, kind: 'external', href: target.href });
+			}
+			if (target.kind === 'file' && target.path) {
+				try {
+					const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, normalizeFsPath(target.path));
+					const info = await ctx.runtime.fileSystem.stat(allowed);
+					return jsonResponse(200, { type: 'wispkit.linkResult', ok: true, kind: 'file', href: target.href, path: allowed, line: target.line, isDirectory: info.isDirectory });
+				} catch (error) {
+					return jsonResponse(200, { type: 'wispkit.linkResult', ok: false, kind: 'file', href: target.href, error: error instanceof Error ? error.message : String(error) });
+				}
+			}
+			return jsonResponse(200, { type: 'wispkit.linkResult', ok: false, kind: 'ignore', href });
+		}
+
 		case 'wispkit.openLink': {
 			const href = typeof body.href === 'string' ? body.href : '';
-			const target = resolveLinkTarget(href, filePath, ctx.realRoot);
+			const target = resolveDshLinkTarget(href, filePath, ctx.realRoot);
+			// Standalone Web host (including the Android WebView wrapper): a link
+			// click must stay in the app for workspace files instead of calling
+			// the desktop system opener. The bridge client receives `navigate`
+			// and performs a normal top-level navigation; external URLs are then
+			// handed to the browser/WebViewClient. DSH keeps its existing
+			// parent-window link handling path (non-empty basePath).
+			if (!basePathOf(ctx)) {
+				if (target.kind === 'external') {
+					return jsonResponse(200, { ok: true, navigate: target.href });
+				}
+				if (target.kind === 'file' && target.path) {
+					try {
+						const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, normalizeFsPath(target.path));
+						const query = new URLSearchParams({ path: allowed });
+						const lang = ctx.query.get('lang');
+						const theme = ctx.query.get('theme');
+						if (lang) query.set('lang', lang);
+						if (theme === 'light' || theme === 'dark') query.set('theme', theme);
+						// Keep the Android shell viewport/command policy after links
+						// (also used by the opaque HTML sandbox wrapper, which
+						// navigates straight to this server-provided URL).
+						if (ctx.query.get('android') === '1') query.set('android', '1');
+						return jsonResponse(200, {
+							ok: true,
+							navigate: `${basePathOf(ctx)}/view?${query.toString()}`,
+							path: allowed,
+						});
+					} catch (error) {
+						return jsonResponse(200, { ok: false, error: error instanceof Error ? error.message : String(error) });
+					}
+				}
+				return jsonResponse(200, { ok: false });
+			}
 			if (target.kind === 'external') {
 				return openExternal(ctx, target.href);
 			}
@@ -281,6 +451,9 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 
 		case 'wispkit.binary.openSystem':
 			return openExternal(ctx, filePath);
+
+		case 'wispkit.binary.openTarget':
+			return openLinkTargetMessage(ctx, filePath);
 
 		case 'wispkit.binary.save':
 			return saveShortcut(ctx, filePath, body);
@@ -310,6 +483,10 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 			// 独立 Web 禁用自定义工具执行：不读取任何配置、不启动任何进程。
 			return jsonResponse(200, { type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' });
 
+		case 'wispkit.subtree.command':
+		case 'wispkit.compare.command':
+			return handleTreeCommand(ctx, body);
+
 		case 'wispkit.subtree.fileAction':
 			return subtreeFileAction(ctx, body, state);
 
@@ -319,7 +496,7 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 			// 只在首次读取时确定该栏的根目录；展开子目录的 read 不得改写根，否则 up / refresh / 相对跳转都会以子目录为基准。
 			if (!state.compareRoots[pane]) {
 				try {
-					state.compareRoots[pane] = await resolveAllowedPath(ctx.runtime, ctx.realRoot, target);
+					state.compareRoots[pane] = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
 				} catch { /* compareLevel 会回报具体错误 */ }
 			}
 			return compareLevel(ctx, pane, target, requestId);
@@ -346,7 +523,7 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 			const pane = comparePane(body);
 			const root = state.compareRoots[pane] || ctx.realRoot;
 			const parent = ctx.runtime.pathOps.dirname(root);
-			if (!parent || parent === root || !isInside(ctx.realRoot, parent, ctx.runtime.pathOps)) {
+			if (!parent || parent === root || !ctx.roots.some((item) => isInside(item, parent, ctx.runtime.pathOps))) {
 				return compareStatus(pane, '已经在顶层文件夹。', 'info');
 			}
 			return compareSetRoot(ctx, state, pane, parent, requestId);
@@ -364,6 +541,13 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 		case 'wispkit.compare.open':
 			return openExternal(ctx, filePath);
 
+		case 'wispkit.compare.systemTerminal': {
+			const kind = typeof body.kind === 'string' ? body.kind : '';
+			const targets = readPaths(body);
+			const folder = targets[0] ?? ctx.realRoot;
+			return runSystemTerminal(ctx, kind, folder);
+		}
+
 		case 'wispkit.compare.copyPath':
 			return copyPathToClipboard(ctx, filePath);
 
@@ -372,15 +556,15 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 
 		case 'wispkit.graph3d.refresh': {
 			try {
-				const allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, filePath);
+				const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
 				const { extractElementsForSource, graphSourceKind, attachNodeImages } = await import('../../../../application/graph3d/index.js');
 				const text = await ctx.runtime.fileSystem.readText(allowed);
 				const kind = graphSourceKind(allowed);
 				const elements = kind ? await attachNodeImages(extractElementsForSource(kind, text), {
 					baseDir: ctx.runtime.pathOps.dirname(allowed),
 					pathOps: ctx.runtime.pathOps,
-					async stat(fsPath) { try { const p = await resolveAllowedPath(ctx.runtime, ctx.realRoot, fsPath); const s = await ctx.runtime.fileSystem.stat(p); return { size: s.size }; } catch { return undefined; } },
-					async read(fsPath) { try { const p = await resolveAllowedPath(ctx.runtime, ctx.realRoot, fsPath); return await ctx.runtime.fileSystem.readFile(p); } catch { return undefined; } },
+					async stat(fsPath) { try { const p = await resolveAllowedPath(ctx.runtime, ctx.roots, fsPath); const s = await ctx.runtime.fileSystem.stat(p); return { size: s.size }; } catch { return undefined; } },
+					async read(fsPath) { try { const p = await resolveAllowedPath(ctx.runtime, ctx.roots, fsPath); return await ctx.runtime.fileSystem.readFile(p); } catch { return undefined; } },
 				}) : [];
 				return jsonResponse(200, { type: 'wispkit.graph3d.elements', elements });
 			} catch (error) {
@@ -400,9 +584,12 @@ async function saveShortcut(ctx: HttpContext, filePath: string, body: Record<str
 	}
 	let allowed: string;
 	try {
-		allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, filePath);
+		allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, filePath);
 	} catch (error) {
 		return jsonResponse(200, { type: 'wispkit.binary.status', text: error instanceof Error ? error.message : String(error), level: 'error' });
+	}
+	if (isReservedWispkitPath(allowed, ctx.roots, ctx.runtime.pathOps)) {
+		return jsonResponse(200, { type: 'wispkit.binary.status', text: '不能写入 .wispkit/.WispkitView 保留目录', level: 'error' });
 	}
 
 	const rawFields = (body.fields && typeof body.fields === 'object' ? body.fields : {}) as Record<string, unknown>;
@@ -439,7 +626,7 @@ async function saveShortcut(ctx: HttpContext, filePath: string, body: Record<str
 async function runSystemTerminal(ctx: HttpContext, kind: string, folder: string): Promise<HttpResponse> {
 	let allowed: string;
 	try {
-		allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, folder);
+		allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, folder);
 	} catch (error) {
 		return jsonResponse(200, { type: 'wispkit.subtree.status', message: error instanceof Error ? error.message : String(error), kind: 'error' });
 	}
@@ -448,13 +635,49 @@ async function runSystemTerminal(ctx: HttpContext, kind: string, folder: string)
 	if (!option) {
 		return jsonResponse(200, { type: 'wispkit.subtree.status', message: '当前平台不支持系统终端', kind: 'error' });
 	}
-	const launches = planSystemTerminal(option.kind, allowed, ctx.config.platform);
-	const launch = launches[0];
-	if (!launch) {
-		return jsonResponse(200, { type: 'wispkit.subtree.status', message: '无法生成终端启动计划', kind: 'error' });
+	if (!ctx.runtime.systemTerminal || typeof ctx.runtime.systemTerminal.launch !== 'function') {
+		return jsonResponse(200, { type: 'wispkit.subtree.status', message: '当前环境不支持系统终端', kind: 'error' });
 	}
-	const result = await ctx.runtime.processRunner.exec(launch.command, launch.args, { timeoutMs: 15_000 });
-	return jsonResponse(200, { type: 'wispkit.subtree.status', message: result.ok ? '已在系统终端打开' : `打开系统终端失败：${result.error ?? result.stderr}` });
+	const outcome = await ctx.runtime.systemTerminal.launch(option.kind as SystemTerminalKind, allowed);
+	return jsonResponse(200, {
+		type: 'wispkit.subtree.status',
+		message: outcome.ok ? '已在系统终端打开' : (outcome.message || '打开系统终端失败'),
+		kind: outcome.ok ? 'ok' : 'error',
+	});
+}
+
+/** 树右键操作（复制路径等 builtin 命令）。 */
+async function handleTreeCommand(ctx: HttpContext, body: Record<string, unknown>): Promise<HttpResponse> {
+	const command = typeof body.command === 'string' ? body.command : '';
+	const target = readPaths(body)[0];
+	if (!target) {
+		return jsonResponse(200, { type: 'wispkit.subtree.status', message: '请先选中一个条目。', kind: 'error' });
+	}
+	try {
+		const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
+		if (command === 'copyFilePath') {
+			await ctx.runtime.clipboard.writeText(allowed);
+			return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已复制绝对路径' });
+		}
+		if (command === 'copyRelativeFilePath') {
+			const relative = ctx.runtime.pathOps.relative(ctx.realRoot, allowed).replace(/\\/g, '/');
+			await ctx.runtime.clipboard.writeText(relative);
+			return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已复制相对路径' });
+		}
+		return jsonResponse(200, { type: 'wispkit.subtree.status', message: `未知命令：${command}`, kind: 'error' });
+	} catch (error) {
+		return jsonResponse(200, { type: 'wispkit.subtree.status', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+	}
+}
+
+/** 新建/粘贴/moveTo 的目标目录：选中项是文件时落到它的父目录。 */
+async function resolveTargetDirectory(ctx: HttpContext, raw: string): Promise<string> {
+	const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, raw);
+	if (isReservedWispkitPath(allowed, ctx.roots, ctx.runtime.pathOps)) {
+		return allowed;
+	}
+	const info = await ctx.runtime.fileSystem.stat(allowed);
+	return info.isDirectory ? allowed : ctx.runtime.pathOps.dirname(allowed);
 }
 
 async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>, state: MessageState): Promise<HttpResponse> {
@@ -466,7 +689,11 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 			case 'wispkit.subtree.copy': {
 				const allowed: string[] = [];
 				for (const target of targets) {
-					allowed.push(await resolveAllowedPath(ctx.runtime, ctx.realRoot, target));
+					const source = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
+					if (isReservedWispkitPath(source, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+					}
+					allowed.push(source);
 				}
 				state.clipboard = { op: action === 'wispkit.subtree.cut' ? 'cut' : 'copy', paths: allowed };
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已复制/剪切' });
@@ -480,13 +707,16 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 				if (!targetDir) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '没有目标目录', kind: 'error' });
 				}
-				const dir = await resolveAllowedPath(ctx.runtime, ctx.realRoot, targetDir);
+				const dir = await resolveTargetDirectory(ctx, targetDir);
 				for (const source of clip.paths) {
-					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.realRoot, source);
+					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.roots, source);
+					if (isReservedWispkitPath(allowedSource, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+					}
 					const name = ctx.runtime.pathOps.basename(allowedSource);
 					const destination = ctx.runtime.pathOps.join(dir, name);
-					if (isReservedWispkitPath(destination, ctx.realRoot, ctx.runtime.pathOps)) {
-						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+					if (isReservedWispkitPath(destination, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 					}
 					await assertNotSymlink(destination);
 					await ctx.runtime.fileSystem.copy(allowedSource, destination);
@@ -509,33 +739,43 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 				if (problem) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: problem, kind: 'error' });
 				}
-				const source = await resolveAllowedPath(ctx.runtime, ctx.realRoot, target);
+				const source = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
+				if (isReservedWispkitPath(source, ctx.roots, ctx.runtime.pathOps)) {
+					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+				}
 				const destination = ctx.runtime.pathOps.join(ctx.runtime.pathOps.dirname(source), newName);
-				if (isReservedWispkitPath(destination, ctx.realRoot, ctx.runtime.pathOps)) {
-					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+				if (isReservedWispkitPath(destination, ctx.roots, ctx.runtime.pathOps)) {
+					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 				}
 				await assertNotSymlink(destination);
 				await ctx.runtime.fileSystem.rename(source, destination);
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已重命名' });
 			}
 			case 'wispkit.subtree.delete': {
+				const allowedTargets: string[] = [];
 				for (const target of targets) {
-					const allowed = await resolveAllowedPath(ctx.runtime, ctx.realRoot, target);
+					const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, target);
+					if (isReservedWispkitPath(allowed, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+					}
+					allowedTargets.push(allowed);
+				}
+				for (const allowed of allowedTargets) {
 					await ctx.runtime.fileSystem.delete(allowed, true);
 				}
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已删除' });
 			}
 			case 'wispkit.subtree.newFile': {
 				const dir = targets[0] ?? ctx.realRoot;
-				const resolvedDir = await resolveAllowedPath(ctx.runtime, ctx.realRoot, dir);
+				const resolvedDir = await resolveTargetDirectory(ctx, dir);
 				const name = typeof body.name === 'string' && body.name ? body.name : `新建文件-${Date.now()}.txt`;
 				const problem = validateEntryName(name);
 				if (problem) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: problem, kind: 'error' });
 				}
 				const target = ctx.runtime.pathOps.join(resolvedDir, name);
-				if (isReservedWispkitPath(target, ctx.realRoot, ctx.runtime.pathOps)) {
-					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+				if (isReservedWispkitPath(target, ctx.roots, ctx.runtime.pathOps)) {
+					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 				}
 				await assertCreatable(target);
 				await ctx.runtime.fileSystem.writeFile(target, new Uint8Array());
@@ -543,15 +783,15 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 			}
 			case 'wispkit.subtree.newFolder': {
 				const dir = targets[0] ?? ctx.realRoot;
-				const resolvedDir = await resolveAllowedPath(ctx.runtime, ctx.realRoot, dir);
+				const resolvedDir = await resolveTargetDirectory(ctx, dir);
 				const name = typeof body.name === 'string' && body.name ? body.name : `新建文件夹-${Date.now()}`;
 				const problem = validateEntryName(name);
 				if (problem) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: problem, kind: 'error' });
 				}
 				const target = ctx.runtime.pathOps.join(resolvedDir, name);
-				if (isReservedWispkitPath(target, ctx.realRoot, ctx.runtime.pathOps)) {
-					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+				if (isReservedWispkitPath(target, ctx.roots, ctx.runtime.pathOps)) {
+					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 				}
 				await assertCreatable(target);
 				await ctx.runtime.fileSystem.createDirectory(target);
@@ -562,20 +802,27 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 				if (!destinationDir) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '缺少目标目录', kind: 'error' });
 				}
-				const dir = await resolveAllowedPath(ctx.runtime, ctx.realRoot, destinationDir);
+				const dir = await resolveTargetDirectory(ctx, destinationDir);
+				const moves: Array<{ source: string; destination: string }> = [];
 				for (const source of targets) {
-					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.realRoot, source);
+					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.roots, source);
+					if (isReservedWispkitPath(allowedSource, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+					}
 					const name = ctx.runtime.pathOps.basename(allowedSource);
 					const destination = ctx.runtime.pathOps.join(dir, name);
-					if (isReservedWispkitPath(destination, ctx.realRoot, ctx.runtime.pathOps)) {
-						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+					if (isReservedWispkitPath(destination, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 					}
-					await assertNotSymlink(destination);
+					moves.push({ source: allowedSource, destination });
+				}
+				for (const move of moves) {
+					await assertNotSymlink(move.destination);
 					try {
-						await ctx.runtime.fileSystem.rename(allowedSource, destination);
+						await ctx.runtime.fileSystem.rename(move.source, move.destination);
 					} catch {
-						await ctx.runtime.fileSystem.copy(allowedSource, destination);
-						await ctx.runtime.fileSystem.delete(allowedSource, true);
+						await ctx.runtime.fileSystem.copy(move.source, move.destination);
+						await ctx.runtime.fileSystem.delete(move.source, true);
 					}
 				}
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已移动' });
@@ -586,24 +833,31 @@ async function subtreeFileAction(ctx: HttpContext, body: Record<string, unknown>
 				if (!targetDir) {
 					return jsonResponse(200, { type: 'wispkit.subtree.status', message: '没有目标目录', kind: 'error' });
 				}
-				const dir = await resolveAllowedPath(ctx.runtime, ctx.realRoot, targetDir);
+				const dir = await resolveAllowedPath(ctx.runtime, ctx.roots, targetDir);
+				const copies: Array<{ source: string; destination: string }> = [];
 				for (const source of sources) {
-					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.realRoot, source);
+					const allowedSource = await resolveAllowedPath(ctx.runtime, ctx.roots, source);
+					if (isReservedWispkitPath(allowedSource, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能操作 .wispkit/.WispkitView 保留目录', kind: 'error' });
+					}
 					const name = ctx.runtime.pathOps.basename(allowedSource);
 					const destination = ctx.runtime.pathOps.join(dir, name);
-					if (isReservedWispkitPath(destination, ctx.realRoot, ctx.runtime.pathOps)) {
-						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit 保留目录', kind: 'error' });
+					if (isReservedWispkitPath(destination, ctx.roots, ctx.runtime.pathOps)) {
+						return jsonResponse(200, { type: 'wispkit.subtree.status', message: '不能写入 .wispkit/.WispkitView 保留目录', kind: 'error' });
 					}
-					await assertNotSymlink(destination);
-					await ctx.runtime.fileSystem.copy(allowedSource, destination);
+					copies.push({ source: allowedSource, destination });
+				}
+				for (const copy of copies) {
+					await assertNotSymlink(copy.destination);
+					await ctx.runtime.fileSystem.copy(copy.source, copy.destination);
 				}
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已复制到目标' });
 			}
 			case 'wispkit.subtree.openDefault':
 			case 'wispkit.subtree.openInSystemExplorer':
 				if (targets[0]) {
-					await resolveAllowedPath(ctx.runtime, ctx.realRoot, targets[0]);
-					await ctx.runtime.systemOpener.openPath(targets[0]);
+					const allowed = await resolveAllowedPath(ctx.runtime, ctx.roots, targets[0]);
+					await ctx.runtime.systemOpener.openPath(allowed);
 				}
 				return jsonResponse(200, { type: 'wispkit.subtree.status', message: '已打开' });
 			default:

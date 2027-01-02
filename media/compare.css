@@ -290,3 +290,91 @@ body.is-wispkit-pointer-drag.is-move-drag * {
 .wispkit-compare-splitter.is-dragging {
 	background: var(--vscode-focusBorder, #007fd4);
 }
+
+/* ---------------------------------------------------------------- 窄屏（≤820px） */
+/*
+ * 两栏上下堆叠：每栏 min-height 42vh（内容多时封顶 72vh，树在栏内滚动），
+ * 主区域纵向滚动；隐藏 splitter。路径栏换行、输入框伸展、按钮 40px。
+ * 桌面 >820px 保持左右并排与拖拽行为不变。
+ */
+@media (max-width: 820px) {
+	.wispkit-compare-shell {
+		height: 100vh;
+		height: 100dvh;
+		overflow: hidden;
+	}
+
+	.wispkit-compare-main {
+		flex-direction: column;
+		overflow-y: auto;
+		overflow-x: hidden;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior: contain;
+	}
+
+	.wispkit-compare-splitter {
+		display: none !important;
+	}
+
+	.wispkit-compare-pane,
+	#wispkit-compare-pane-left,
+	#wispkit-compare-pane-right {
+		flex: 1 0 auto !important;
+		width: 100%;
+		min-width: 0;
+		min-height: 42vh;
+		max-height: 72vh;
+	}
+
+	.wispkit-compare-pane + .wispkit-compare-pane {
+		border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+	}
+
+	.wispkit-compare-pathbar {
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 4px;
+		padding: 6px 8px;
+	}
+
+	.wispkit-compare-btn {
+		min-width: 40px;
+		height: 40px;
+		min-height: 40px;
+		padding: 4px 9px;
+		border-radius: 5px;
+	}
+
+	.wispkit-compare-input {
+		flex: 1 1 130px;
+		height: 40px;
+		min-width: 0;
+		padding: 6px 8px;
+		border-radius: 4px;
+		font-size: 16px; /* 避免移动浏览器聚焦输入框时自动放大页面 */
+	}
+
+	.wispkit-compare-tree {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow: auto;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior: contain;
+	}
+
+	.wispkit-compare-locations {
+		left: 4px;
+		right: 4px;
+		max-height: 50vh;
+	}
+
+	.wispkit-compare-location {
+		min-height: 40px;
+		padding: 8px 12px;
+	}
+
+	.wispkit-compare-pane-status {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
  * 构建 wispkit-dsh 发布包到 out/dsh-plugin（唯一出口，可重复清理重建）：
- *   ① out/dsh-plugin/host/pure.js —— 从 out/node 的 Wispkit 纯逻辑打包；
- *   ② out/dsh-plugin/host/graph3d.js + index.js —— 复制 src/adapters/inbound/dsh 源码；
- *   ③ out/dsh-plugin/media/graph3d.{js,css} —— 复制 out/web 的浏览器产物；
- *   ④ out/dsh-plugin/demo/* —— 复制默认只读演示夹具（demo.md / demo.mmd）；
+ *   ① out/dsh-plugin/host/pure.js —— 从 out/node 的 Wispkit 纯逻辑打包（自检用）；
+ *   ② out/dsh-plugin/host/core.js + index.js —— DSH Host 路由核心（复用 standalone HTTP 路由）与入口；
+ *   ③ out/dsh-plugin/media/* —— 复制 out/web 的全部浏览器产物；
+ *   004 out/dsh-plugin/demo/* —— 复制默认只读演示夹具（demo.md / demo.mmd）；
  *   ⑤ out/dsh-plugin/client.js —— 把客户端源码包进 window.__ModuleLoader__.load；
  *   ⑥ 复制包清单、Cordis 补丁与 README，形成可直接 npm pack 的目录。
  * 复用 Wispkit 根 node_modules 的 esbuild，不要求为发布包单独 npm install。
  */
 import { createRequire } from 'node:module'
-import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync, rmSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -45,23 +45,46 @@ await build({
   logLevel: 'warning',
 })
 
-// ② Host 源码
+// ② Host 源码：core.js 从 out/node 打包（复用 standalone HTTP 路由/页面/消息桥），index.js 为入口
+const hostEntry = join(wispkitRoot, 'out', 'node', 'adapters', 'inbound', 'dsh', 'host', 'main.js')
+if (!existsSync(hostEntry)) {
+  console.error(`build: 缺少编译产物 ${hostEntry}，请先在 Wispkit 根运行 npm run compile`)
+  process.exit(1)
+}
+await build({
+  entryPoints: [hostEntry],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node18',
+  outfile: join(outRoot, 'host', 'core.js'),
+  logLevel: 'warning',
+})
 copyFileSync(join(sourceRoot, 'index.js'), join(outRoot, 'index.js'))
-copyFileSync(join(sourceRoot, 'host', 'graph3d.js'), join(outRoot, 'host', 'graph3d.js'))
 
-// ③ 浏览器媒体产物
-for (const name of ['graph3d.js', 'graph3d.css']) {
-  const source = join(wispkitRoot, 'out', 'web', name)
-  if (!existsSync(source)) {
-    console.error(`build: 缺少源产物 ${source}，请先在 Wispkit 根运行 npm run compile`)
-    process.exit(1)
-  }
-  copyFileSync(source, join(outRoot, 'media', name))
+// ③ 浏览器媒体产物（全部 out/web 页面资源）
+const webRoot = join(wispkitRoot, 'out', 'web')
+if (!existsSync(webRoot)) {
+  console.error(`build: 缺少源产物 ${webRoot}，请先在 Wispkit 根运行 npm run compile`)
+  process.exit(1)
+}
+for (const name of readdirSync(webRoot)) {
+  copyFileSync(join(webRoot, name), join(outRoot, 'media', name))
 }
 
 // ④ 默认演示夹具
 for (const name of ['demo.md', 'demo.mmd']) {
   copyFileSync(join(wispkitRoot, 'tests', 'dsh', 'fixtures', name), join(outRoot, 'demo', name))
+}
+
+// ④b XAML 渲染器（Windows 可选组件；存在时随插件分发，找不到时页面按源码降级）
+const xamlRendererRoot = join(wispkitRoot, 'tools', 'xaml-render', 'bin', 'Release', 'net10.0-windows')
+if (existsSync(join(xamlRendererRoot, 'XamlRender.exe'))) {
+  mkdirSync(join(outRoot, 'xaml-render'), { recursive: true })
+  for (const name of readdirSync(xamlRendererRoot)) {
+    if (name.endsWith('.pdb')) continue
+    copyFileSync(join(xamlRendererRoot, name), join(outRoot, 'xaml-render', name))
+  }
 }
 
 // ⑤ client.js

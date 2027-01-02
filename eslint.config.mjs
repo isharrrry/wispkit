@@ -190,4 +190,17 @@ export default tseslint.config(
 			'@typescript-eslint/no-unused-vars': 'off',
 		},
 	},
+	{
+		// 手写浏览器脚本（shell / 面板）里的 `catch (_error)` 与 `_` 前缀占位参数沿用 TS 侧约定；
+		// 真正未使用的局部变量仍按 error 处理。
+		files: ['media/**/*.js'],
+		ignores: ['media/compare.js'],
+		rules: {
+			'@typescript-eslint/no-unused-vars': ['error', {
+				argsIgnorePattern: '^_',
+				varsIgnorePattern: '^_',
+				caughtErrors: 'none',
+			}],
+		},
+	},
 );

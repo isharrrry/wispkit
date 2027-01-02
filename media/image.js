@@ -57,6 +57,8 @@ const panZoom = createPanZoom(viewport, image, {
 	wheelZoom: () => config.wheelZoom !== false,
 	scaleMode: isVector ? 'box' : 'transform',
 	size: isVector ? vectorSize : undefined,
+	// 双指 pinch / 单指拖动 / fit 也都会触发 apply → 提示条百分比不再只在滚轮时更新。
+	onChange: () => updateHint(),
 });
 
 const buttonName = t({ left: '左键', middle: '中键', right: '右键' }[config.dragButton ?? 'right']);

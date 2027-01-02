@@ -28,6 +28,8 @@ function makeIcon(doc, name) {
 
 export function createContextMenu(options = {}) {
 	const doc = options.document ?? (typeof document !== 'undefined' ? document : null);
+	/** 菜单关闭回调（子树浏览用它把「操作」按钮的 aria-expanded 同步回 false）。 */
+	const onClose = typeof options.onClose === 'function' ? options.onClose : null;
 	let menu = null;
 	let submenu = null;
 	/** 当前子菜单属于哪个条目 —— 同一个条目重复 hover 时只取消待关闭，不重建 DOM。 */
@@ -64,6 +66,7 @@ export function createContextMenu(options = {}) {
 		if (menu) {
 			menu.remove();
 			menu = null;
+			onClose?.();
 			return true;
 		}
 		return false;
@@ -126,23 +129,41 @@ export function createContextMenu(options = {}) {
 				arrow.textContent = '▸';
 				button.appendChild(arrow);
 			}
-			if (item.disabled === true) {
+			/*
+			 * 不可用项两种形态：
+			 * - 普通 disabled：原生 disabled（不可聚焦、不可点），保持旧行为；
+			 * - 带 explain 的 disabled：视觉仍淡（is-disabled）+ aria-disabled，但不加原生
+			 *   disabled —— 要让它可点/可键盘触发，点击时解释「为什么不能用」而不是执行命令。
+			 */
+			const disabled = item.disabled === true;
+			const explain = typeof item.explain === 'function' ? item.explain : null;
+			if (disabled && !explain) {
 				button.disabled = true;
+				button.classList.add('is-disabled');
+			} else if (disabled) {
+				button.setAttribute('aria-disabled', 'true');
 				button.classList.add('is-disabled');
 			}
 			button.addEventListener('click', event => {
+				if (disabled) {
+					event.preventDefault();
+					event.stopPropagation();
+					if (explain) {
+						close();
+						explain();
+					}
+					return;
+				}
 				if (children) {
 					// 有子项的条目不执行自身动作，只展开二级菜单
 					event.stopPropagation();
-					if (button.disabled !== true) {
-						openSubmenu(button, children);
-					}
+					openSubmenu(button, children);
 					return;
 				}
 				close();
 				item.run?.();
 			});
-			if (children && item.disabled !== true) {
+			if (children && !disabled) {
 				button.addEventListener('pointerenter', () => {
 					// 指针可能是从子菜单滑回来的：先取消待关闭，再确保子菜单在位
 					cancelSubmenuClose();
@@ -287,7 +308,7 @@ export function createContextMenu(options = {}) {
 		},
 		get disabledLabels() {
 			return menu
-				? Array.from(menu.querySelectorAll('.wispkit-menu-item:disabled'))
+				? Array.from(menu.querySelectorAll('.wispkit-menu-item:disabled, .wispkit-menu-item[aria-disabled="true"]'))
 					.map(item => item.querySelector('.wispkit-menu-label')?.textContent ?? item.textContent)
 				: [];
 		},

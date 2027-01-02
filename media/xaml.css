@@ -344,6 +344,8 @@ body {
 	justify-content: center;
 	overflow: hidden;
 	cursor: grab;
+	touch-action: none;
+	overscroll-behavior: contain;
 }
 
 .wispkit-xaml-viewport[hidden] {
@@ -458,6 +460,8 @@ body {
 	position: relative;
 	overflow: hidden;
 	cursor: grab;
+	touch-action: none;
+	overscroll-behavior: contain;
 }
 
 .wispkit-xaml-lightbox-body.wispkit-dragging {
@@ -477,4 +481,122 @@ body {
 
 body.wispkit-lightbox-open {
 	overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- 窄屏（手机） */
+/*
+ * 390px 下桌面工具栏（四个动作 + 三态布局 + 状态）会被挤成逐字竖排；
+ * 窄屏改为：动作按钮收成 40px 图标、布局按钮保留文字并换行、状态独占一行；
+ * 源码 / 渲染区由左右并排改为上下堆叠，避免 460px 源码栏把预览挤没。
+ */
+@media (max-width: 720px) {
+	.wispkit-xaml-toolbar {
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 4px;
+		padding: 4px 6px;
+	}
+
+	.wispkit-xaml-toolbar-spacer,
+	.wispkit-xaml-toolbar-separator {
+		display: none;
+	}
+
+	.wispkit-xaml-btn {
+		min-height: 40px;
+		padding: 6px 9px;
+		border-radius: 5px;
+	}
+
+	.wispkit-xaml-btn-icon {
+		width: 16px;
+		height: 16px;
+	}
+
+	#wispkit-xaml-save,
+	#wispkit-xaml-rerender,
+	#wispkit-xaml-lightbox-button,
+	#wispkit-xaml-fit {
+		min-width: 40px;
+		justify-content: center;
+		padding: 6px 8px;
+	}
+
+	#wispkit-xaml-save .wispkit-xaml-btn-label,
+	#wispkit-xaml-rerender .wispkit-xaml-btn-label,
+	#wispkit-xaml-lightbox-button .wispkit-xaml-btn-label,
+	#wispkit-xaml-fit .wispkit-xaml-btn-label {
+		display: none;
+	}
+
+	.wispkit-xaml-layout-group {
+		gap: 2px;
+	}
+
+	.wispkit-xaml-layout-group .wispkit-xaml-btn {
+		padding: 6px 8px;
+	}
+
+	.wispkit-xaml-status {
+		flex: 1 1 100%;
+		order: 20;
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+		overflow-wrap: anywhere;
+		font-size: 11px;
+		line-height: 1.45;
+		opacity: 0.8;
+	}
+
+	.wispkit-xaml-dirty {
+		order: 19;
+		font-size: 12px;
+	}
+
+	.wispkit-xaml-layout {
+		flex-direction: column;
+		overflow-y: auto;
+	}
+
+	.wispkit-xaml-code-pane {
+		flex: 1 1 0 !important;
+		width: auto !important;
+		min-height: 0;
+		border-right: 0;
+		border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+	}
+
+	.wispkit-xaml-splitter {
+		display: none !important;
+	}
+
+	.wispkit-xaml-preview-pane {
+		flex: 1 1 0;
+		min-height: 0;
+	}
+
+	.wispkit-xaml-error {
+		justify-content: flex-start;
+		padding: 16px 14px;
+	}
+
+	.wispkit-xaml-error-title {
+		font-size: 1.05em;
+	}
+
+	.wispkit-xaml-error-message {
+		max-height: none;
+		width: 100%;
+		margin-bottom: 12px;
+		font-size: 12px;
+	}
+
+	.wispkit-xaml-error-hint {
+		font-size: 12px;
+	}
+
+	.wispkit-xaml-lightbox-bar {
+		flex-wrap: wrap;
+	}
 }
