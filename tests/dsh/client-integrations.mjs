@@ -27,6 +27,8 @@ export function checkClientIntegrations(bundle) {
 	plugin.apply({ ideCode, effect(fn) { cleanup.push(fn()) } })
 	const docs = [...records.get('EditableDocument').values()]
 	assert.equal(docs.length, 13)
+	assert.equal(records.get('Tool').get('wispkit.convert').keepAlive, true)
+	for (const view of ['treemd', 'drawcode', 'flowscope', 'markdown']) assert.equal(records.get('EditableDocument').get(`wispkit.${view}`).keepAlive, true)
 	for (const [view, names] of Object.entries({
 		treemd: ['a.TREE.MD'], markdown: ['a.md', 'a.tree.markdown'],
 		drawcode: ['x.dll', 'x.SO', 'x.out', 'x.a', 'x.o'],

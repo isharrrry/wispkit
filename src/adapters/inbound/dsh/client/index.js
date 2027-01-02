@@ -73,7 +73,7 @@ const STYLE = {
 
 const FORMATS = [
   { id: 'wispkit.treemd', view: 'treemd', label: 'Wispkit TreeMD', re: /\.tree\.md$/i, priority: 120, keepAlive: true },
-  { id: 'wispkit.drawcode', view: 'drawcode', label: 'Wispkit Drawcode', re: /\.(dll|so|out|a|o)$/i },
+  { id: 'wispkit.drawcode', view: 'drawcode', label: 'Wispkit Drawcode', re: /\.(dll|so|out|a|o)$/i, keepAlive: true },
   { id: 'wispkit.flowscope', view: 'flowscope', label: 'Wispkit FlowScope', re: /\.(csv|tsv|parquet|mat|mf4)$/i, keepAlive: true },
   { id: 'wispkit.markdown', view: 'markdown', label: 'Wispkit Markdown', re: /\.(md|markdown)$/i, keepAlive: true },
   { id: 'wispkit.mermaid', view: 'mermaid', label: 'Wispkit Mermaid（图形浏览）', re: /\.(mmd|mermaid)$/i },
@@ -96,12 +96,14 @@ function integrationText(key) {
     hint: ['请右键单个文档、源码或目录，选择「转换与生成…」。', 'Right-click a document, source file or folder and select “Convert or generate…”.', 'Haz clic derecho en un documento, archivo fuente o carpeta y elige «Convertir o generar…».'],
     markdown: ['用 Markdown 预览', 'Preview as Markdown', 'Vista previa de Markdown'],
     save: ['编辑器还未就绪，无法保存。', 'Editor not ready. Could not save.', 'El editor aún no está listo. No se pudo guardar.'],
+    busy: ['当前转换仍在进行，未切换目标。请完成或取消后重试。', 'Conversion in progress. Finish or cancel it before choosing another target.', 'Conversión en curso. Finalízala o cancélala antes de elegir otro destino.'],
   }
   return labels[key][dshLocale === 'en' ? 1 : dshLocale === 'es' ? 2 : 0]
 }
 
+let conversionRequest = 0
 function openConversion(api, root, path) {
-  if (path) api?.openTool?.('wispkit.convert', { root: root || '', path: toAbs(root, path) })
+  if (path) api?.openTool?.('wispkit.convert', { root: root || '', path: toAbs(root, path), requestId: ++conversionRequest })
 }
 
 function refreshGeneratedFiles() {
@@ -278,8 +280,10 @@ function themeNameOf(theme) {
   try { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' } catch (e) { return 'light' }
 }
 function viewSrc(root, view, path, themeName, lang) {
-  const mermaidTheme = getWispkitSettings().mermaidTheme || 'vscode'
-  return `${BASE}/view?view=${enc(view)}&path=${enc(path)}&root=${enc(root || '')}&theme=${enc(themeName || 'light')}&lang=${enc(lang || dshLocale)}&mermaidTheme=${enc(mermaidTheme)}`
+  const target = `${BASE}/view?view=${enc(view)}&path=${enc(path)}&root=${enc(root || '')}`
+  // 分析和转换由重定向生成独立会话。设置变化不能重开会话、丢失选区或中断转换。
+  if (['treemd', 'drawcode', 'flowscope', 'convert'].includes(view)) return target
+  return `${target}&theme=${enc(themeName || 'light')}&lang=${enc(lang || dshLocale)}`
 }
 
 /** 解析并打开 Wispkit 页面里的链接：默认交给 DSH IDE 内部打开，关闭设置后交系统默认程序。 */
@@ -391,19 +395,24 @@ function WispkitDocFrame(props) {
     setFrameLocale(locale)
     setFrameTheme(themeName)
   }, [root, path])
-  const src = viewSrc(root, kind, abs, frameTheme, frameLocale)
+  // Markdown 接受主题广播，语言使用打开时的值；切换偏好不重建正在编辑的文档。
+  const initial = useRef({ themeName, locale })
+  const src = kind === 'markdown'
+    ? viewSrc(root, kind, abs, initial.current.themeName, initial.current.locale)
+    : viewSrc(root, kind, abs, frameTheme, frameLocale)
   useEffect(() => {
     if (kind !== 'markdown') return undefined
     const frame = frameRef.current
     if (!frame) return undefined
     const mermaidTheme = wispkitSettings.mermaidTheme || 'vscode'
     const send = () => {
-      try { frame.contentWindow && frame.contentWindow.postMessage({ type: 'wispkit.mermaidTheme', theme: mermaidTheme }, '*') } catch (e) { /* ignore */ }
+      frame.contentWindow?.postMessage({ type: 'wispkit.theme', mode: themeName }, location.origin)
+      frame.contentWindow?.postMessage({ type: 'wispkit.mermaidTheme', theme: mermaidTheme }, location.origin)
     }
     send()
     frame.addEventListener('load', send)
     return () => frame.removeEventListener('load', send)
-  }, [kind, wispkitSettings.mermaidTheme])
+  }, [kind, themeName, wispkitSettings.mermaidTheme])
   useEffect(() => {
     const ctrl = {
       save: async () => {
@@ -509,7 +518,7 @@ function openToolPath(root, target, isDirectory) {
   }
 }
 
-function FrameTool(props, view) {
+function FrameTool(props, view, externalRef) {
   const root = typeof props.root === 'string' ? props.root : ''
   const rawPath = typeof props.path === 'string' && props.path
     ? props.path
@@ -517,7 +526,8 @@ function FrameTool(props, view) {
   const abs = toAbs(root, rawPath)
   const themeName = themeNameOf(props.theme)
   const locale = useWispkitLocale()
-  const frameRef = useRef(null)
+  const localRef = useRef(null)
+  const frameRef = externalRef || localRef
   useEffect(() => {
     const onMessage = event => {
       const frame = frameRef.current
@@ -550,7 +560,25 @@ function FrameTool(props, view) {
 function Graph3dTool(props) { return FrameTool(props, 'graph3d') }
 function SubtreeTool(props) { return FrameTool(props, 'subtree') }
 function CompareTool(props) { return FrameTool(props, 'compare') }
-function ConvertTool(props) { return FrameTool(props, 'convert') }
+function ConvertTool(props) {
+  const frameRef = useRef(null)
+  const [target, setTarget] = useState({ path: props.path, root: props.root })
+  const [blocked, setBlocked] = useState(false)
+  useWispkitLocale()
+  useEffect(() => {
+    if (target.path === props.path && target.root === props.root) { setBlocked(false); return }
+    if (frameRef.current?.contentWindow?.__wispkitBusy) {
+      setBlocked(true)
+      return
+    }
+    setBlocked(false)
+    setTarget({ path: props.path, root: props.root })
+  }, [props.path, props.root, props.requestId, target])
+  const tool = FrameTool({ ...props, ...target }, 'convert', frameRef)
+  return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } },
+    blocked ? h('div', { role: 'status', style: { padding: 8 } }, integrationText('busy')) : null,
+    h('div', { style: { flex: 1, minHeight: 0 } }, tool))
+}
 
 /* ── 侧栏面板：自定义资源管理 + 存储器 ───────────────────────────────── */
 function Modal(props) {
@@ -1353,7 +1381,7 @@ function buildPlugin() {
       ctx.effect(() => api.registerTool({ id: 'wispkit.graph3d', title: 'Wispkit 3D 图', icon: 'layout', description: 'Markdown / Mermaid 的 3D 图浏览', render: Graph3dTool }))
       ctx.effect(() => api.registerTool({ id: 'wispkit.subtree', title: 'Wispkit 子树', icon: 'files', description: '目录树与文件操作', render: SubtreeTool }))
       ctx.effect(() => api.registerTool({ id: 'wispkit.compare', title: 'Wispkit 对比', icon: 'layout', description: '双栏目录对比', render: CompareTool }))
-      ctx.effect(() => api.registerTool({ id: 'wispkit.convert', title: `Wispkit ${integrationText('convert')}`, icon: 'files', description: integrationText('hint'), render: ConvertTool }))
+      ctx.effect(() => api.registerTool({ id: 'wispkit.convert', title: `Wispkit ${integrationText('convert')}`, icon: 'files', description: integrationText('hint'), keepAlive: true, render: ConvertTool }))
 
       ctx.effect(() => api.registerSidebarPanel({
         id: 'wispkit.panel',
