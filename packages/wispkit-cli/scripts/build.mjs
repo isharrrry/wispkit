@@ -31,6 +31,7 @@ if (!bundleText.startsWith('#!')) {
 }
 copyFileSync(sourceBundle, join(outRoot, 'wispkit.cjs'))
 cpSync(sourceWeb, join(outRoot, 'web'), { recursive: true })
+cpSync(join(repoRoot, 'out', 'integrations'), join(outRoot, 'integrations'), { recursive: true })
 copyFileSync(join(packageRoot, 'package.json'), join(outRoot, 'package.json'))
 copyFileSync(join(packageRoot, 'README.md'), join(outRoot, 'README.md'))
 

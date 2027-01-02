@@ -51,6 +51,10 @@ function walkFiles(dir, prefix = '') {
 	return out;
 }
 
+const integrations = walkFiles(join(root, 'out', 'integrations')).map(rel => `integrations/${rel}`);
+for (const engine of ['treemd', 'mdbook', 'drawcode', 'flowscope']) {
+	check(integrations.includes(`integrations/${engine}/index.mjs`), `缺少 ${engine} 运行时`);
+}
 if (existsSync(join(root, vsix))) {
 	const entries = listZip(vsix);
 	check(entries.length > 0, '无法列出 VSIX 内容');
@@ -62,10 +66,11 @@ if (existsSync(join(root, vsix))) {
 		'extension/out/web/graph3d.js',
 		'extension/out/web/mermaid-lib.js',
 		'extension/out/web/markdown.css',
+		...integrations.map(name => `extension/out/${name}`),
 	]) {
 		check(entries.includes(required), `VSIX 缺少 ${required}`);
 	}
-	const forbidden = entries.filter(entry => /^extension\/(src|tests|packages|media|archive|docs\/nodejs-spec-refactor|out\/node|out\/dsh-plugin|out\/wispkit-cli|tools\/acceptance)\//.test(entry)
+	const forbidden = entries.filter(entry => /^extension\/(src|tests|packages|media|archive|submodules|integrations|ws|\.tmp|docs\/nodejs-spec-refactor|out\/node|out\/dsh-plugin|out\/wispkit-cli|tools\/acceptance)\//.test(entry)
 		|| /^extension\/tools\/.*\.mjs$/.test(entry) || /^extension\/dist\//.test(entry) || /\.vsix$/.test(entry) || /\.tgz$/.test(entry)
 		|| /^extension\/(CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)/.test(entry));
 	check(forbidden.length === 0, `VSIX 混入不应分发的内容：${forbidden.slice(0, 8).join(', ')}`);
@@ -87,6 +92,7 @@ if (existsSync(join(root, dshTgz))) {
 		'package/host/core.js', 'package/host/pure.js', 'package/media/graph3d.js', 'package/media/graph3d.css',
 		'package/media/markdown.js', 'package/media/markdown.css', 'package/media/mermaid-lib.js',
 		'package/demo/demo.md', 'package/demo/demo.mmd', 'package/README.md',
+		...integrations.map(name => `package/${name}`),
 	]) {
 		check(entries.includes(required), `DSH tarball 缺少 ${required}`);
 	}
@@ -98,7 +104,7 @@ if (existsSync(join(root, cliTgz))) {
 	const entries = listTar(cliTgz);
 	const webDir = join(root, 'out', 'web');
 	const webFiles = existsSync(webDir) ? readdirSync(webDir).sort() : [];
-	const expected = ['package/README.md', 'package/package.json', 'package/wispkit.cjs', ...webFiles.map(name => `package/web/${name}`)].sort();
+	const expected = ['package/README.md', 'package/package.json', 'package/wispkit.cjs', ...webFiles.map(name => `package/web/${name}`), ...integrations.map(name => `package/${name}`)].sort();
 	check(entries.length === expected.length, `CLI tarball 文件数应为 ${expected.length}，实际 ${entries.length}`);
 	check(JSON.stringify([...entries].sort()) === JSON.stringify(expected), 'CLI tarball 成员与 out/web + wispkit.cjs 清单不一致');
 	for (const required of ['package/wispkit.cjs', 'package/package.json', 'package/web/graph3d.js', 'package/web/mermaid-lib.js', 'package/web/markdown.css']) {

@@ -13,6 +13,7 @@
     "client.js",
     "host",
     "media",
+    "integrations",
     "demo",
     "xaml-render",
     "cordis.patch.yml",

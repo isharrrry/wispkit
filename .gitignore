@@ -20,6 +20,7 @@ tools/xaml-render/publish/
 
 # 拖放与对比功能的手工测试临时工作区
 /ws/
+/.tmp/
 
 # 编辑器与系统杂项
 .vscode/

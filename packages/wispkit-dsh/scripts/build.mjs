@@ -10,7 +10,7 @@
  * 复用 Wispkit 根 node_modules 的 esbuild，不要求为发布包单独 npm install。
  */
 import { createRequire } from 'node:module'
-import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync, rmSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, cpSync, mkdirSync, existsSync, rmSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -26,6 +26,7 @@ rmSync(outRoot, { recursive: true, force: true })
 mkdirSync(join(outRoot, 'host'), { recursive: true })
 mkdirSync(join(outRoot, 'media'), { recursive: true })
 mkdirSync(join(outRoot, 'demo'), { recursive: true })
+cpSync(join(wispkitRoot, 'out', 'integrations'), join(outRoot, 'integrations'), { recursive: true })
 
 // ① host/pure.js
 const pureEntry = [

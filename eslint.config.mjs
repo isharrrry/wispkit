@@ -67,7 +67,7 @@ function restrictedUiImports() {
 export default tseslint.config(
 	{
 		ignores: [
-			'out/**', 'dist/**', 'node_modules/**', 'tests/artifacts/**', '.WispkitView/**', 'ws/**',
+			'out/**', 'dist/**', 'node_modules/**', 'tests/artifacts/**', '.WispkitView/**', 'ws/**', 'submodules/**',
 			// DSH 插件是独立的 Cordis/浏览器 JS 运行时，不是 TS 工作区源码；自检脚本与探针同样不跑 TS ESLint。
 			'src/adapters/inbound/dsh/**', 'packages/**', 'tests/dsh/**',
 		],

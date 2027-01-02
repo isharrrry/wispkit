@@ -1070,7 +1070,10 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run compile",
-		"compile": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\" && tsc -p ./ && node esbuild.mjs && node packages/wispkit-dsh/scripts/build.mjs && node packages/wispkit-cli/scripts/build.mjs",
+		"compile": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\" && tsc -p ./ && node esbuild.mjs && npm run build:integrations && npm run build:dsh && npm run build:cli",
+		"setup:integrations": "git submodule update --init --recursive && npm ci --prefix submodules/mdbook/40-build --ignore-scripts && pnpm --dir submodules/flow-scope install --frozen-lockfile --config.node-linker=hoisted",
+		"build:integrations": "node integrations/treemd/build.mjs && node integrations/mdbook/build.mjs && node integrations/drawcode/build.mjs && node integrations/flowscope/build.mjs",
+		"test:integrations": "node --test tests/integrations/*.test.mjs",
 		"watch": "tsc -watch -p ./",
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json",
 		"typecheck:tests": "tsc -p tsconfig.tests.json",
@@ -1089,7 +1092,7 @@
 		"package": "node tools/package-vsix.mjs",
 		"package:dsh": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm run build:dsh && npm pack ./out/dsh-plugin --pack-destination dist",
 		"package:cli": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm run build:cli && npm pack ./out/wispkit-cli --pack-destination dist",
-		"package:all": "npm run compile && npm run package && npm run package:dsh && npm run package:cli"
+		"package:all": "npm run package && npm run package:dsh && npm run package:cli"
 	},
 	"devDependencies": {
 		"@types/jsdom": "^30.0.0",

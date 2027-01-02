@@ -29,6 +29,7 @@
   "files": [
     "wispkit.cjs",
     "web",
+    "integrations",
     "README.md"
   ],
   "engines": {

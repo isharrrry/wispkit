@@ -16,17 +16,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           # jsdom 30 is the binding constraint (^22.22.2 || ^24.15.0 || >=26);
           # ESLint 9 (^20.9.0) and @vscode/vsce (>=20) allow lower versions.
-          node-version: "22.22.2"
+          node-version: "24.24.0"
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+      - run: npm run setup:integrations
 
       - name: Lint
         run: npm run lint
@@ -40,11 +49,10 @@ jobs:
       - name: Compile
         run: npm run compile
 
-      # `npm test` compiles again and then runs vitest on the TypeScript sources,
-      # so lint, typecheck and architecture checks must run first; otherwise their
-      # failures could be hidden behind `npm test`.
       - name: Test
-        run: npm test
+        run: npx --no-install vitest run
+      - run: npm run test:integrations
+      - run: npm run test:dsh
 
       - name: Check documentation
         run: npm run docs:check

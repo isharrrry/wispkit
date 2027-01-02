@@ -37,6 +37,10 @@ tools/xaml-render/Program.cs
 tools/xaml-render/XamlRender.csproj
 .WispkitView/**
 ws/**
+.tmp/**
+.gitmodules
+submodules/**
+integrations/**
 claude-result.json
 CONTRIBUTING.md
 SECURITY.md
