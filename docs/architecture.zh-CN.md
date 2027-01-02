@@ -22,7 +22,7 @@ src/
   main.ts                         独立端入口：装配运行时并调用 CLI 适配器
   adapters/
     inbound/vscode/entry.ts       VS Code 入口（物理 14 行：4 行注释 + 8 行代码）：委托给 composition/vscode.ts
-    inbound/vscode/**             VS Code 入站适配器：9 个编辑器、面板、树视图、命令、设置
+    inbound/vscode/**             VS Code 入站适配器：12 个编辑器、面板、树视图、命令、设置
     inbound/cli/**                参数解析、帮助/版本呈现、运行循环与退出码
     inbound/http/**               回环 HTTP 服务、路由、鉴权 / 路径守卫 / Range 中间件、各视图 handler
     inbound/dsh/**                DSH Host / Client 源码（Cordis 插件在 /wispkit 下挂载独立 HTTP 路由 + 浏览器客户端）；构建暂存到 out/dsh-plugin/
@@ -227,7 +227,7 @@ graph3d 模型既不 import `vscode`，也不 import three 或 DOM，因此 VS C
 
 ### VS Code 扩展（原始宿主）
 
-`out/extension.cjs` 是 VS Code 唯一加载的运行时产物（`package.json#main`；清单贡献 9 个自定义编辑器、2 个视图、命令、菜单与 19 个配置项），承载完整功能集与全部 VS Code 生态集成。它的真机历史（Windows 上的 VS Code 1.137.0）早于本次重构；重构后的 bundle 只做过 Node + `vscode` 桩加载与 VSIX 结构检查。验证边界见[已知限制](limitations.zh-CN.md)。
+VS Code 用 `out/extension.cjs` 作为入口，运行时按需加载 `out/integrations/` 下的工作台。适配器源码在 `integrations/`，与 `submodules/` 下的锁定上游源码分开。
 
 ### 独立本地 Web / CLI 宿主（`out/wispkit.cjs`）
 
@@ -312,13 +312,13 @@ Host 路由就是共享的独立端路由，挂在 `/wispkit` 前缀下（`/wisp
 
 Client 注册（apiVersion 2 + 我们 `dsh-ide-code` fork 的扩展）：
 
-- **默认接管可编辑文档**（`registerEditableDocument`，8 个格式 provider，`auto: true`、优先级 100）：`wispkit.markdown`（`.md`/`.markdown`）、`wispkit.mermaid`（`.mmd`/`.mermaid`）、`wispkit.image`、`wispkit.video`、`wispkit.html`（放进不带 `allow-same-origin` 的沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`（`.lnk`）与 `wispkit.executable`（`.exe`）。`wispkit.readonlyAuto`（`auto: true`、优先级 50）是兜底 provider：仅在全局只读开关（`wispkit.toggleReadOnly`，默认关闭）打开后匹配未被格式 provider 接管的文件。`wispkit.text` 仅显式打开（`auto: false`，只经命令 / 菜单），因此 `note.txt` 不会被劫持。每个 provider 内嵌 `/wispkit/view?view=…` 的共享页面；Markdown 段落编辑经 `window.__wispkitBridge` 同步脏状态并保存。
-- **工具**：`wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`——工具 iframe 复用共享独立端页面。
+- **默认接管可编辑文档**（`registerEditableDocument`，11 个格式 provider，`auto: true`、优先级 100, TreeMD 120）：`wispkit.treemd`, `wispkit.drawcode`, `wispkit.flowscope`, `wispkit.markdown`（`.md`/`.markdown`）、`wispkit.mermaid`（`.mmd`/`.mermaid`）、`wispkit.image`、`wispkit.video`、`wispkit.html`（放进不带 `allow-same-origin` 的沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`（`.lnk`）与 `wispkit.executable`（`.exe`）。`wispkit.readonlyAuto`（`auto: true`、优先级 50）是兜底 provider：仅在全局只读开关（`wispkit.toggleReadOnly`，默认关闭）打开后匹配未被格式 provider 接管的文件。`wispkit.text` 仅显式打开（`auto: false`，只经命令 / 菜单），因此 `note.txt` 不会被劫持。每个 provider 内嵌 `/wispkit/view?view=…` 的共享页面；Markdown 段落编辑经 `window.__wispkitBridge` 同步脏状态并保存。
+- **工具**：`wispkit.convert`, `wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`——工具 iframe 复用共享独立端页面。
 - **侧栏面板** `wispkit.panel`，标题 `Wispkit 资源管理`，两个标签页与头部齿轮打开的 `Wispkit 设置` 模态框：`自定义资源管理`（纯图标工具栏 + tooltip、树条目全名与全路径 tooltip、资源树 CRUD、内部拖拽、从 DSH 资源管理器菜单添加、导入导出、打开 JSON、对比浏览、复制路径、在系统资源管理器中打开、系统终端、重命名 / 移动 / 上移 / 下移 / 删除、刷新）与 `存储器`（宿主存储设备枚举及挂载行的浏览 / 复制 / 系统资源管理器 / 终端动作）。资源树存于 `<workspace>/.WispkitView/resource-tree.json`，与 VS Code 共享，并与独立端统一（独立端此前用 `.wispkit/resource-tree.json`）。
 - **菜单**：`explorerEntry`（3D、用 Wispkit 打开、用 DSH 文本编辑器打开、用 Wispkit 只读打开、`.lnk` openDefault/openSystem/openTarget/openViewer、`.exe` openDefault/openSystem/openViewer、文件夹 展示 `.WispkitView` / 浏览子树 / 添加到自定义资源管理）、`explorerBlank`（刷新资源管理）与 `tab`（3D/openWith/reopenAsText/openDefault/lnk openTarget/exe openSystem）。
 - **命令**：与 VS Code id 对齐，另有 `wispkit.openGraph3d` 别名、`wispkit.reopenAsText`、`wispkit.openReadonly`，以及资源树 / 存储器 / 二进制命令 id（`wispkit.resourceTree.*`、`wispkit.storage.refresh`、`wispkit.shellLink.*`、`wispkit.executable.*`）。所有注册都包在 `ctx.effect` 里，Cordis 随插件卸载清理。
 
-对 `dsh-ide-code` 的依赖：插件需要我们的 fork（`feat/extension-api`；本地 `client.js` 已重建，754,483 bytes / 736.8 KiB）提供的 API v2 新增能力：`registerEditableDocument` 接受可选 `auto`（默认 true；`listEditableDocuments` 摘要包含 `auto`）、`openDocument(path, { providerId })` 指定 provider 打开路径、`openTextDocument(path, { line?, column? })` 返回 `Promise<boolean>`——把干净的可编辑标签转为普通文本标签，可编辑标签有未保存修改时返回 `false`（因此「用 DSH 文本编辑器打开」不会静默丢改动）。上游 `selftest-extensions2` 142 项检查通过，capabilities 键集合未变；新增 API 记录在 `dsh-ide-code` 仓库文档中。Wispkit 自身现注册 10 个可编辑文档 provider（8 个格式自动 + `wispkit.readonlyAuto` 全局只读兜底 + `wispkit.text` 显式只读）。工作区根发现同时兼容旧 `path`/`root`/`folder` 字段与 DSH 0.4 的 `defaultEnvironmentId` → `environments` 目录资源（包含全部文件夹）。Client 在注册可编辑 provider / 命令 / 菜单前会探测 `registerEditableDocument`、`openDocument` 与 `openTextDocument`；原生 `dsh-ide-code` 仍可使用 3 个工具、资源管理面板与非可编辑的 3D/`.lnk`/`.exe` 菜单，只跳过可编辑面。
+对 `dsh-ide-code` 的依赖：插件需要我们的 fork（`feat/extension-api`；本地 `client.js` 已重建，754,483 bytes / 736.8 KiB）提供的 API v2 新增能力：`registerEditableDocument` 接受可选 `auto`（默认 true；`listEditableDocuments` 摘要包含 `auto`）、`openDocument(path, { providerId })` 指定 provider 打开路径、`openTextDocument(path, { line?, column? })` 返回 `Promise<boolean>`——把干净的可编辑标签转为普通文本标签，可编辑标签有未保存修改时返回 `false`（因此「用 DSH 文本编辑器打开」不会静默丢改动）。上游 `selftest-extensions2` 142 项检查通过，capabilities 键集合未变；新增 API 记录在 `dsh-ide-code` 仓库文档中。Wispkit 自身现注册 13 个可编辑文档 provider（11 个格式自动 + `wispkit.readonlyAuto` 全局只读兜底 + `wispkit.text` 显式只读）。工作区根发现同时兼容旧 `path`/`root`/`folder` 字段与 DSH 0.4 的 `defaultEnvironmentId` → `environments` 目录资源（包含全部文件夹）。Client 在注册可编辑 provider / 命令 / 菜单前会探测 `registerEditableDocument`、`openDocument` 与 `openTextDocument`；原生 `dsh-ide-code` 仍可使用 4 个工具、资源管理面板与非可编辑的 3D/`.lnk`/`.exe` 菜单，只跳过可编辑面。
 
 ### 宿主能力矩阵（实现与验证状态）
 
@@ -328,8 +328,14 @@ Client 注册（apiVersion 2 + 我们 `dsh-ide-code` fork 的扩展）：
 
 > **第四轮补充（2026-12-26）**：下表 VS Code 列标注的「未复测」按“深度交互未逐项复测”理解；第四轮已用 `tools/acceptance/vscode-gui.mjs` 在 1.151.1 / 1.137.0 / 1.71.2 真实 GUI 中打开全部 9 个自定义编辑器与 2 个视图并验证只读模式（各 21/21 步），因此「打开/渲染」已复测。独立端可见 Edge（23/23）证据见[构建与验证](build-and-verify.zh-CN.md)；DSH 可见窗口现由上面对等轮记录。
 
+DSH 需配套 `dsh-ide-code` 的 `feat/extension-api` 分支（API v2）；`keepAlive` 用于切换标签时保留页面，`refreshExplorer` 用于刷新生成结果。保留页面不等于重启后恢复草稿。
+
 | 能力域 | VS Code | 独立本地 Web / CLI | DSH 插件（`wispkit-dsh`） |
 |---|---|---|---|
+| TreeMD | `wispkit.treemd` | `--view treemd` · `.tree.md` | `wispkit.treemd` |
+| Drawcode | `wispkit.drawcode` | `--view drawcode` · `.dll` `.so` `.out` `.a` `.o` | `wispkit.drawcode` |
+| FlowScope | `wispkit.flowscope` | `--view flowscope` · `.csv` `.tsv` `.parquet` `.mat` `.mf4` | `wispkit.flowscope` |
+| mdbook / Drawcode | `wispkit.convert` | `--view convert` | `wispkit.convert` |
 | Markdown | 完整功能集（重构前真机历史证据）；重构后**第四轮已复测打开/渲染；深度交互未复测** | 基础：`markdown-it` 正文（注入 `data-line` 源映射属性）+ 共享前端，目录 / 工具栏 / 缩放 / 主题可用；Mermaid 围栏由随包 `mermaid-lib.js` 渲染；段落就地编辑经 `wispkit.requestSource` 取源码并通过 `/api/message` 保存；E2E 覆盖 API 级保存；没有 `markdown.api.render`、没有第三方预览脚本 / 样式、没有 drawio、数学公式或代码高亮主题 | **基础（范围与独立端一致）**：自动 provider `wispkit.markdown`（`.md`/`.markdown`）打开 `/wispkit/view?view=markdown` 共享页面（全高 iframe、中文/多语言界面、内置 Mermaid 渲染）；段落编辑经宿主桥（`window.__wispkitBridge`）保存；没有第三方预览脚本 / 样式、drawio、数学公式或代码高亮主题；可见 DSH 验收 56/56 覆盖默认打开、Mermaid SVG 与 Markdown 编辑保存 |
 | Mermaid 2D | `.mmd` 视图委托给已装 / 内置的 Mermaid 预览扩展；**第四轮已复测打开/渲染；深度交互未复测** | 基础：独立 `.mmd` 页面 + 内联的 `mermaid-lib.js`，渲染 / 源码 / 打开 3D 按钮；E2E 只断言库已加载，未断言 SVG 真的画出 | **基础（范围与独立端一致）**：自动 provider `wispkit.mermaid`（`.mmd`/`.mermaid`）打开带 `mermaid-lib.js` 的共享页面；可见 DSH 验收打开了 `demo.mmd` |
 | 图片 | 完整：缩放 / 平移、右键菜单、另存为 / 兜底（历史证据） | 基础：共享图片视图经 `/file` 缩放 / 平移；E2E 验证图片解码成功；右键菜单只支持复制路径 / 外部打开，「另存为」未接通 | **基础（范围与独立端一致）**：自动 provider `wispkit.image` 经 `/wispkit/file` 打开共享图片页；右键菜单只支持复制路径 / 外部打开；可见 DSH 验收打开了 `pic.svg` |

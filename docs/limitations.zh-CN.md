@@ -13,6 +13,14 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 这一篇只写"做不到"和"没验证过"。**未验证不等于已知不行** —— 两者分开列。
 
+## 打开文件与转换文档
+
+- **mdbook**：Word 往返转换并非无损；输出 Word 时 Mermaid 保留为源码，适配器不会运行配置里的浏览器命令。文件夹组书使用 `book.yaml` 或 `book.yml`，没有清单时在内存中生成。
+- **Drawcode**: PE/CLI 解析依赖随包元数据工具与 .NET 10 或更高版本运行时。 缺失或不支持的元数据可能只能显示诊断。源码出图不编辑已有 Drawio 文件。
+- **FlowScope**: 完整 FlowScope 需要与宿主系统及 CPU 匹配的 DuckDB 原生库。MAT v5 另需 Python、NumPy 和 SciPy。 轻量兼容模式只读 UTF-8 CSV/TSV（上限 4 MiB、50,000 行、200 列、250,000 个单元格）。 可用 `WISPKIT_FLOWSCOPE_PORTABLE=1` 强制使用轻量模式。嵌入页限当前数据集，不提供上游脚本执行器和 MCP。
+- **TreeMD**：不支持超过 64 MiB 的文件。保存要求会话可写且文件版本匹配；如有冲突请先处理再重试。
+- DSH 需配套 `dsh-ide-code` 的 `feat/extension-api` 分支（API v2）；`keepAlive` 用于切换标签时保留页面，`refreshExplorer` 用于刷新生成结果。保留页面不等于重启后恢复草稿。 下方实测数据是历史基线，不代表本次集成的测试结果或包体积。
+
 ## 一、能力限制
 
 ### 1. 没有编辑器↔预览的滚动同步
@@ -283,8 +291,8 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 ### 41. DSH 插件对等之后：DSH 宿主仍做不到的事
 
-- **现在注册了什么**：DSH 不再只有 3D。Client 通过 `registerEditableDocument` 注册 10 个可编辑文档 provider：8 个格式自动——`wispkit.markdown`（`.md`/`.markdown`）、`wispkit.mermaid`（`.mmd`/`.mermaid`）、`wispkit.image`、`wispkit.video`、`wispkit.html`（不带 `allow-same-origin` 的沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`（`.lnk`）、`wispkit.executable`（`.exe`）——加 `wispkit.readonlyAuto`（`auto: true`、优先级 50；仅在 `wispkit.toggleReadOnly` 打开会话级全局只读开关后匹配非格式文件，默认关闭）与仅显式打开的 `wispkit.text`（`auto: false`），因此默认不会自动接管 `note.txt`。可编辑注册经 `registerEditableDocument` + `openDocument` + `openTextDocument` 能力探测；原版 `dsh-ide-code` 仍保留 3 个工具、面板与 3D/`.lnk`/`.exe` 菜单。工具：`wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`。侧栏面板 `wispkit.panel`（`Wispkit 资源管理`，标签页 `自定义资源管理` / `存储器`，纯图标工具栏 + 悬浮提示、树条目全路径 tooltip、两列存储器卡片、根外挂载操作禁用并提示），头部齿轮/`wispkit.settings.open` 打开面板内 `Wispkit 设置` 模态框（localStorage 持久化 `{ openLinksInIde: true, mermaidTheme, confirmDelete }`；全局只读开关；允许根列表），Markdown/HTML 相对链接与 `vscode://file/...` 默认经 `wispkit.resolveLink` + `openDocument(path, { line, column })` 在 DSH IDE 内打开（关闭设置后回落系统默认程序）；Markdown Mermaid 围栏随包渲染，页面跟随 DSH 主题/语言并铺满高度，系统终端经共享 `launchSystemTerminal` 适配器启动。其余面板与菜单：`explorerEntry` / `explorerBlank` / `tab` 菜单与对齐的命令（`wispkit.openWith`、`wispkit.reopenAsText`、`wispkit.openReadonly`、`wispkit.openGraph3d`/`wispkit.graph3d.open`、`wispkit.resourceTree.*`、`wispkit.storage.refresh`、二进制 id）。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`（要求 DSH 会话鉴权；非 GET 请求还要求同源 `Origin` = `Host`，`Sec-Fetch-Site: cross-site` 拒绝），因此现在会写盘（保存、资源树 CRUD），不再是只读。
-- **对 fork 的依赖**：可编辑文档依赖我们的 `dsh-ide-code` fork（`feat/extension-api`）：`registerEditableDocument` 可选 `auto`（`listEditableDocuments` 摘要包含它）、`openDocument(path, { providerId })`、`openTextDocument(path, { line?, column? })`（`Promise<boolean>`；把干净的可编辑标签转为普通文本标签，可编辑标签有未保存修改时返回 `false`，传入 `line`/`column` 时定位到对应行）。没有这些新增能力的原版 `dsh-ide-code` 会经能力探测跳过可编辑 provider / 命令 / 菜单，无法默认用 Wispkit 打开文件；3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单仍会注册。
+- **现在注册了什么**：DSH 不再只有 3D。Client 通过 `registerEditableDocument` 注册 13 个可编辑文档 provider：11 个格式自动——`wispkit.treemd`, `wispkit.drawcode`, `wispkit.flowscope`, `wispkit.markdown`（`.md`/`.markdown`）、`wispkit.mermaid`（`.mmd`/`.mermaid`）、`wispkit.image`、`wispkit.video`、`wispkit.html`（不带 `allow-same-origin` 的沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`（`.lnk`）、`wispkit.executable`（`.exe`）——加 `wispkit.readonlyAuto`（`auto: true`、优先级 50；仅在 `wispkit.toggleReadOnly` 打开会话级全局只读开关后匹配非格式文件，默认关闭）与仅显式打开的 `wispkit.text`（`auto: false`），因此默认不会自动接管 `note.txt`。可编辑注册经 `registerEditableDocument` + `openDocument` + `openTextDocument` 能力探测；原版 `dsh-ide-code` 仍保留 4 个工具、面板与 3D/`.lnk`/`.exe` 菜单。工具：`wispkit.convert`, `wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`。侧栏面板 `wispkit.panel`（`Wispkit 资源管理`，标签页 `自定义资源管理` / `存储器`，纯图标工具栏 + 悬浮提示、树条目全路径 tooltip、两列存储器卡片、根外挂载操作禁用并提示），头部齿轮/`wispkit.settings.open` 打开面板内 `Wispkit 设置` 模态框（localStorage 持久化 `{ openLinksInIde: true, mermaidTheme, confirmDelete }`；全局只读开关；允许根列表），Markdown/HTML 相对链接与 `vscode://file/...` 默认经 `wispkit.resolveLink` + `openDocument(path, { line, column })` 在 DSH IDE 内打开（关闭设置后回落系统默认程序）；Markdown Mermaid 围栏随包渲染，页面跟随 DSH 主题/语言并铺满高度，系统终端经共享 `launchSystemTerminal` 适配器启动。其余面板与菜单：`explorerEntry` / `explorerBlank` / `tab` 菜单与对齐的命令（`wispkit.openWith`、`wispkit.reopenAsText`、`wispkit.openReadonly`、`wispkit.openGraph3d`/`wispkit.graph3d.open`、`wispkit.resourceTree.*`、`wispkit.storage.refresh`、二进制 id）。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`（要求 DSH 会话鉴权；非 GET 请求还要求同源 `Origin` = `Host`，`Sec-Fetch-Site: cross-site` 拒绝），因此现在会写盘（保存、资源树 CRUD），不再是只读。
+- **对 fork 的依赖**：可编辑文档依赖我们的 `dsh-ide-code` fork（`feat/extension-api`）：`registerEditableDocument` 可选 `auto`（`listEditableDocuments` 摘要包含它）、`openDocument(path, { providerId })`、`openTextDocument(path, { line?, column? })`（`Promise<boolean>`；把干净的可编辑标签转为普通文本标签，可编辑标签有未保存修改时返回 `false`，传入 `line`/`column` 时定位到对应行）。没有这些新增能力的原版 `dsh-ide-code` 会经能力探测跳过可编辑 provider / 命令 / 菜单，无法默认用 Wispkit 打开文件；4 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单仍会注册。
 - **DSH 里的剩余限制**：
   - HTML 沙箱不带 `allow-same-origin`：页面可按宽松 CSP 运行自身脚本，但同源 API、cookie 与 localStorage 不可用；`<head>` 注入的链接脚本把点击通过 postMessage 交给 DSH Client，按链接设置走 IDE 内打开或系统默认程序；外部 http(s) 资源保持外链。
   - 可编辑文档没有自动保存、草稿/会话恢复、LSP/AI 集成或外部变更重载；`openTextDocument` 对脏的可编辑标签返回 `false`（不静默丢改动，但保存/放弃前无法切到文本编辑器）。

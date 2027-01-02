@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Views and interaction
-description: UI composition, gestures, shortcuts and message contracts of the nine custom editors, the custom resource tree, the subtree panel and the 3D visualization panel
+description: UI composition, gestures, shortcuts and message contracts of the twelve custom editors, the custom resource tree, the subtree panel and the 3D visualization panel
 tags: [views, interaction, webview, gestures]
 status: stable
 generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
@@ -15,6 +15,10 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 | View | viewType | How it opens | Priority |
 |---|---|---|---|
+| TreeMD | `wispkit.treemd` | `.tree.md` | `option` + `workbench.editorAssociations` |
+| Drawcode | `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | `default` |
+| FlowScope | `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | `default` |
+| Convert Documents or Generate Diagram… | `wispkit.convert` | Right-click one file or folder. Conversion uses the saved version on disk; save edits first. Relative outputs start at the workspace root. | Command |
 | Markdown browsing | `wispkit.markdown` | double-click `.md` / `.markdown` | `default` (takes over) |
 | Image browsing | `wispkit.image` | double-click `.png` `.jpg` `.jpe` `.jpeg` `.jfif` `.bmp` `.gif` `.ico` `.webp` `.avif` `.apng` `.svg` `.heic` `.heif` `.tif` `.tiff` `.jxl` | `default` (takes over) |
 | Video browsing | `wispkit.video` | double-click `.mp4` `.m4v` `.mov` `.webm` `.ogv` `.mkv` `.avi` `.wmv` `.flv` `.mpg` `.mpeg` `.m2ts` `.3gp` `.3g2` `.rm` `.rmvb` | `default` (takes over) |
@@ -535,12 +539,15 @@ The standalone host serves the shared front-end bundles from a loopback HTTP ser
 
 ## DSH plugin interaction (`wispkit-dsh`)
 
-The DSH plugin registers through the `dsh-ide-code` `ideCode` service (API v2, `inject: ['ideCode']`) using our fork (`feat/extension-api`). Every registration is wrapped in `ctx.effect`, so Cordis removes it when the plugin unloads. The Host mounts the shared standalone HTTP router under `/wispkit`, and the Client embeds the same pages in iframes (the HTML page is sandboxed without `allow-same-origin`). Without the fork additions (`auto` on `registerEditableDocument`, `openDocument(path, { providerId })`, `openTextDocument(path, { line?, column? })`) feature detection skips the editable providers/commands/menus, so a stock `dsh-ide-code` still gets the 3 tools, resource panel and 3D/`.lnk`/`.exe` menus.
+The DSH plugin registers through the `dsh-ide-code` `ideCode` service (API v2, `inject: ['ideCode']`) using our fork (`feat/extension-api`). Every registration is wrapped in `ctx.effect`, so Cordis removes it when the plugin unloads. The Host mounts the shared standalone HTTP router under `/wispkit`, and the Client embeds the same pages in iframes (the HTML page is sandboxed without `allow-same-origin`). Without the fork additions (`auto` on `registerEditableDocument`, `openDocument(path, { providerId })`, `openTextDocument(path, { line?, column? })`) feature detection skips the editable providers/commands/menus, so a stock `dsh-ide-code` still gets the 4 tools, resource panel and 3D/`.lnk`/`.exe` menus.
 
 ### Documents opened by default
 
 | Provider ID | Matches | Interaction |
 |---|---|---|
+| `wispkit.treemd` | `.tree.md` | Edit the selected tree, validate and save; external changes trigger conflict checks. |
+| `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | Inspect metadata and module links. Export Drawio, Mermaid, Markdown or JSON. |
+| `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | Plot fields, filter rows, inspect statistics and export a selection. |
 | `wispkit.markdown` | `.md` / `.markdown` | shared Markdown page at `/wispkit/view?view=markdown`: TOC, zoom, find, theme, media context menu, built-in Mermaid fences and working in-place paragraph editing; dirty/save state syncs through `window.__wispkitBridge`. Same limits as standalone: no third-party preview scripts / styles, drawio, math rendering or code-highlight themes |
 | `wispkit.mermaid` | `.mmd` / `.mermaid` | shared `.mmd` page with bundled `mermaid-lib.js`; render / source / open-3D buttons |
 | `wispkit.image` | image extensions | shared image page over `/wispkit/file`; zoom / pan; context menu copy path / open external only (no save-as) |
@@ -556,6 +563,7 @@ The DSH plugin registers through the `dsh-ide-code` `ideCode` service (API v2, `
 
 | Tool ID | Interaction |
 |---|---|
+| `wispkit.convert` | Right-click one file or folder. Conversion uses the saved version on disk; save edits first. Relative outputs start at the workspace root. |
 | `wispkit.graph3d` | iframe tool page reusing the shared 3D page: left/right graph pickers, merge, layouts, camera gestures, node images; opened from `3D 可视化浏览` menus, `wispkit.openGraph3d` / `wispkit.graph3d.open`, or a folder `.WispkitView` entry with `openWith: wispkit.graph3d` |
 | `wispkit.subtree` | iframe tool page reusing the standalone subtree page with the host theme/locale (readable dark/light CSS variables, Chinese UI, full height); opened from the Explorer folder menu 浏览子树 or resource-manager folder click. Fixed columns, no custom tools (disabled in the standalone host), no icon theme / drag-out |
 | `wispkit.compare` | iframe tool page reusing the standalone two-pane compare page + `/wispkit/api/diff`; opened from the resource manager's 对比浏览 button/command or a folder menu |

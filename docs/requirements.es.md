@@ -396,6 +396,16 @@ Tres hechos de numeración son estructurales y deben sobrevivir a cualquier edic
 
 **Evidencia.** [Vistas e interacción → Vista de acceso directo](views-and-interaction.es.md#vista-de-acceso-directo-wispkitshelllink) y [Vista de ejecutable](views-and-interaction.es.md#vista-de-ejecutable-wispkitexecutable); los cuatro ajustes están en [Configuración → Accesos directos y ejecutables de Windows](configuration.es.md#accesos-directos-y-ejecutables-de-windows); casos unitarios en `tests/unit/regression/shell-link/shellLink*.test.ts` y `tests/unit/regression/executable/peParse.test.ts`. Todavía no existe un conjunto de fixtures `demo/R19-*/`, así que este requisito se juzga por ahora solo con casos unitarios e inspección del manifiesto.
 
+### R20 — Abrir archivos y generar documentos
+
+- **AC-R20.1** — `.tree.md` → TreeMD: Edita, valida y guarda el árbol seleccionado. Se comprueban los conflictos por cambios externos.
+- **AC-R20.2** — `.dll` `.so` `.out` `.a` `.o` → Drawcode: Consulta metadatos y relaciones entre módulos. Exporta Drawio, Mermaid, Markdown o JSON.
+- **AC-R20.3** — `.csv` `.tsv` `.parquet` `.mat` `.mf4` → FlowScope: Grafica campos, filtra filas, consulta estadísticas y exporta una selección.
+- **AC-R20.4** — `wispkit.convert`: Haz clic derecho en un archivo o una carpeta. Se convierte la versión en disco: guarda primero los cambios. Las rutas relativas parten de la raíz del espacio de trabajo. Genera un diagrama `.drawio` a partir de archivos C, C++ o C# o de una carpeta.
+- **AC-R20.5** — mdbook: Markdown → DOCX/HTML, Word → Markdown, lotes de archivos o un libro combinado. Nunca reemplazar la salida existente sin aviso.
+
+Las pruebas generan sus muestras en `tests/integrations/*.test.mjs` en vez de `demo/`.
+
 ## 4. Restricciones transversales
 
 Se aplican a todos los requisitos anteriores y no se repiten bajo cada uno.

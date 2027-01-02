@@ -396,6 +396,16 @@ Wispkit 是 Visual Studio Code 的浏览增强扩展。本文档陈述**扩展�
 
 **证据。** [视图与交互 → 快捷方式属性页](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink)与[可执行文件属性页](views-and-interaction.zh-CN.md#可执行文件属性页wispkitexecutable)；四个设置见[配置参考 → Windows 快捷方式与可执行文件](configuration.zh-CN.md#windows-快捷方式与可执行文件)；单元用例在 `tests/unit/regression/shell-link/shellLink*.test.ts` 与 `tests/unit/regression/executable/peParse.test.ts`。目前没有 `demo/R19-*/` 验收夹具集，因此这条需求暂时只由单元用例与清单检查判定。
 
+### R20 — 打开文件与转换文档
+
+- **AC-R20.1** — `.tree.md` → TreeMD: 直接编辑选中的树文档，校验并保存；外部修改触发冲突检查。
+- **AC-R20.2** — `.dll` `.so` `.out` `.a` `.o` → Drawcode: 查看元数据和模块交联，导出 Drawio、Mermaid、Markdown 或 JSON。
+- **AC-R20.3** — `.csv` `.tsv` `.parquet` `.mat` `.mf4` → FlowScope: 选择字段绘图、筛选表格、查看统计并导出选区。
+- **AC-R20.4** — `wispkit.convert`: 右键单个文件或目录。转换读取磁盘版本，请先保存编辑；相对输出路径从工作区根目录解析。 从 C、C++、C# 源文件或目录生成 `.drawio` 图。
+- **AC-R20.5** — mdbook：Markdown 转 DOCX/HTML、Word 转 Markdown，文件夹可批量输出或合订成书。不得静默覆盖已有输出。
+
+验收夹具由 `tests/integrations/*.test.mjs` 生成，不在 `demo/` 中提交二进制样本。
+
 ## 4. 横切约束
 
 以下约束适用于上述每一条需求，不在每条需求下重复。

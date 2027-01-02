@@ -24,9 +24,13 @@ generated: { by: dsh/deepseek-flash, at: 2026-12-26T18:00:00+08:00 }
 
 ## Comandos
 
+Para compilar todo desde el código fuente usa Git, Node.js **24.24.0** (CI), npm, pnpm **12.4.1** y el **SDK de .NET 10**.
+
 ```bash
-npm install
-npm run compile          # borra out/ primero, luego tsc (ESM a out/node/) + esbuild (recursos de navegador en out/web, out/extension.cjs, out/wispkit.cjs) + staging out/dsh-plugin/ (host/core.js, host/pure.js, client.js, media/, demo/)
+npm ci
+npm run setup:integrations
+npm run compile
+npm run test:integrations
 npm run typecheck        # tsc --noEmit (src) && tsc -p tsconfig.tests.json (tests) — 0 errores cada uno
 npm run lint             # eslint . — 0 errores, 6 avisos curly en pruebas (medido en esta pasada)
 npm run check:arch       # depcruise src — 0 violaciones (231 módulos, 705 dependencias)
@@ -36,9 +40,15 @@ npm run package          # vsce package → dist\wispkit-0.2.20.vsix
 node tools/docs-check.mjs  # documentación trilingüe / enlaces / anclas / frontmatter
 ```
 
+`setup:integrations` descarga las revisiones fijadas de los cuatro submódulos Git e instala las dependencias bloqueadas de mdbook y FlowScope. Repítelo tras actualizar los submódulos.
+
+Para las pruebas opcionales de iframe, asigna a `DRAWCODE_BROWSER` y `FLOWSCOPE_BROWSER` la ruta del ejecutable de Chromium o Edge. Para TreeMD usa `TREEMD_BROWSER=1` y asigna esa ruta a `BROWSER_PATH`. Sin estas variables, `test:integrations` no comprueba la interacción correspondiente en el navegador.
+
+Las mediciones siguientes son referencias históricas, no resultados ni tamaños de los paquetes con las nuevas integraciones.
+
 | Comando | Qué hace realmente |
 |---|---|
-| `compile` | primero elimina el directorio `out/` anterior (`node -e "require('node:fs').rmSync('out',{recursive:true,force:true})"`), de modo que no sobrevivan fragmentos tsc de árboles viejos. Después tres etapas: `tsc -p ./` compila `src` como **ESM** en `out/node` (para pruebas / hosts Node y entradas de compilación DSH); `node esbuild.mjs` emite 12 bundles de webview y recursos estáticos en `out/web`, además de `out/extension.cjs` y `out/wispkit.cjs`; `node packages/wispkit-dsh/scripts/build.mjs` prepara `out/dsh-plugin` (`host/core.js`, `host/pure.js`, `client.js`, todo `media/`, `demo/`, archivos del paquete). **12 bundles de webview** (`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `binary` / `graph3d` / `compare` / `subtree` / `standalone`): `iife`, `platform: browser`, `target: es2020`, sin sourcemap; solo `graph3d` activa `minify`. **`out/extension.cjs`**: CJS, `platform: node`, `target: node18`, bundle, `external: ['vscode']`, entrada `src/adapters/inbound/vscode/entry.ts`; `package.json#main` apunta aquí. **`out/wispkit.cjs`**: CJS, `platform: node`, `target: node18`, bundle, entrada `src/main.ts`, con banner `#!/usr/bin/env node`; `markdown-it`, `diff` y `mermaid` se incorporan completos, así que es autocontenido y `package.json#bin.wispkit` apunta aquí. Por último copia `node_modules/mermaid/dist/mermaid.min.js` a `out/web/mermaid-lib.js` para la página `.mmd` independiente |
+| `compile` | Limpia `out/`, ejecuta TypeScript, esbuild y `build:integrations`, y prepara los paquetes DSH y CLI. Conserva el punto de entrada, los recursos web y el directorio `integrations/` adyacente. |
 | `typecheck` | `tsc --noEmit && tsc -p tsconfig.tests.json`. La primera pasada comprueba `src/**` con el `tsconfig.json` raíz (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, NodeNext); la segunda comprueba `tests/**/*.ts` con `tsconfig.tests.json` (hereda la configuración raíz, `noEmit`). **Ambas midieron salida 0**; los errores de tipos en pruebas ahora hacen fallar la puerta principal y la CI |
 | `typecheck:tests` | alias independiente de la segunda mitad, `tsc -p tsconfig.tests.json`; medido salida 0. Los errores históricos de tipos estrictos en los fixtures de prueba (objetos `vscode` falsos, etc.; 363 en la instantánea Phase B) se repararon hasta 0; esta comprobación ya está incluida también en `npm run typecheck` |
 | `lint` | `eslint .`, configurado en `eslint.config.mjs` (typescript-eslint 9; `src/application/**` y `src/ui/**` conservan las reglas estrictas strictTypeChecked). Medido: salida 0, **0 errores, 6 avisos** (`curly`, en pruebas) |
@@ -57,22 +67,25 @@ node tools/docs-check.mjs  # documentación trilingüe / enlaces / anclas / fron
 | Paso | Comando |
 |---|---|
 | 1 | `npm ci` |
-| 2 | `npm run lint` |
-| 3 | `npm run typecheck` |
-| 4 | `npm run check:arch` |
-| 5 | `npm run compile` |
-| 6 | `npm test` |
-| 7 | `npm run docs:check` |
-| 8 | `npm run check:layout` |
-| 9 | `npm run package:all` |
-| 10 | `node tools/acceptance/check-package.mjs` |
-| 11 | `node tools/acceptance/check-cli-install.mjs` |
+| 2 | `npm run setup:integrations` |
+| 3 | `npm run lint` |
+| 4 | `npm run typecheck` |
+| 5 | `npm run check:arch` |
+| 6 | `npm run compile` |
+| 7 | `npx --no-install vitest run` |
+| 8 | `npm run test:integrations` |
+| 9 | `npm run test:dsh` |
+| 10 | `npm run docs:check` |
+| 11 | `npm run check:layout` |
+| 12 | `npm run package:all` |
+| 13 | `node tools/acceptance/check-package.mjs` |
+| 14 | `node tools/acceptance/check-cli-install.mjs` |
 
 Al empujar un tag, `.github/workflows/release.yml` vuelve a ejecutar las mismas puertas en `windows-latest`, sube los tres artefactos de `dist/` como artifact del workflow y los adjunta a la GitHub Release.
 
-`lint`, `typecheck` y `check:arch` deben ir antes de `test`: `npm test` vuelve a ejecutar `compile` y después `vitest run` directamente sobre las fuentes TypeScript de prueba, así que un error de lint, de tipos o de frontera de dependencias descubierto después parecería un fallo de pruebas. Se usa `npm ci` en vez de `npm install` para que el lockfile comprometido se respete. `test:e2e` no es un paso de CI; el tipado de las pruebas ya se comprueba dentro del paso 3 (`npm run typecheck`).
+El flujo obtiene los submódulos recursivamente. La CI ejecuta Vitest tras compilar; `npm test` vuelve a compilar. `npm run verify` es una comprobación local independiente y no sustituye `test:integrations`.
 
-Node **22.22.2** es la versión mínima soportada y la CI fija exactamente esa. ESLint 9 declara `^20.9.0` y `@vscode/vsce` declara `>=20`, pero `jsdom@30` (y su `undici`) solo acepta `^22.22.2 || ^24.15.0 || >=26`; en Node 20 la ejecución de pruebas muere al cargar jsdom (`Cannot read properties of undefined (reading 'bind')`).
+La CI fija Node **24.24.0**. ESLint 9 declara `^20.9.0` y `@vscode/vsce` declara `>=20`, pero `jsdom@30` (y su `undici`) solo acepta `^22.22.2 || ^24.15.0 || >=26`; en Node 20 la ejecución de pruebas muere al cargar jsdom (`Cannot read properties of undefined (reading 'bind')`).
 
 El runner es Windows a propósito: varios contratos de prueba afirman semántica de rutas de Windows (letras de unidad, UNC, separador `\`). Un runner POSIX falla actualmente, aunque la extensión en sí sea multiplataforma.
 
@@ -175,7 +188,7 @@ La autoprueba cubre el análisis de grafo de `tests/dsh/fixtures/demo.mmd` y `de
 
 Fronteras que no deben leerse como verificadas:
 
-- El plugin registra ahora **10 proveedores de documentos editables** (8 formatos automáticos: markdown, mermaid, image, video, HTML en iframe con sandbox, XAML, `.lnk`, `.exe`; más el respaldo de solo lectura global `wispkit.readonlyAuto` y `wispkit.text` solo explícito) y depende de nuestro fork de `dsh-ide-code` (`feat/extension-api`): `auto` opcional en `registerEditableDocument` (los resúmenes lo incluyen), `openDocument(path, { providerId })` y `openTextDocument(path, { line?, column? })` (`Promise<boolean>`; devuelve `false` en una pestaña editable sucia). `selftest-extensions2` de aguas arriba pasa **142 comprobaciones** y las claves de capabilities no cambian. Un `dsh-ide-code` original sin los añadidos conserva las 3 herramientas, el panel de recursos y los menús 3D/`.lnk`/`.exe`; la detección de capacidades solo omite proveedores/comandos/menús editables.
+- El plugin registra ahora **13 proveedores de documentos editables** (11 formatos automáticos: TreeMD, Drawcode, FlowScope, markdown, mermaid, image, video, HTML en iframe con sandbox, XAML, `.lnk`, `.exe`; más el respaldo de solo lectura global `wispkit.readonlyAuto` y `wispkit.text` solo explícito) y depende de nuestro fork de `dsh-ide-code` (`feat/extension-api`): `auto` opcional en `registerEditableDocument` (los resúmenes lo incluyen), `openDocument(path, { providerId })` y `openTextDocument(path, { line?, column? })` (`Promise<boolean>`; devuelve `false` en una pestaña editable sucia). `selftest-extensions2` de aguas arriba pasa **142 comprobaciones** y las claves de capabilities no cambian. Un `dsh-ide-code` original sin los añadidos conserva las 4 herramientas, el panel de recursos y los menús 3D/`.lnk`/`.exe`; la detección de capacidades solo omite proveedores/comandos/menús editables.
 - La sonda histórica de documento editable pertenece a la **API v2 de `dsh-ide-code` (aguas arriba)** y a su plugin de sonda, no a `wispkit-dsh`; el comportamiento propio de documentos editables de Wispkit lo cubre la ejecución visible 56/56 (formatos abiertos por defecto, `note.txt` no secuestrado, volver a texto y reabrir con Wispkit, guardado de edición Markdown).
 - **Sigue sin automatizar / verificar**: atajos nativos de Electron (la forma web no tiene host Electron), instalación fuera del perfil aislado, otras compilaciones DSH; `packages/wispkit-dsh/` no forma parte del VSIX. Las limitaciones DSH restantes (el sandbox HTML pierde APIs del mismo origen, sin autoguardado/borrador/sesión/LSP/IA/recarga externa, sin marcadores/avisos de estado de carpeta/vigilancia externa, sin arrastre desde el Explorador, sin montar/desmontar del SO, sin herramientas propias, sin integraciones exclusivas de VS Code) están en [Limitaciones conocidas](limitations.es.md#41-paridad-del-plugin-dsh-lo-que-el-host-dsh-sigue-sin-poder-hacer).
 

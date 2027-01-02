@@ -28,30 +28,31 @@ VS Code 扩展同时发布在 [Visual Studio Marketplace](https://marketplace.vi
 |---|---|---|
 | VS Code | `^1.71.0` | 真实 GUI 验收已在 Windows 的 1.151.1、1.137.0、1.71.2 上通过（各 21/21 步） |
 | Node.js / npm | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | 仅构建、测试与 CLI 的 `npm install -g` 需要；CLI 产物本身是自包含的 |
-| .NET | .NET 10 Windows Desktop 运行时 | 只有 XAML 视图的渲染器需要；其余 8 个编辑器没有原生依赖 |
+| .NET | XAML: .NET 10 Windows Desktop | Drawcode (PE/CLI): .NET 10+ |
 | DSH | DSH CLI + 暴露 `ideCode` API v2 的 `dsh-ide-code` | 只有 `wispkit-dsh` 插件需要；在 DSH 0.3.0-rc.5 与 `dsh-ide-code` 1.19.2（`feat/extension-api`）上验证过。我们的 fork 增加 `registerEditableDocument` 可选 `auto`（摘要含 `auto`）、`openDocument(path, { providerId })` 与 `openTextDocument(path, { line?, column? })`（`Promise<boolean>`；把干净的可编辑标签转为普通文本标签，可编辑标签有未保存修改时返回 `false`）。上游 `selftest-extensions2` 142 项检查通过，capabilities 键集合未变 |
 
 Windows 是开发与完整验收的平台。Linux/macOS 适配器有注入 IO 的单测/契约测试，但尚未在真实 Linux/macOS 主机上运行；见[已知限制](limitations.zh-CN.md)。
 
 ## 构建发布产物
 
-从干净的检出开始：
+完整源码构建需要 Git、Node.js **24.24.0**（与 CI 一致）、npm、pnpm **12.4.1** 和 **.NET 10 SDK**。 PE/CLI 解析依赖随包元数据工具与 .NET 10 或更高版本运行时。 完整 FlowScope 需要与宿主系统及 CPU 匹配的 DuckDB 原生库。MAT v5 另需 Python、NumPy 和 SciPy。
 
 ```powershell
 npm ci
-npm run compile          # out/node、out/web、out/extension.cjs、out/wispkit.cjs、out/dsh-plugin、out/wispkit-cli
+npm run setup:integrations
+npm run compile          # out/integrations, out/node、out/web、out/extension.cjs、out/wispkit.cjs、out/dsh-plugin、out/wispkit-cli
 npm run package:all      # compile + VSIX + DSH 包 + CLI 包 → dist/
 ```
 
-`npm run package:all` 是 `npm run compile && npm run package && npm run package:dsh && npm run package:cli` 的便捷别名。完成后 `dist/` 里恰好有三个文件：
+请保留包内 `integrations/` 目录。构建包含平台相关文件，不要用历史包体积作为发布门槛。
 
-| 文件 | 包内文件数 | 本版本大小 |
-|---|---|---|
-| `wispkit-0.2.20.vsix` | 77（扩展清单、`out/`、`out/web/`、docs、XAML 渲染器） | 约 2.99 MB |
-| `wispkit-cli-0.2.20.tgz` | 28（`wispkit.cjs` + `web/` 25 个文件 + 清单 + README） | 约 1.5 MB |
-| `wispkit-dsh-0.1.0.tgz` | 34（Host `core.js` + `pure.js`、Client、`media/` 全部资源、`demo/`、清单、README） | 约 1.5 MB |
+| 发行包 | 运行时位置 |
+|---|---|
+| `wispkit-<version>.vsix` | `out/integrations/` |
+| `wispkit-cli-<version>.tgz` | `integrations/` |
+| `wispkit-dsh-<version>.tgz` | `integrations/` |
 
-单独构建某一种产物：`npm run package`（VSIX）、`npm run package:cli` 或 `npm run package:dsh`。`npm run verify` 运行与 CI 相同的自动化门禁，并把日志写到 `tests/artifacts/acceptance/after/`。
+单独构建某一种产物：`npm run package`（VSIX）、`npm run package:cli` 或 `npm run package:dsh`。`npm run verify` 运行本地门禁，并把日志写到 `tests/artifacts/acceptance/after/`。
 
 ## 安装 VS Code 扩展
 
@@ -76,7 +77,7 @@ code --list-extensions | Select-String wispkit    # 验证：应输出 harrrry.w
 
 ## 安装独立本地 Web / CLI
 
-CLI 是自包含的 CommonJS bundle 加一个 `web/` 运行时目录；运行时不依赖仓库检出，也不需要 `node_modules`。
+CLI 发行包包含 `wispkit.cjs`、`web/` 和 `integrations/`，无需源码检出。
 
 **从 tarball 全局安装：**
 
@@ -107,15 +108,15 @@ wispkit web --root . --port 0 --open    # 浏览目录树（随机回环端口�
 wispkit serve .\docs\architecture.zh-CN.md    # open 的别名
 ```
 
-- `--view` 选择视图：`markdown | mermaid | image | video | html | xaml | readonly | binary | graph3d | subtree | compare | storage`。
+- `--view` 选择视图：`treemd | drawcode | flowscope | convert | markdown | mermaid | image | video | html | xaml | readonly | binary | graph3d | subtree | compare | storage`。
 - `--root` 约束所有文件读写与系统打开（`realpath` + 根白名单）；`--host` 只接受回环地址；每个请求都需要会话 token（打印在 URL 中，也可用 `--token` 指定）。
-- 请保持 `wispkit.cjs` 与 `web/` 在同一目录——bundle 从自己旁边的 `web/` 读取页面资源。
+- 请将两个资源目录与 `wispkit.cjs` 保持同级。
 - **升级**：再次 `npm install -g .\dist\wispkit-cli-<新版本>.tgz`。
 - **卸载**：`npm uninstall -g wispkit-cli`。
 
 ## 安装 DSH 插件（`wispkit-dsh`）
 
-插件不再只有 3D：通过 `dsh-ide-code` 的 `ideCode` API v2 注册 10 个可编辑文档 provider：8 个默认接管格式（`wispkit.markdown`、`wispkit.mermaid`、`wispkit.image`、`wispkit.video`、`wispkit.html`（沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`、`wispkit.executable`）、`wispkit.readonlyAuto`（全局只读开关 `wispkit.toggleReadOnly` 打开后对非格式文件自动兜底，默认关闭）与仅显式打开的 `wispkit.text`（共 10 个），3 个工具（`wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`），`Wispkit 资源管理` 侧栏面板（`自定义资源管理` / `存储器` 标签页）与 资源管理头部齿轮或 `wispkit.settings.open` 打开的 `Wispkit 设置` 模态框（默认开启 IDE 内打开链接、全局只读开关、Mermaid 主题、删除确认、允许根目录），以及与 VS Code id 对齐的资源管理器 / 标签右键菜单和命令。Markdown/HTML 相对链接与 `vscode://file/...` 默认在 IDE 内打开；Markdown 用随包库渲染 Mermaid 围栏，页面跟随 DSH 主题/语言，系统终端经共享启动器启动。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`；允许根为 DSH 工作区注册表加 `WISPKIT_ROOTS`（都没有时回退到自带的 `demo/`）。它需要带 `feat/extension-api` 新 API（`auto`、`openDocument(path, { providerId, line, column })`、`openTextDocument`、工具 `theme`）的 `dsh-ide-code` fork；原版没有这些能力时仍可使用 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，能力探测只跳过可编辑 provider / 命令 / 菜单。
+插件不再只有 3D：通过 `dsh-ide-code` 的 `ideCode` API v2 注册 13 个可编辑文档 provider：11 个默认接管格式（`wispkit.treemd`, `wispkit.drawcode`, `wispkit.flowscope`, `wispkit.markdown`、`wispkit.mermaid`、`wispkit.image`、`wispkit.video`、`wispkit.html`（沙箱 iframe）、`wispkit.xaml`、`wispkit.shellLink`、`wispkit.executable`）、`wispkit.readonlyAuto`（全局只读开关 `wispkit.toggleReadOnly` 打开后对非格式文件自动兜底，默认关闭）与仅显式打开的 `wispkit.text`（共 13 个），4 个工具（`wispkit.convert`, `wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`），`Wispkit 资源管理` 侧栏面板（`自定义资源管理` / `存储器` 标签页）与 资源管理头部齿轮或 `wispkit.settings.open` 打开的 `Wispkit 设置` 模态框（默认开启 IDE 内打开链接、全局只读开关、Mermaid 主题、删除确认、允许根目录），以及与 VS Code id 对齐的资源管理器 / 标签右键菜单和命令。Markdown/HTML 相对链接与 `vscode://file/...` 默认在 IDE 内打开；Markdown 用随包库渲染 Mermaid 围栏，页面跟随 DSH 主题/语言，系统终端经共享启动器启动。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`；允许根为 DSH 工作区注册表加 `WISPKIT_ROOTS`（都没有时回退到自带的 `demo/`）。它需要带 `feat/extension-api` 新 API（`auto`、`openDocument(path, { providerId, line, column })`、`openTextDocument`、工具 `theme`）的 `dsh-ide-code` fork；原版没有这些能力时仍可使用 4 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，能力探测只跳过可编辑 provider / 命令 / 菜单。 DSH 需配套 `dsh-ide-code` 的 `feat/extension-api` 分支（API v2）；`keepAlive` 用于切换标签时保留页面，`refreshExplorer` 用于刷新生成结果。保留页面不等于重启后恢复草稿。
 
 ```powershell
 npm run compile          # 生成 out/node、out/web、out/dsh-plugin（host/core.js、host/pure.js、client.js、media/、demo/）
@@ -140,10 +141,10 @@ dsh --profile web --host 127.0.0.1 --port 3101 --no-open
 
 | 宿主 | 命令 | 预期 |
 |---|---|---|
-| 包内容 | `node tools/acceptance/check-package.mjs` | 校验 VSIX 成员、38 文件 DSH tarball 与 28 文件 CLI tarball；输出 `package-check: OK` |
+| 包内容 | `node tools/acceptance/check-package.mjs` | VSIX + DSH + CLI: `package-check: OK` |
 | CLI 安装 | `node tools/acceptance/check-cli-install.mjs` | 把 tarball 安装到临时 npm 前缀，运行 `wispkit --version` / `--help`，启动 `wispkit web`，验证带 token 的首页返回 200、无 token 的 URL 返回 403 |
 | VS Code | `code --list-extensions`；重载窗口并打开 `.md` | 列出 `harrrry.wispkit`；进入 Wispkit Markdown 编辑器；扩展宿主无激活错误 |
-| DSH | `npm run test:dsh`；打开 DSH 查看 Wispkit 面板 | 自检 24/24；`Wispkit 资源管理` 面板显示 `自定义资源管理` 与 `存储器` 标签页；`.md` / `.mmd` / 图片 / 视频 / HTML / XAML / `.lnk` / `.exe` 默认用 Wispkit 打开，`note.txt` 仍在 DSH 文本编辑器；可选 `node tools/acceptance/dsh-visible.mjs` 为 56/56 |
+| DSH | `npm run test:dsh`；打开 DSH 查看 Wispkit 面板 | 检查 `.tree.md`、`.o`、`.csv` 的默认打开，`note.txt` 保持文本打开，文件及目录转换菜单、切换标签后未保存内容仍在。 |
 | 完整自动化门禁 | `npm run verify` | compile、typecheck、lint、check:arch、vitest、e2e、docs-check、DSH 自检、layout、package、package:dsh、package:cli、package-check 与 cli-install 全部通过 |
 
 真实宿主证据（真实 VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI、独立端可见 Edge、隔离可见 DSH + Windows UIA）在本地生成到 `tests/artifacts/acceptance/real-host/`，命令、截图与限制记录见[构建与验证](build-and-verify.zh-CN.md#真实宿主验收toolsacceptance第四轮)。`tests/artifacts/` 目录按设计被 git 忽略，也不进任何发布产物。
@@ -164,5 +165,5 @@ dsh --profile web --host 127.0.0.1 --port 3101 --no-open
 
 ## 已验证与未验证的边界
 
-- 本仓库已验证：三类产物的构建（`npm run package:all`）、包内容检查（VSIX 77 文件 / 2.99 MB、CLI 28 文件 / 约 1.5 MB、DSH 38 文件 / 约 1.6 MB）、CLI 全局安装到干净的临时 npm 前缀（含 version/help 与一次真实本地 Web 请求）、真实 VS Code GUI 1.151.1 / 1.137.0 / 1.71.2 激活、独立端可见 Edge 验收（23/23）与隔离可见 DSH 验收（56/56，Windows）。
+- **集成前的历史记录**：本仓库已验证：三类产物的构建（`npm run package:all`）、包内容检查（VSIX 77 文件 / 2.99 MB、CLI 28 文件 / 约 1.5 MB、DSH 38 文件 / 约 1.6 MB）、CLI 全局安装到干净的临时 npm 前缀（含 version/help 与一次真实本地 Web 请求）、真实 VS Code GUI 1.151.1 / 1.137.0 / 1.71.2 激活、独立端可见 Edge 验收（23/23）与隔离可见 DSH 验收（56/56，Windows）。
 - 这里没有验证：从本仓库发布到 VS Code Marketplace / npm registry、在隔离 profile 之外安装 DSH 插件、其它 DSH 版本或 Electron 桌面壳、真实 Linux/macOS 主机。见[已知限制](limitations.zh-CN.md)。

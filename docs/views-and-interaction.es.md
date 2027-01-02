@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Vistas e interacción
-description: Composición de la interfaz, gestos, atajos y contratos de mensajes de los nueve editores personalizados, la gestión de recursos personalizada, el panel de subárbol y el panel de visualización 3D
+description: Composición de la interfaz, gestos, atajos y contratos de mensajes de los doce editores personalizados, la gestión de recursos personalizada, el panel de subárbol y el panel de visualización 3D
 tags: [views, interaction, webview, gestures]
 status: stable
 generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
@@ -15,6 +15,10 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 | Vista | viewType | Cómo se abre | Prioridad |
 |---|---|---|---|
+| TreeMD | `wispkit.treemd` | `.tree.md` | `option` + `workbench.editorAssociations` |
+| Drawcode | `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | `default` |
+| FlowScope | `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | `default` |
+| Convertir documentos o generar un diagrama… | `wispkit.convert` | Haz clic derecho en un archivo o una carpeta. Se convierte la versión en disco: guarda primero los cambios. Las rutas relativas parten de la raíz del espacio de trabajo. | Comando |
 | Navegación Markdown | `wispkit.markdown` | doble clic en `.md` / `.markdown` | `default` (toma el control) |
 | Navegación de imágenes | `wispkit.image` | doble clic en `.png` `.jpg` `.jpe` `.jpeg` `.jfif` `.bmp` `.gif` `.ico` `.webp` `.avif` `.apng` `.svg` `.heic` `.heif` `.tif` `.tiff` `.jxl` | `default` (toma el control) |
 | Navegación de vídeo | `wispkit.video` | doble clic en `.mp4` `.m4v` `.mov` `.webm` `.ogv` `.mkv` `.avi` `.wmv` `.flv` `.mpg` `.mpeg` `.m2ts` `.3gp` `.3g2` `.rm` `.rmvb` | `default` (toma el control) |
@@ -533,12 +537,15 @@ El host independiente sirve los bundles compartidos del front-end desde un servi
 
 ## Interacción del plugin DSH (`wispkit-dsh`)
 
-El plugin DSH se registra a través del servicio `ideCode` de `dsh-ide-code` (API v2, `inject: ['ideCode']`) usando nuestro fork (`feat/extension-api`). Todos los registros van envueltos en `ctx.effect`, así que Cordis los elimina al descargar el plugin. El Host monta el router HTTP independiente compartido bajo `/wispkit` y el Client incrusta las mismas páginas en iframes (la página HTML va en un iframe con sandbox sin `allow-same-origin`). Sin los añadidos del fork (`auto` en `registerEditableDocument`, `openDocument(path, { providerId })`, `openTextDocument(path, { line?, column? })`), la detección de capacidades omite los proveedores/comandos/menús editables, por lo que un `dsh-ide-code` original conserva las 3 herramientas, el panel de recursos y los menús 3D/`.lnk`/`.exe`.
+El plugin DSH se registra a través del servicio `ideCode` de `dsh-ide-code` (API v2, `inject: ['ideCode']`) usando nuestro fork (`feat/extension-api`). Todos los registros van envueltos en `ctx.effect`, así que Cordis los elimina al descargar el plugin. El Host monta el router HTTP independiente compartido bajo `/wispkit` y el Client incrusta las mismas páginas en iframes (la página HTML va en un iframe con sandbox sin `allow-same-origin`). Sin los añadidos del fork (`auto` en `registerEditableDocument`, `openDocument(path, { providerId })`, `openTextDocument(path, { line?, column? })`), la detección de capacidades omite los proveedores/comandos/menús editables, por lo que un `dsh-ide-code` original conserva las 4 herramientas, el panel de recursos y los menús 3D/`.lnk`/`.exe`.
 
 ### Documentos abiertos por defecto
 
 | Provider ID | Coincide con | Interacción |
 |---|---|---|
+| `wispkit.treemd` | `.tree.md` | Edita, valida y guarda el árbol seleccionado. Se comprueban los conflictos por cambios externos. |
+| `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | Consulta metadatos y relaciones entre módulos. Exporta Drawio, Mermaid, Markdown o JSON. |
+| `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | Grafica campos, filtra filas, consulta estadísticas y exporta una selección. |
 | `wispkit.markdown` | `.md` / `.markdown` | página Markdown compartida en `/wispkit/view?view=markdown`: índice, zoom, búsqueda, tema, menú contextual de medios, renderizado integrado de bloques Mermaid y edición de párrafos en línea funcional; el estado sucio/guardado se sincroniza por `window.__wispkitBridge`. Mismos límites que independiente: sin scripts / estilos de vista previa de terceros, drawio, render matemático ni temas de resaltado de código |
 | `wispkit.mermaid` | `.mmd` / `.mermaid` | página `.mmd` compartida con `mermaid-lib.js`; botones renderizar / fuente / abrir 3D |
 | `wispkit.image` | extensiones de imagen | página de imagen compartida sobre `/wispkit/file`; zoom / desplazamiento; menú contextual solo copiar ruta / abrir externo (sin guardar como) |
@@ -554,6 +561,7 @@ El plugin DSH se registra a través del servicio `ideCode` de `dsh-ide-code` (AP
 
 | Tool ID | Interacción |
 |---|---|
+| `wispkit.convert` | Haz clic derecho en un archivo o una carpeta. Se convierte la versión en disco: guarda primero los cambios. Las rutas relativas parten de la raíz del espacio de trabajo. |
 | `wispkit.graph3d` | página de herramienta iframe que reutiliza la página 3D compartida: selectores izquierdo/derecho, fusión, layouts, gestos de cámara, imágenes de nodo; se abre desde los menús `3D 可视化浏览`, `wispkit.openGraph3d` / `wispkit.graph3d.open`, o una entrada `.WispkitView` de carpeta con `openWith: wispkit.graph3d` |
 | `wispkit.subtree` | página de herramienta iframe que reutiliza la página de subárbol independiente (sigue el tema/idioma del host, tema claro/oscuro legible, interfaz en chino, altura completa); se abre desde el menú de carpeta del Explorador 浏览子树 o desde el clic en carpeta del gestor de recursos. Columnas fijas, herramientas propias deshabilitadas (en el host independiente), sin tema de iconos ni arrastre hacia fuera |
 | `wispkit.compare` | página de herramienta iframe que reutiliza la página de comparación de dos paneles independiente + `/wispkit/api/diff`; se abre desde el botón/comando 对比浏览 del gestor de recursos o un menú de carpeta |

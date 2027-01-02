@@ -12,11 +12,11 @@
 
 [English](README.md) | **中文** | [Español](README.es.md)
 
-> VS Code 的浏览增强扩展。**不修改 VS Code 任何文件、不依赖补丁**，用 9 个自定义编辑器承载 Markdown / Mermaid / 图片 / 视频 / HTML / XAML / 只读文本 / Windows 快捷方式 / 可执行文件，另加一个活动栏的自定义资源管理视图、一个资源管理器子树面板，以及 Markdown / Mermaid 的 3D 图浏览面板。
+> VS Code 的浏览增强扩展。**不修改 VS Code 任何文件、不依赖补丁**，用 12 个自定义编辑器承载 TreeMD / Drawcode / FlowScope / Markdown / Mermaid / 图片 / 视频 / HTML / XAML / 只读文本 / Windows 快捷方式 / 可执行文件，另加一个活动栏的自定义资源管理视图、一个资源管理器子树面板，以及 Markdown / Mermaid 的 3D 图浏览面板。
 
-扩展宿主是纯 TypeScript（`engines.vscode: ^1.71.0`），在 Windows 上开发与验证。XAML 视图附带一个 framework-dependent 的 .NET 渲染器，需要 .NET 10 的 Windows Desktop 运行时；其余 8 个视图零原生依赖。
+扩展宿主是纯 TypeScript（`engines.vscode: ^1.71.0`），在 Windows 上开发与验证。XAML 视图附带一个 framework-dependent 的 .NET 渲染器，需要 .NET 10 的 Windows Desktop 运行时。
 
-同一仓库还构建一个**独立本地 Web/CLI 工具**：`out/wispkit.cjs`（bin 名 `wispkit`）提供只绑定回环地址、带多标签工作台与 Wispkit 资源管理器（自定义资源树 + 存储器，对齐 VS Code 视图；Android WebView 壳共用同一面板）的本地 Web 界面，可用 `wispkit open <文件>`、`wispkit web [--root …]` 或 `wispkit serve <文件|目录>` 启动；`npm run compile` 之后也可以直接 `node out/wispkit.cjs --help`。它复用共享前端，但不是 VS Code 扩展：VS Code 生态集成在那里不可用。`npm run package:cli` 还会把它打成可安装的独立发行包（`dist/wispkit-cli-0.2.20.tgz`，`npm install -g …`）。仓库里的 [`packages/wispkit-dsh/`](packages/wispkit-dsh/README.md) 是独立包（包名 `wispkit-dsh`，中文 README），通过 `dsh-ide-code` API v2 把 Wispkit 带进 DSH：Host 把共享独立端 Web 路由挂载到 `/wispkit`，Client 默认用 Wispkit 打开 Markdown / Mermaid / 图片 / 视频 / HTML / XAML / `.lnk` / `.exe`（只读文本保持仅显式打开），提供 3D / 子树 / 对比工具、`Wispkit 资源管理` 面板（自定义资源管理 + 存储器）及对齐的右键菜单/命令。它需要我们的 `dsh-ide-code` fork（`feat/extension-api`；`auto`、`openDocument`、`openTextDocument`），并复用共享的 `.WispkitView/resource-tree.json`。详见[架构 → 多宿主架构](docs/architecture.zh-CN.md#多宿主架构)、[视图与交互 → DSH 插件交互](docs/views-and-interaction.zh-CN.md#dsh-插件交互wispkit-dsh)与[宿主能力矩阵](docs/architecture.zh-CN.md#宿主能力矩阵实现与验证状态)。
+同一仓库还构建一个**独立本地 Web/CLI 工具**：`out/wispkit.cjs`（bin 名 `wispkit`）提供只绑定回环地址、带多标签工作台与 Wispkit 资源管理器（自定义资源树 + 存储器，对齐 VS Code 视图；Android WebView 壳共用同一面板）的本地 Web 界面，可用 `wispkit open <文件>`、`wispkit web [--root …]` 或 `wispkit serve <文件|目录>` 启动；`npm run compile` 之后也可以直接 `node out/wispkit.cjs --help`。它复用共享前端，但不是 VS Code 扩展：VS Code 生态集成在那里不可用。`npm run package:cli` 还会把它打成可安装的独立发行包（`dist/wispkit-cli-0.2.20.tgz`，`npm install -g …`）。仓库里的 [`packages/wispkit-dsh/`](packages/wispkit-dsh/README.md) 是独立包（包名 `wispkit-dsh`，中文 README），通过 `dsh-ide-code` API v2 把 Wispkit 带进 DSH：Host 把共享独立端 Web 路由挂载到 `/wispkit`，Client 默认用 Wispkit 打开 TreeMD / Drawcode / FlowScope / Markdown / Mermaid / 图片 / 视频 / HTML / XAML / `.lnk` / `.exe`（只读文本保持仅显式打开），提供 转换 / 3D / 子树 / 对比工具、`Wispkit 资源管理` 面板（自定义资源管理 + 存储器）及对齐的右键菜单/命令。它需要我们的 `dsh-ide-code` fork（`feat/extension-api`；`auto`、`openDocument`、`openTextDocument`），并复用共享的 `.WispkitView/resource-tree.json`。详见[架构 → 多宿主架构](docs/architecture.zh-CN.md#多宿主架构)、[视图与交互 → DSH 插件交互](docs/views-and-interaction.zh-CN.md#dsh-插件交互wispkit-dsh)与[宿主能力矩阵](docs/architecture.zh-CN.md#宿主能力矩阵实现与验证状态)。
 
 ## 它解决什么问题
 
@@ -34,20 +34,41 @@
 | 常用文件夹分散在各处，每次都要一层层点 | **自定义资源管理**：活动栏里用虚拟组 + 文件夹自由组织（任意层级），支持拖拽、导入导出与直接编辑 JSON；下方可收纳的「存储器」区域直接列出硬盘 / U 盘 / 网络位置的挂载点 |
 | 命令面板翻译了，但扩展自己画的页面还是单语 | **三套界面语言**（英文 / 简体中文 / 西班牙文）同时覆盖页面与清单：工具栏、列头、提示与确认框都跟随宿主显示语言；缺译时回退成可读文本，而不是把词条 key 显示出来 |
 
+## 打开文件与转换文档
+
+在 Wispkit 中打开文件即可进入对应工作台，无需再次选择文件。
+
+| 文件或目录 | 操作 |
+|---|---|
+| `.tree.md` | **TreeMD** — 直接编辑选中的树文档，校验并保存；外部修改触发冲突检查。 |
+| `.dll` `.so` `.out` `.a` `.o` | **Drawcode** — 查看元数据和模块交联，导出 Drawio、Mermaid、Markdown 或 JSON。 |
+| `.csv` `.tsv` `.parquet` `.mat` `.mf4` | **FlowScope** — 选择字段绘图、筛选表格、查看统计并导出选区。 |
+| `.md` `.markdown` `.docx` `.doc` | **转换与生成…** → mdbook: Markdown 转 Word 或 HTML，Word 转 Markdown；DOCX 可提取样式配置。 |
+| 文件夹 / `book.yaml` / `book.yml` | **转换与生成…** → mdbook: 文件夹可逐个批量转换；按书籍清单可合订为一本 HTML 书或 Word 文档。 |
+| `.c` `.h` `.cpp` `.hpp` `.cc` `.hh` `.cs` | **转换与生成…** → Drawcode: 从 C、C++、C# 源文件或目录生成 `.drawio` 图。 |
+
+右键单个文件或目录。在 VS Code 中，菜单名为「文档转换或生成图表…」。转换读取磁盘版本，请先保存编辑；相对输出路径从工作区根目录解析。
+
+PE/CLI 解析依赖随包元数据工具与 .NET 10 或更高版本运行时。 完整 FlowScope 需要与宿主系统及 CPU 匹配的 DuckDB 原生库。MAT v5 另需 Python、NumPy 和 SciPy。 轻量兼容模式只读 UTF-8 CSV/TSV（上限 4 MiB、50,000 行、200 列、250,000 个单元格）。
+
 ## 快速开始
 
 ### 从源码构建
 
+完整源码构建需要 Git、Node.js **24.24.0**（与 CI 一致）、npm、pnpm **12.4.1** 和 **.NET 10 SDK**。
+
 ```bash
 npm ci
-npm run compile        # tsc + esbuild + staging：out/web、out/extension.cjs、out/wispkit.cjs、out/dsh-plugin、out/wispkit-cli
-npm test               # 先 compile，再 vitest run：146 个文件 / 1,680 条用例，不启动 VS Code
+npm run setup:integrations
+npm run compile        # tsc + esbuild + staging：out/integrations, out/web、out/extension.cjs、out/wispkit.cjs、out/dsh-plugin、out/wispkit-cli
+npm run test:integrations
+npm test               # compile + vitest
 npm run test:e2e       # 独立本地 Web + 系统 Edge（headless），11 个阶段 / 6 张截图
-npm run verify         # 完整自动化门禁（与 CI 同序），14 项
+npm run verify
 npm run package:all    # 构建全部三个发布产物到 dist/
 ```
 
-GitHub Actions CI 在每次 push 与 pull request 上跑同一套门禁（见[构建与验证](docs/build-and-verify.zh-CN.md#ci)）。
+详见 [Windows CI 顺序](docs/build-and-verify.zh-CN.md#ci)。
 
 ### 安装发布产物
 
@@ -76,7 +97,7 @@ dotnet build -c Release
 
 ## 核心概念
 
-1. **用自定义编辑器，不补丁 VS Code** — 9 个 `CustomEditorProvider` 竞争打开方式；Markdown / Mermaid / 图片 / 视频 / HTML / XAML 是 `priority: default`（默认接管），只读文本是 `option`（要显式切换）。想退回内置：*Reopen Editor With…* 或 `workbench.editorAssociations`。
+1. **用自定义编辑器，不补丁 VS Code** — `*.tree.md` 通过默认关联优先进入 `wispkit.treemd`，普通 Markdown 不变。可用「重新打开编辑器的方式…」或 `workbench.editorAssociations` 切换。
 2. **宿主定路径，前端定交互** — webview 里的资源地址是 `vscode-webview://`，**反解不出真实路径**；所以媒体右键只上报「第几个元素 + 类型」，路径与源码由宿主回 Markdown 原文里取，图片再用 `alt` 交叉校验。详见 [架构](docs/architecture.zh-CN.md)。
 3. **渲染走内置管线，不自己实现 Markdown** — 用内置引擎的隐藏命令 `markdown.api.render`，这样第三方 `markdown.markdownItPlugins`（mermaid、katex）自动生效；内容更新后在 `window` 派发 `vscode.markdown.updateContent` 让前端脚本重渲染。详见 [视图与交互](docs/views-and-interaction.zh-CN.md)。
 4. **只读 = 不加载，不是禁编辑** — 只读预览读文件头若干字节、按行截断，不构建 `TextDocument`、不整份进内存；右下角「解锁编辑」切回原生编辑器。详见 [配置参考](docs/configuration.zh-CN.md)。
@@ -97,7 +118,7 @@ dotnet build -c Release
 | 扩展承诺了什么、每一项按什么判定 | [需求与验收判据](docs/requirements.zh-CN.md) |
 | 质量目标、测试层级与各自盲区、合并门禁、缺陷分级 | [测试与质量约束](docs/test-and-quality.zh-CN.md) |
 | 分层核心、模块职责、三个宿主（VS Code、独立本地 Web/CLI、DSH 插件）、一次完整数据流、能力矩阵 | [架构](docs/architecture.zh-CN.md) |
-| 9 个视图、自定义资源管理、子树面板与 3D 图浏览的交互、手势、消息契约；独立端页面与 DSH 插件交互 | [视图与交互](docs/views-and-interaction.zh-CN.md) |
+| 自定义编辑器、自定义资源管理、子树面板与 3D 图浏览的交互、手势、消息契约；独立端页面与 DSH 插件交互 | [视图与交互](docs/views-and-interaction.zh-CN.md) |
 | 19 个配置项的字段级参考、`Wispkit.json`、工具占位符 | [配置参考](docs/configuration.zh-CN.md) |
 | 安装、升级与排查三类交付物（VSIX / CLI tarball / DSH tarball） | [安装与部署](docs/installation.zh-CN.md) |
 | 构建、测试、独立端 Edge E2E、DSH 插件自检与隔离真机 DSH 证据、真机探针、打包安装 | [构建与验证](docs/build-and-verify.zh-CN.md) |
@@ -126,9 +147,11 @@ dotnet build -c Release
 
 ## 构建与实测环境
 
+> 下方实测数据是历史基线，不代表本次集成的测试结果或包体积。
+
 | 项 | 值 |
 |---|---|
-| Node / npm | **^22.22.2 / ^24.15.0 / >=26**（jsdom 30 接受的范围）；CI 固定 22.22.2，在 Windows 上按 `npm ci` → lint → typecheck → check:arch → compile → test 执行 |
+| Node / npm | `^22.22.2 / ^24.15.0 / >=26` · Windows CI: Node 24.24.0, pnpm 12.4.1, .NET SDK 10 |
 | TypeScript | 5.7 |
 | esbuild | 0.24（12 个 webview bundle + CJS 扩展入口 `out/extension.cjs` + 自包含 CJS `out/wispkit.cjs`；`graph3d` 单独压缩；复制 `out/web/mermaid-lib.js`） |
 | 类型检查 | `npm run typecheck` = `tsc --noEmit && tsc -p tsconfig.tests.json` —— `src/` 与 `tests/` **均 0 错**（实测）；`npm run typecheck:tests` 是后半段的独立别名，同样退出 0。历史 363 个夹具类型错误已修复，测试类型检查现已纳入主门禁 |
@@ -204,7 +227,7 @@ dotnet build -c Release
 8. **自定义资源管理**：虚拟组不对应磁盘；工作区外绝对路径换机失效；没有文件监听，外部编辑要手动刷新且最后写入者获胜；符号链接 / 断链已于 2026-10-26 完成真机验证，无权限目录的边界（本地 NTFS 上 stat 仍成功）见限制页；多根工作区已于 2026-10-26 完成真机验证（见限制页）；远程 / 虚拟文件系统方面，本机没有 Remote-SSH / WSL / Dev Containers / Remote Tunnels 环境，原子写只在 SMB 回环共享上检查过（见限制页未验证第 13 条）。
 9. **HEIF / HEIC 与部分视频容器不能内嵌解码**：解码交给 VS Code 的 Chromium 内核；HEIF 需要 libheif（数 MB），TIFF / JXL / MKV / AVI / WMV / FLV / RMVB 多数没有内核解码器。按「不加大依赖」的约定，这些格式只给「系统默认应用 / 播放器打开」兜底；MP4（H.264/AAC）与 WebM（VP8/VP9）可以真正播放。
 10. **独立本地 Web/CLI 宿主是子集，不是 VS Code 的替代品**：VS Code 生态集成（`markdown.api.render` / 第三方预览脚本 / drawio、`vscode://` 链接、扩展命令、拖出到资源管理器、另存为 / drawio 宿主动作）不可用；Markdown 正文不注入第三方贡献脚本，但 Mermaid 围栏由随包库渲染；数学公式、代码高亮主题与 drawio 未打包；HTML 是同源提供的宽松 CSP 页面（没有 iframe 沙箱，**只打开可信 HTML，绝不把会话 token 暴露给不可信内容**）；只读页面先读整份文件再截断预览；`.lnk` 改写只在 Windows 可用（非 Windows 返回明确错误；路径经根 `realpath` 白名单约束）；XAML 只在 Windows 且找到随包 `.NET` 渲染器时渲染；存储器只读列出设备/挂载点，资源树与存储器页面为基础级（无占位符、文件夹状态警告、拖放或外部监听，无 OS 挂载/卸载，新工具栏按钮未被 23/23 可见脚本逐项点击；第 35–40 条）。可用能力包括段落就地编辑（注入 `data-line` + `wispkit.requestSource`）、XAML 经 `wispkit.renderXaml` 重渲染、共享 `.WispkitView/resource-tree.json`、`/api/health`、`/api/storage`、`/api/wispkit-view`、`basePath` 与 `window.__wispkitBridge`。服务端加固：每个文件动作路径与 `/view`、`graph3d.refresh`、`systemTerminal`、`wispkit.binary.openTarget`、本地打开/复制都经 `realpath` + 允许根校验（支持多根），rename/new 名称拒绝分隔符/`..`/绝对路径/NUL，写入拒绝符号链接目标，服务保留目录 `.wispkit` 与 `.WispkitView` 拒绝用户文件写入，`newFile`/`newFolder` 拒绝已存在目标，JSON 请求体上限 2 MiB → 413，Mermaid 标题/源码转义。**独立端已禁用自定义工具执行**：`wispkit.subtree.tool` 一律返回 `独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。`，不读取 tools 文件、不展开模板、不启动进程（第 40 条）。
-11. **DSH 插件已与独立端对等，但有 DSH 专属限制**：`wispkit-dsh` 把共享独立端路由挂载到 `/wispkit`（要求 DSH 会话鉴权；非 GET 同源 `Origin`/`Sec-Fetch-Site` 校验；允许根来自 DSH `workspaceRegistry` + `WISPKIT_ROOTS`/`WISPKIT_ROOT`，回退 `demo/`；多根 realpath 校验；写入保留 `.wispkit` 与 `.WispkitView`），注册 10 个可编辑文档 provider：8 个格式自动（`wispkit.markdown`、`wispkit.mermaid`、`wispkit.image`、`wispkit.video`、不带 `allow-same-origin` 的沙箱 `wispkit.html`、`wispkit.xaml`、`wispkit.shellLink`、`wispkit.executable`）+ `wispkit.readonlyAuto`（auto、优先级 50；仅在 `wispkit.toggleReadOnly` 打开全局只读开关后匹配非格式文件，默认关闭）+ 仅显式 `wispkit.text`、3 个工具（`wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`）、`Wispkit 资源管理` 面板（`自定义资源管理` / `存储器`），以及对齐的 `explorerEntry` / `explorerBlank` / `tab` 菜单与命令。设置在 `Wispkit 资源管理` 面板头部（齿轮按钮弹出 `Wispkit 设置` 模态框；命令 `wispkit.settings.open` 打开同一模态框）：默认开启「在 IDE 内打开链接」，通过 `wispkit.resolveLink` 与 `openDocument(path, { line, column })` 把 Markdown/HTML 相对链接和 `vscode://file/...`（含行号）直接在当前 DSH IDE 内打开，关闭设置后回落系统默认程序；同面板可切换全局只读并查看允许根目录。独立端/DSH 的 Markdown 用随包 Mermaid 库渲染 Mermaid 围栏，页面跟随所选主题与 DSH/浏览器语言（中文界面），文档/工具/面板 iframe 铺满宿主高度；面板采用两列存储器卡片布局，根外挂载按钮禁用并给出明确提示，系统终端经共享启动器适配器启动。它需要我们的 `dsh-ide-code` fork（`feat/extension-api`；`auto`、`openDocument`、`openTextDocument`；上游 `selftest-extensions2` 142 项检查）；原版 `dsh-ide-code` 若缺少 `openDocument`/`openTextDocument`，仍可使用 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，仅可编辑 provider/命令/菜单会被能力探测跳过。剩余限制：HTML 沙箱失去同源 API / cookie / localStorage；无第三方 Markdown 预览 / drawio（数学公式、代码高亮与扩展脚本未打包）；可编辑文档无自动保存 / 草稿 / 会话 / LSP / AI / 外部重载，`openTextDocument` 对脏标签返回 `false`；资源树无占位符 / 文件夹状态警告 / 外部监听，不支持从 DSH 资源管理器拖入；存储器无 OS 挂载/卸载；自定义工具仍禁用；没有 VS Code 集成终端 / 编辑器标题 / 行内图标 / 在 VS Code 中打开；Wispkit 设置模态框提供常用选项（不是完整 VS Code 设置 UI）。自检 **24/24**；可见 DSH 验收 **56/56**（日志仅记录已知上游 `open.ensure` 500；所有步骤通过，浏览器控制台错误为 0）；Electron 原生快捷键与隔离 profile 外安装仍未自动化（第 41–42 条）。
+11. **DSH 插件已与独立端对等，但有 DSH 专属限制**：`wispkit-dsh` 把共享独立端路由挂载到 `/wispkit`（要求 DSH 会话鉴权；非 GET 同源 `Origin`/`Sec-Fetch-Site` 校验；允许根来自 DSH `workspaceRegistry` + `WISPKIT_ROOTS`/`WISPKIT_ROOT`，回退 `demo/`；多根 realpath 校验；写入保留 `.wispkit` 与 `.WispkitView`），注册 13 个可编辑文档 provider：11 个格式自动（`wispkit.treemd`, `wispkit.drawcode`, `wispkit.flowscope`, `wispkit.markdown`、`wispkit.mermaid`、`wispkit.image`、`wispkit.video`、不带 `allow-same-origin` 的沙箱 `wispkit.html`、`wispkit.xaml`、`wispkit.shellLink`、`wispkit.executable`）+ `wispkit.readonlyAuto`（auto、优先级 50；仅在 `wispkit.toggleReadOnly` 打开全局只读开关后匹配非格式文件，默认关闭）+ 仅显式 `wispkit.text`、4 个工具（`wispkit.convert`, `wispkit.graph3d`、`wispkit.subtree`、`wispkit.compare`）、`Wispkit 资源管理` 面板（`自定义资源管理` / `存储器`），以及对齐的 `explorerEntry` / `explorerBlank` / `tab` 菜单与命令。设置在 `Wispkit 资源管理` 面板头部（齿轮按钮弹出 `Wispkit 设置` 模态框；命令 `wispkit.settings.open` 打开同一模态框）：默认开启「在 IDE 内打开链接」，通过 `wispkit.resolveLink` 与 `openDocument(path, { line, column })` 把 Markdown/HTML 相对链接和 `vscode://file/...`（含行号）直接在当前 DSH IDE 内打开，关闭设置后回落系统默认程序；同面板可切换全局只读并查看允许根目录。独立端/DSH 的 Markdown 用随包 Mermaid 库渲染 Mermaid 围栏，页面跟随所选主题与 DSH/浏览器语言（中文界面），文档/工具/面板 iframe 铺满宿主高度；面板采用两列存储器卡片布局，根外挂载按钮禁用并给出明确提示，系统终端经共享启动器适配器启动。它需要我们的 `dsh-ide-code` fork（`feat/extension-api`；`auto`、`openDocument`、`openTextDocument`；上游 `selftest-extensions2` 142 项检查）；原版 `dsh-ide-code` 若缺少 `openDocument`/`openTextDocument`，仍可使用 4 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，仅可编辑 provider/命令/菜单会被能力探测跳过。剩余限制：HTML 沙箱失去同源 API / cookie / localStorage；无第三方 Markdown 预览 / drawio（数学公式、代码高亮与扩展脚本未打包）；可编辑文档无自动保存 / 草稿 / 会话 / LSP / AI / 外部重载，`openTextDocument` 对脏标签返回 `false`；资源树无占位符 / 文件夹状态警告 / 外部监听，不支持从 DSH 资源管理器拖入；存储器无 OS 挂载/卸载；自定义工具仍禁用；没有 VS Code 集成终端 / 编辑器标题 / 行内图标 / 在 VS Code 中打开；Wispkit 设置模态框提供常用选项（不是完整 VS Code 设置 UI）。自检 **24/24**；可见 DSH 验收 **56/56**（日志仅记录已知上游 `open.ensure` 500；所有步骤通过，浏览器控制台错误为 0）；Electron 原生快捷键与隔离 profile 外安装仍未自动化（第 41–42 条）。
 12. **验证边界**：重构后的 VSIX 已在真实 VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI 中安装并打开 9 个自定义编辑器、2 个视图与只读模式（各 21/21 步）；独立端可见 Edge 验收 23/23；隔离可见 DSH 验收 56/56（见[构建与验证](docs/build-and-verify.zh-CN.md)）。仍缺：Linux/macOS 适配器真机、部分深度交互（见未验证第 24–29 条）、独立端存储器工具栏按钮的逐项点击。类型检查已不再是缺口：`npm run typecheck` 同时包含 `src/` 与 `tests/`，均为 0 错。
 
 完整 42 条能力限制与 29 项未验证清单见 [已知限制](docs/limitations.zh-CN.md)。

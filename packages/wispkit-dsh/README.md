@@ -4,7 +4,10 @@ Wispkit 的 DSH 插件：通过 `dsh-ide-code` 的 `ideCode` 服务（apiVersion
 
 ## 功能
 
-- **默认用 Wispkit 打开**：通过 `registerEditableDocument` 注册 8 个格式默认接管 provider、1 个只读模式自动 provider 与 1 个显式只读 provider：
+- **默认用 Wispkit 打开**：通过 `registerEditableDocument` 注册 11 个格式默认接管 provider、1 个只读模式自动 provider 与 1 个显式只读 provider：
+  - `wispkit.treemd`（`.tree.md` 优先于 `.md`；树形编辑、校验、版本冲突检查，也可选「用 Markdown 预览」）
+  - `wispkit.drawcode`（`.dll/.so/.out/.a/.o`，程序集分析与图表导出）
+  - `wispkit.flowscope`（`.csv/.tsv/.parquet/.mat/.mf4`，当前数据集的绘图、筛选、统计与导出）
   - `wispkit.markdown`（`.md/.markdown`）
   - `wispkit.mermaid`（`.mmd/.mermaid`）
   - `wispkit.image`（png/jpg/gif/webp/svg/avif/heic/tiff 等）
@@ -18,7 +21,7 @@ Wispkit 的 DSH 插件：通过 `dsh-ide-code` 的 `ideCode` 服务（apiVersion
 - **侧栏「Wispkit 资源管理」面板**（工具栏默认纯图标 + tooltip，树条目名称完整显示、全路径作为 tooltip）：`自定义资源管理`（虚拟组/文件夹、添加/改名/移动/上移/下移/删除、内部拖拽、导入/导出、打开 JSON、对比浏览、系统资源管理器/系统终端/复制路径、从 DSH 资源管理器右键添加文件夹）与 `存储器`（本机磁盘/分区/挂载点枚举；两列卡片布局，根外挂载按钮禁用并给出提示，操作结果有内联通知）。资源树默认持久化到工作区 `.WispkitView/resource-tree.json`，与 VS Code 共享。
 - **资源管理面板内的「Wispkit 设置」模态框**（资源管理头部齿轮按钮 / 命令 `wispkit.settings.open`）：不再占用活动栏独立面板；「在 IDE 内打开链接」默认开启（持久化到浏览器 localStorage），另有 Mermaid 图表主题、删除节点前确认、全局只读模式、允许根目录与插件信息；底层 `wispkit.resolveLink` + `openDocument(path,{line,column})` 让 Markdown/HTML 相对链接与 `vscode://file/...` 在当前 IDE 内打开并定位行。
 - **主题 / 语言 / Mermaid**：页面 URL 携带 `theme` 与 `lang`，跟随 DSH 主题与 locale（中文界面），文档/工具/面板 iframe 铺满宿主高度；独立端/DSH Markdown 用随包 `mermaid-lib.js` 渲染 Mermaid 围栏；`/view` 错误返回主题化 HTML 说明页。
-- **工具页**：`wispkit.graph3d`（3D 图）、`wispkit.subtree`（目录树与文件操作）、`wispkit.compare`（双栏目录对比）。
+- **工具页**：`wispkit.graph3d`（3D 图）、`wispkit.subtree`（目录树与文件操作）、`wispkit.compare`（双栏目录对比）、`wispkit.convert`（转换与生成）。右键单个文档、源码或文件夹，选「转换与生成…」直接带入路径；支持 mdbook 单文件转换、文件夹批量或合订，以及 Drawcode 源码出图。转换读取磁盘版本，先保存编辑。
 - **右键/标签菜单与命令**：文件树条目/空白/标签三处菜单；对齐 VS Code 的命令 id（`wispkit.openWith`、`wispkit.graph3d.open`、`wispkit.reopenAsText`、`wispkit.openReadonly`、`wispkit.resourceTree.*`、`wispkit.storage.refresh`、`wispkit.shellLink.*`、`wispkit.executable.*` 等；节点级资源树命令需先在树中选中节点或按提示打开弹窗）；支持「用 DSH 文本编辑器打开」回落与「用 Wispkit 打开」显式接管；无 `.WispkitView/Wispkit.json` 的文件夹点击「展示（.WispkitView）」会在面板给出明确提示。
 
 ## 目录
@@ -30,24 +33,30 @@ src/adapters/inbound/dsh/
   client/index.js           Client 源码（构建为 out/dsh-plugin/client.js）
 packages/wispkit-dsh/       package.json / cordis.patch.yml / build.mjs / README
 out/dsh-plugin/             staging（ignored，可直接 npm pack）
-  index.js / host/core.js / host/pure.js / client.js / media/* / demo/* / xaml-render/* / package.json / cordis.patch.yml / README.md
+  index.js / host/core.js / host/pure.js / client.js / media/* / integrations/* / demo/* / xaml-render/* / package.json / cordis.patch.yml / README.md
 dist/wispkit-dsh-0.1.0.tgz  发布包（ignored）
-tests/dsh/selftest.mjs      插件产物自检（24 项）
+tests/dsh/selftest.mjs      插件产物自检
 tools/acceptance/dsh-visible.mjs  隔离 DSH_HOME + 可见 Edge 的真实验收
 ```
 
 ## 构建
 
+从 Wispkit 仓库根目录执行；完整构建需 Git、Node 24.24.0、npm、pnpm 12.4.1、.NET 10 SDK。
+
 ```powershell
+npm ci
+npm run setup:integrations
 npm run compile          # tsc -> out/node、esbuild -> out/web + Node bundle、staging -> out/dsh-plugin
-npm run test:dsh         # 24 passed, 0 failed
+npm run test:integrations
+npm run test:dsh
 npm run package:dsh      # 重新 staging -> dist/wispkit-dsh-0.1.0.tgz
 ```
 
 ## 依赖
 
 - DSH `0.3.0-rc.5` 或兼容版本。
-- `dsh-ide-code`（`feat/extension-api` 分支，需包含 apiVersion 2 的 `auto`、`openDocument(path,{providerId,line?,column?})`、`openTextDocument(path,{line?,column?})` 与工具 `theme` 扩展）。原版缺少这些 API 时仍会加载 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单；可编辑 provider / 命令 / 菜单经能力探测跳过。
+- `dsh-ide-code`（`feat/extension-api` 分支，需包含 apiVersion 2 的 `auto`、`openDocument(path,{providerId,line?,column?})`、`openTextDocument(path,{line?,column?})` 与工具 `theme` 扩展）。切标签保留会话依赖 `keepAlive`，生成后刷新文件树依赖 `refreshExplorer`；不等于重启后恢复草稿。旧 IDE 缺少所需 API 时部分注册可能跳过。
+- Drawcode 读取 PE/CLI 需 .NET 10 或更高运行时。FlowScope 完整版依赖与 DSH Host 平台匹配的 DuckDB 原生库；不匹配则仅能分析小型 UTF-8 CSV/TSV。MAT v5 需 Python、NumPy 和 SciPy。
 - Host 运行时无需额外 npm 依赖：Host 核心用 esbuild 打进 `host/core.js`（包含 markdown-it、diff 等独立 Web 复用逻辑）。
 
 ## 允许根与安全
@@ -70,6 +79,6 @@ npm run package:dsh      # 重新 staging -> dist/wispkit-dsh-0.1.0.tgz
 
 ## 验收
 
-- 插件自检：`npm run test:dsh` → **24 passed, 0 failed**。
+- 插件自检：`npm run test:dsh`。以下为集成前的历史验收，不代表新增三视图与转换在新版 DSH 上已实测。
 - 真实 DSH：`node tools/acceptance/dsh-visible.mjs` 在隔离 `DSH_HOME` + 隔离 `USERPROFILE` + 可见 Edge 中覆盖注册、10 个 provider、设置面板默认开启 IDE 内链接、全高中文主题页面、Mermaid-in-Markdown、资源管理面板 CRUD/存储器卡片/资源树 JSON、3D/子树/对比工具、右键/标签菜单、文本回落与重新接管、Markdown/HTML 链接 IDE 内打开、Markdown 编辑保存落盘、命令面板、刷新、UIA（**56/56 步**）；证据在 `tests/artifacts/acceptance/real-host/dsh-visible/`。
 - 与主仓库关系：本发布包不进根 VSIX；三语用户手册见 `docs/architecture{,.zh-CN,.es}.md`、`docs/installation*`、`docs/limitations*`。

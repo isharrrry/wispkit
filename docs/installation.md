@@ -28,30 +28,31 @@ The VS Code extension is also published on the [Visual Studio Marketplace](https
 |---|---|---|
 | VS Code | `^1.71.0` | Real GUI acceptance passed on Windows 1.151.1, 1.137.0 and 1.71.2 (21/21 steps each) |
 | Node.js / npm | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | Needed to build, test and run `npm install -g` for the CLI. The CLI bundle itself is self-contained |
-| .NET | .NET 10 Windows Desktop runtime | Only for the XAML view's renderer; the other eight editors have no native dependency |
+| .NET | XAML: .NET 10 Windows Desktop | Drawcode (PE/CLI): .NET 10+ |
 | DSH | DSH CLI + `dsh-ide-code` exposing `ideCode` API v2 | Required only for the `wispkit-dsh` plugin; verified with DSH 0.3.0-rc.5 and `dsh-ide-code` 1.19.2 (`feat/extension-api`). The unified fork adds `registerEditableDocument`'s optional `auto` flag (summaries include `auto`), `openDocument(path, { providerId })` and `openTextDocument(path, { line?, column? })` (`Promise<boolean>`; converts a clean editable tab to a normal text tab and returns `false` on a dirty editable tab). Upstream `selftest-extensions2` passes 142 checks; capability keys are unchanged |
 
 Windows is the developed and fully verified platform. Linux/macOS adapters are covered by injected-IO unit/contract tests but were not run on real Linux/macOS hosts; see [Known limitations](limitations.md).
 
 ## Build the release artifacts
 
-From a clean checkout:
+For a full source build use Git, Node.js **24.24.0** (CI), npm, pnpm **12.4.1** and the **.NET 10 SDK**. PE/CLI inspection needs the packaged metadata tool and .NET 10 or later. Full FlowScope requires DuckDB binaries for the host OS and CPU. MAT v5 also needs Python, NumPy and SciPy.
 
 ```powershell
 npm ci
-npm run compile          # out/node, out/web, out/extension.cjs, out/wispkit.cjs, out/dsh-plugin, out/wispkit-cli
+npm run setup:integrations
+npm run compile          # out/integrations, out/node, out/web, out/extension.cjs, out/wispkit.cjs, out/dsh-plugin, out/wispkit-cli
 npm run package:all      # compile + VSIX + DSH tarball + CLI tarball → dist/
 ```
 
-`npm run package:all` is a convenience alias for `npm run compile && npm run package && npm run package:dsh && npm run package:cli`. After it finishes, `dist/` contains exactly three files:
+Keep the packaged `integrations/` directory. The build includes platform-specific files; do not use the old archive sizes as release checks.
 
-| File | Files inside | Size (this version) |
-|---|---|---|
-| `wispkit-0.2.20.vsix` | 77 (extension manifest, `out/`, `out/web/`, docs, XAML renderer) | about 2.99 MB |
-| `wispkit-cli-0.2.20.tgz` | 28 (`wispkit.cjs` + 25 files under `web/` + manifest + README) | about 1.5 MB |
-| `wispkit-dsh-0.1.0.tgz` | 34 (host `core.js` + `pure.js`, client, all `media/` assets, `demo/`, manifest, README) | about 1.5 MB |
+| Package | Runtime location |
+|---|---|
+| `wispkit-<version>.vsix` | `out/integrations/` |
+| `wispkit-cli-<version>.tgz` | `integrations/` |
+| `wispkit-dsh-<version>.tgz` | `integrations/` |
 
-To build a single artifact, run `npm run package` (VSIX), `npm run package:cli` or `npm run package:dsh`. Run `npm run verify` to execute the automated gate suite (the same gates CI runs) and write its logs to `tests/artifacts/acceptance/after/`.
+To build a single artifact, run `npm run package` (VSIX), `npm run package:cli` or `npm run package:dsh`. Run `npm run verify` to execute the local checks and write its logs to `tests/artifacts/acceptance/after/`.
 
 ## Install the VS Code extension
 
@@ -76,7 +77,7 @@ Reload the VS Code window after installing or upgrading. Then open a `.md`, `.mm
 
 ## Install the standalone local Web/CLI
 
-The CLI is a self-contained CommonJS bundle plus a `web/` runtime directory; it needs no repository checkout and no `node_modules` at runtime.
+The CLI package includes `wispkit.cjs`, `web/` and `integrations/`. It does not require a source checkout.
 
 **Global install from the tarball:**
 
@@ -107,15 +108,15 @@ wispkit web --root . --port 0 --open    # browse a directory tree (random loopba
 wispkit serve .\docs\architecture.md    # alias of open
 ```
 
-- `--view` selects the view kind: `markdown | mermaid | image | video | html | xaml | readonly | binary | graph3d | subtree | compare | storage`.
+- `--view` selects the view kind: `treemd | drawcode | flowscope | convert | markdown | mermaid | image | video | html | xaml | readonly | binary | graph3d | subtree | compare | storage`.
 - `--root` confines every file read/write and system-open call (`realpath` + root whitelist); `--host` accepts only loopback addresses; every request needs the session token (printed in the URL, or supplied with `--token`).
-- Keep `wispkit.cjs` and `web/` together — the bundle resolves its assets from `web/` next to itself.
+- Keep both resource directories beside `wispkit.cjs`.
 - **Upgrade**: run `npm install -g .\dist\wispkit-cli-<new-version>.tgz` again.
 - **Uninstall**: `npm uninstall -g wispkit-cli`.
 
 ## Install the DSH plugin (`wispkit-dsh`)
 
-The plugin is no longer 3D-only: through the `ideCode` API v2 of `dsh-ide-code` it registers 10 editable-document providers: 8 default-opening format providers (`wispkit.markdown`, `wispkit.mermaid`, `wispkit.image`, `wispkit.video`, `wispkit.html` in a sandboxed iframe, `wispkit.xaml`, `wispkit.shellLink`, `wispkit.executable`), `wispkit.readonlyAuto` (auto fallback for non-format files after the `wispkit.toggleReadOnly` global read-only toggle; off by default) and explicit-only `wispkit.text` (10 registered), 3 tools (`wispkit.graph3d`, `wispkit.subtree`, `wispkit.compare`), the `Wispkit 资源管理` sidebar panel (自定义资源管理 / 存储器 tabs), the in-panel `Wispkit 设置` modal opened from the resource manager gear or `wispkit.settings.open` (internal link opening on by default, global read-only toggle, Mermaid theme, delete confirmation, allowed roots), and Explorer/tab context menus and commands aligned with the VS Code ids. Markdown/HTML relative and `vscode://file/...` links open inside the IDE by default; Markdown renders fenced Mermaid blocks with the bundled library, pages follow DSH theme/locale, and the system terminal uses the shared launcher. The Host mounts the shared standalone HTTP router under `/wispkit`; allowed roots are the DSH workspace registry plus `WISPKIT_ROOTS` (falling back to the bundled `demo/`). It requires our `dsh-ide-code` fork with the `feat/extension-api` API additions (`auto`, `openDocument(path, { providerId, line, column })`, `openTextDocument`, tool `theme`); a stock `dsh-ide-code` without them still gets the 3 tools, resource panel and 3D/`.lnk`/`.exe` menus; feature detection skips only the editable providers/commands/menus.
+The plugin is no longer 3D-only: through the `ideCode` API v2 of `dsh-ide-code` it registers 13 editable-document providers: 11 default-opening format providers (`wispkit.treemd`, `wispkit.drawcode`, `wispkit.flowscope`, `wispkit.markdown`, `wispkit.mermaid`, `wispkit.image`, `wispkit.video`, `wispkit.html` in a sandboxed iframe, `wispkit.xaml`, `wispkit.shellLink`, `wispkit.executable`), `wispkit.readonlyAuto` (auto fallback for non-format files after the `wispkit.toggleReadOnly` global read-only toggle; off by default) and explicit-only `wispkit.text` (13 registered), 4 tools (`wispkit.convert`, `wispkit.graph3d`, `wispkit.subtree`, `wispkit.compare`), the `Wispkit 资源管理` sidebar panel (自定义资源管理 / 存储器 tabs), the in-panel `Wispkit 设置` modal opened from the resource manager gear or `wispkit.settings.open` (internal link opening on by default, global read-only toggle, Mermaid theme, delete confirmation, allowed roots), and Explorer/tab context menus and commands aligned with the VS Code ids. Markdown/HTML relative and `vscode://file/...` links open inside the IDE by default; Markdown renders fenced Mermaid blocks with the bundled library, pages follow DSH theme/locale, and the system terminal uses the shared launcher. The Host mounts the shared standalone HTTP router under `/wispkit`; allowed roots are the DSH workspace registry plus `WISPKIT_ROOTS` (falling back to the bundled `demo/`). It requires our `dsh-ide-code` fork with the `feat/extension-api` API additions (`auto`, `openDocument(path, { providerId, line, column })`, `openTextDocument`, tool `theme`); a stock `dsh-ide-code` without them still gets the 4 tools, resource panel and 3D/`.lnk`/`.exe` menus; feature detection skips only the editable providers/commands/menus. Use the `dsh-ide-code` fork (`feat/extension-api`) with API v2, including `keepAlive` for tab switches and `refreshExplorer` for generated files. This is not draft recovery after a restart.
 
 ```powershell
 npm run compile          # builds out/node, out/web, out/dsh-plugin (host/core.js, host/pure.js, client.js, media/, demo/)
@@ -140,10 +141,10 @@ Open the URL printed by `dsh` and enter the IDE: Markdown/Mermaid/image/video/HT
 
 | Host | Command | Expected |
 |---|---|---|
-| Package contents | `node tools/acceptance/check-package.mjs` | VSIX entries, 34-file DSH tarball and 28-file CLI tarball checked; `package-check: OK` |
+| Package contents | `node tools/acceptance/check-package.mjs` | VSIX + DSH + CLI: `package-check: OK` |
 | CLI installation | `node tools/acceptance/check-cli-install.mjs` | Installs the tarball into a temporary npm prefix, runs `wispkit --version` / `--help`, starts `wispkit web`, checks the tokenized shell returns 200 and the untokenized URL returns 403 |
 | VS Code | `code --list-extensions`; reload, open a `.md` file | `harrrry.wispkit` listed; Wispkit Markdown editor open; extension host reports no activation error |
-| DSH | `npm run test:dsh`; open DSH and check the Wispkit panel | 24/24 self-test; `Wispkit 资源管理` panel shows tabs `自定义资源管理` and `存储器`; `.md` / `.mmd` / image / video / HTML / XAML / `.lnk` / `.exe` open with Wispkit by default while `note.txt` stays in the DSH text editor; optional `node tools/acceptance/dsh-visible.mjs` is 56/56 |
+| DSH | `npm run test:dsh`; open DSH and check the Wispkit panel | Check default opening of `.tree.md`, `.o` and `.csv`, text fallback for `note.txt`, conversion menus for files/folders and unsaved changes across tab switches. |
 | Full automated gates | `npm run verify` | compile, typecheck, lint, check:arch, vitest, e2e, docs-check, DSH self-test, layout, package, package:dsh, package:cli, package-check and cli-install all pass |
 
 Real-host evidence (real VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI, visible Edge for the standalone host, isolated visible DSH with Windows UIA) is generated locally under `tests/artifacts/acceptance/real-host/` and documented with commands, screenshots and limitations in [Build and verify](build-and-verify.md#real-host-acceptance-toolsacceptance-fourth-round). The `tests/artifacts/` tree is gitignored by design and is not part of any release artifact.
@@ -164,5 +165,5 @@ Real-host evidence (real VS Code 1.151.1 / 1.137.0 / 1.71.2 GUI, visible Edge fo
 
 ## What is and is not verified
 
-- Verified in this repository: building all three artifacts (`npm run package:all`), package content checks (VSIX 77 files / 2.99 MB, CLI 28 files / about 1.5 MB, DSH 38 files / about 1.6 MB), CLI global install into a clean temporary npm prefix (with version/help and a live local Web request), real VS Code GUI activation on 1.151.1 / 1.137.0 / 1.71.2, visible-Edge standalone acceptance (23/23) and isolated visible DSH acceptance (56/56) on Windows.
+- **Before these integrations**: Verified in this repository: building all three artifacts (`npm run package:all`), package content checks (VSIX 77 files / 2.99 MB, CLI 28 files / about 1.5 MB, DSH 38 files / about 1.6 MB), CLI global install into a clean temporary npm prefix (with version/help and a live local Web request), real VS Code GUI activation on 1.151.1 / 1.137.0 / 1.71.2, visible-Edge standalone acceptance (23/23) and isolated visible DSH acceptance (56/56) on Windows.
 - Not verified here: publishing to the VS Code Marketplace / npm registry from this repository, installing the DSH plugin outside an isolated profile, other DSH versions or the Electron desktop shell, and real Linux/macOS hosts. See [Known limitations](limitations.md).

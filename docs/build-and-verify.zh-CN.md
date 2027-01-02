@@ -24,9 +24,13 @@ generated: { by: dsh/deepseek-flash, at: 2026-12-26T18:00:00+08:00 }
 
 ## 命令
 
+完整源码构建需要 Git、Node.js **24.24.0**（与 CI 一致）、npm、pnpm **12.4.1** 和 **.NET 10 SDK**。
+
 ```bash
-npm install
-npm run compile          # 先清空 out/，再 tsc（ESM 到 out/node/）+ esbuild（out/web 浏览器产物、out/extension.cjs、out/wispkit.cjs）+ staging out/dsh-plugin/（host/core.js、host/pure.js、client.js、media/、demo/）
+npm ci
+npm run setup:integrations
+npm run compile
+npm run test:integrations
 npm run typecheck        # tsc --noEmit（src）&& tsc -p tsconfig.tests.json（tests）—— 均 0 错
 npm run lint             # eslint . —— 0 error，测试里 6 条 curly warning（本轮实测）
 npm run check:arch       # depcruise src —— 0 违规（231 模块、705 依赖）
@@ -36,9 +40,15 @@ npm run package          # vsce package → dist\wispkit-0.2.20.vsix
 node tools/docs-check.mjs  # 三语文档 / 链接 / 锚点 / frontmatter
 ```
 
+`setup:integrations` 检出四个锁定提交的 Git 子模块，并按锁文件安装 mdbook、FlowScope 依赖；子模块更新后重新执行。
+
+可选 iframe 测试：将 `DRAWCODE_BROWSER`、`FLOWSCOPE_BROWSER` 设为 Chromium 或 Edge 可执行文件路径；TreeMD 需设 `TREEMD_BROWSER=1`，用 `BROWSER_PATH` 指定浏览器路径。未设置时，`test:integrations` 不验证对应浏览器交互。
+
+下方实测数据是历史基线，不代表本次集成的测试结果或包体积。
+
 | 命令 | 实际做了什么 |
 |---|---|
-| `compile` | 先删除上一轮的 `out/` 目录（`node -e "require('node:fs').rmSync('out',{recursive:true,force:true})"`），旧树遗留的 tsc 分片不会再存活。随后依次：`tsc -p ./` 把 `src` 编成 **ESM** 到 `out/node`（供测试 / Node 宿主与 DSH 构建输入使用）；`node esbuild.mjs` 产出 12 个 webview bundle 与静态资源到 `out/web`、以及 `out/extension.cjs` 与 `out/wispkit.cjs`；`node packages/wispkit-dsh/scripts/build.mjs` 再 staging 到 `out/dsh-plugin`（`host/core.js`、`host/pure.js`、`client.js`、全部 `media/`、`demo/`、包文件）。**12 个 webview bundle**（`markdown` / `mermaid` / `html` / `image` / `video` / `xaml` / `readonly` / `binary` / `graph3d` / `compare` / `subtree` / `standalone`）：`iife`、`platform: browser`、`target: es2020`、无 sourcemap，只有 `graph3d` 开 `minify`。**`out/extension.cjs`**：CJS、`platform: node`、`target: node18`、bundle、`external: ['vscode']`，入口 `src/adapters/inbound/vscode/entry.ts`，`package.json#main` 指向它。**`out/wispkit.cjs`**：CJS、`platform: node`、`target: node18`、bundle，入口 `src/main.ts`，带 `#!/usr/bin/env node` banner；`markdown-it`、`diff`、`mermaid` 全量内联，因此自包含，`package.json#bin.wispkit` 指向它。最后把 `node_modules/mermaid/dist/mermaid.min.js` 复制为 `out/web/mermaid-lib.js`，供独立端 `.mmd` 页面使用 |
+| `compile` | 清空 `out/`，运行 TypeScript、esbuild 和 `build:integrations`，再暂存 DSH 与 CLI 包。分发时必须同时保留宿主入口、页面资源和相邻的 `integrations/` 运行时。 |
 | `typecheck` | `tsc --noEmit && tsc -p tsconfig.tests.json`。第一段按根 `tsconfig.json`（`strict`、`noUncheckedIndexedAccess`、`verbatimModuleSyntax`、NodeNext）检查 `src/**`；第二段按 `tsconfig.tests.json`（继承根配置、`noEmit`）检查 `tests/**/*.ts`。**两段实测均退出码 0**；测试类型错误现在会让主门禁与 CI 失败 |
 | `typecheck:tests` | 第二段的独立别名：`tsc -p tsconfig.tests.json`，实测退出码 0。测试夹具（fake `vscode` 对象等）的历史严格类型错误（Phase B 快照时 363 个）已修到 0；这项检查现在也包含在 `npm run typecheck` 里 |
 | `lint` | `eslint .`，配置在 `eslint.config.mjs`（typescript-eslint 9；`src/application/**` 与 `src/ui/**` 保留 strictTypeChecked 核心规则）。实测退出码 0：**0 error、6 条 warning**（`curly`，都在测试里） |
@@ -57,22 +67,25 @@ node tools/docs-check.mjs  # 三语文档 / 链接 / 锚点 / frontmatter
 | 步 | 命令 |
 |---|---|
 | 1 | `npm ci` |
-| 2 | `npm run lint` |
-| 3 | `npm run typecheck` |
-| 4 | `npm run check:arch` |
-| 5 | `npm run compile` |
-| 6 | `npm test` |
-| 7 | `npm run docs:check` |
-| 8 | `npm run check:layout` |
-| 9 | `npm run package:all` |
-| 10 | `node tools/acceptance/check-package.mjs` |
-| 11 | `node tools/acceptance/check-cli-install.mjs` |
+| 2 | `npm run setup:integrations` |
+| 3 | `npm run lint` |
+| 4 | `npm run typecheck` |
+| 5 | `npm run check:arch` |
+| 6 | `npm run compile` |
+| 7 | `npx --no-install vitest run` |
+| 8 | `npm run test:integrations` |
+| 9 | `npm run test:dsh` |
+| 10 | `npm run docs:check` |
+| 11 | `npm run check:layout` |
+| 12 | `npm run package:all` |
+| 13 | `node tools/acceptance/check-package.mjs` |
+| 14 | `node tools/acceptance/check-cli-install.mjs` |
 
 tag 推送时 `.github/workflows/release.yml` 会重跑同样的门禁并在 `windows-latest` 上把 `dist/` 的三件发布物上传为 workflow artifact、附加到 GitHub Release。
 
-`lint`、`typecheck` 与 `check:arch` 必须排在 `test` 之前：`npm test` 自己会再跑一次 `compile`，然后直接对 TypeScript 测试源跑 `vitest run`；如果排在后面，lint、类型或依赖边界错误会伪装成测试失败。安装用 `npm ci` 而不是 `npm install`，这样提交的 lockfile 才会被严格执行。`test:e2e` 不是 CI 步骤；测试类型检查已包含在第 3 步 `npm run typecheck` 内。
+工作流递归检出子模块。CI 直接对已编译产物运行 Vitest；`npm test` 会重新编译。`npm run verify` 是独立的本地门禁，不能替代 `test:integrations`。
 
-Node **22.22.2** 是支持的最低版本，CI 就固定在它上面。ESLint 9 声明 `^20.9.0`、`@vscode/vsce` 声明 `>=20`，但 `jsdom@30`（连同它的 `undici`）只接受 `^22.22.2 || ^24.15.0 || >=26`；在 Node 20 上测试会在加载 jsdom 时直接崩溃（`Cannot read properties of undefined (reading 'bind')`）。
+CI 固定 Node **24.24.0**。 ESLint 9 声明 `^20.9.0`、`@vscode/vsce` 声明 `>=20`，但 `jsdom@30`（连同它的 `undici`）只接受 `^22.22.2 || ^24.15.0 || >=26`；在 Node 20 上测试会在加载 jsdom 时直接崩溃（`Cannot read properties of undefined (reading 'bind')`）。
 
 runner 特意选 Windows：测试里有若干路径契约断言 Windows 语义（盘符、UNC、`\`）。POSIX runner 目前会失败，尽管扩展本身跨平台。
 
@@ -175,7 +188,7 @@ node tests\dsh\selftest.mjs     # 实测：24 passed, 0 failed（退出码 0）
 
 不得读成「已验证」的边界：
 
-- 插件现在注册 **10 个可编辑文档 provider**（8 个格式自动：markdown、mermaid、image、video、沙箱 iframe HTML、XAML、`.lnk`、`.exe`；加全局只读兜底 `wispkit.readonlyAuto` 与仅显式的 `wispkit.text`），依赖我们的 `dsh-ide-code` fork（`feat/extension-api`）：`registerEditableDocument` 可选 `auto`（摘要含 `auto`）、`openDocument(path, { providerId })` 与 `openTextDocument(path, { line?, column? })`（`Promise<boolean>`；对脏的可编辑标签返回 `false`）。上游 `selftest-extensions2` **142 项检查**通过，capabilities 键集合未变。没有这些新增能力的原版 `dsh-ide-code` 仍可使用 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，能力探测只跳过可编辑 provider / 命令 / 菜单。
+- 插件现在注册 **13 个可编辑文档 provider**（11 个格式自动：TreeMD、Drawcode、FlowScope、markdown、mermaid、image、video、沙箱 iframe HTML、XAML、`.lnk`、`.exe`；加全局只读兜底 `wispkit.readonlyAuto` 与仅显式的 `wispkit.text`），依赖我们的 `dsh-ide-code` fork（`feat/extension-api`）：`registerEditableDocument` 可选 `auto`（摘要含 `auto`）、`openDocument(path, { providerId })` 与 `openTextDocument(path, { line?, column? })`（`Promise<boolean>`；对脏的可编辑标签返回 `false`）。上游 `selftest-extensions2` **142 项检查**通过，capabilities 键集合未变。没有这些新增能力的原版 `dsh-ide-code` 仍可使用 4 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单，能力探测只跳过可编辑 provider / 命令 / 菜单。
 - 历史可编辑文档探针属于**上游 `dsh-ide-code` API v2** 及其探针插件，不属于 `wispkit-dsh`；Wispkit 自身的可编辑文档行为由 56/56 可见验收覆盖（默认打开格式、`note.txt` 不被劫持、先切文本再重新用 Wispkit 打开、Markdown 编辑保存）。
 - **仍未自动化 / 验证**：Electron 原生快捷键（Web 形态没有 Electron 宿主）、隔离 profile 之外安装、其它 DSH 构建；`packages/wispkit-dsh/` 不进 VSIX。其余 DSH 限制（HTML 沙箱失去同源 API、无自动保存/草稿/会话/LSP/AI/外部重载、无占位符/文件夹状态警告/外部监听、无资源管理器拖入、无 OS 挂载/卸载、无自定义工具、无 VS Code 专属集成）见[已知限制](limitations.zh-CN.md#41-dsh-插件对等之后dsh-宿主仍做不到的事)。
 

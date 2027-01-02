@@ -34,7 +34,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-10-19T14:40:00+08:00 }
 | 项 | 值 | 说明 |
 |---|---|---|
 | VS Code | **1.151.1**（默认标准安装位置，可用 `WISPKIT_VSCODE_151` 覆盖）、**1.137.0**（`WISPKIT_VSCODE_137`）、**1.71.2**（`WISPKIT_VSCODE_171`） | 第四轮真实 GUI 验收三版各 21/21 步（9 编辑器 + 2 视图 + 只读模式），证据在 `tests/artifacts/acceptance/real-host/vscode-*`；1.71.2 的 CDP 用 raw 回退（Playwright connectOverCDP 不兼容旧 Electron） |
-| Node / npm | 本轮实测 **Node v24.24.0 / npm 11.21.3**（CI 固定 22.22.2） | esbuild 打 12 个 webview bundle、`out/extension.cjs`、自包含 `out/wispkit.cjs`，并复制 `out/web/mermaid-lib.js` |
+| Node / npm | 本轮实测 **Node v24.24.0 / npm 11.21.3**（当前 CI 固定 24.24.0） | esbuild 打 12 个 webview bundle、`out/extension.cjs`、自包含 `out/wispkit.cjs`，并复制 `out/web/mermaid-lib.js` |
 | .NET | 10（`Microsoft.WindowsDesktop.App`） | 仅 XAML 渲染器需要；独立端 XAML 也只在 Windows 找到渲染器时可用 |
 | 测试框架 | **vitest 3.2.4 + jsdom**（只有一个 runner；mocha、`@types/mocha`、`.mocharc.json` 已移除） | `npm test` = `npm run compile && vitest run`；vitest 直接运行 `tests/**/*.test.ts` 的 TS 源。`npm run typecheck`（`tsc --noEmit && tsc -p tsconfig.tests.json`）对 src 与 tests 均 0 错；`typecheck:tests` 别名同样退出 0，测试类型检查已纳入主门禁（历史 363 个夹具错误已修复） |
 

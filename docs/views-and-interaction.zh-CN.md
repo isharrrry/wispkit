@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: 视图与交互
-description: 九个自定义编辑器、自定义资源管理、子树面板与 3D 可视化面板的界面组成、手势、快捷键与消息契约
+description: 十二个自定义编辑器、自定义资源管理、子树面板与 3D 可视化面板的界面组成、手势、快捷键与消息契约
 tags: [views, interaction, webview, gestures]
 status: stable
 generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
@@ -15,6 +15,10 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 
 | 视图 | viewType | 打开方式 | 优先级 |
 |---|---|---|---|
+| TreeMD | `wispkit.treemd` | `.tree.md` | `option` + `workbench.editorAssociations` |
+| Drawcode | `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | `default` |
+| FlowScope | `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | `default` |
+| 文档转换或生成图表… | `wispkit.convert` | 右键单个文件或目录。转换读取磁盘版本，请先保存编辑；相对输出路径从工作区根目录解析。 | 命令 |
 | Markdown 浏览 | `wispkit.markdown` | 双击 `.md` / `.markdown` | `default`（接管） |
 | 图片浏览 | `wispkit.image` | 双击 `.png` `.jpg` `.jpe` `.jpeg` `.jfif` `.bmp` `.gif` `.ico` `.webp` `.avif` `.apng` `.svg` `.heic` `.heif` `.tif` `.tiff` `.jxl` | `default`（接管） |
 | 视频浏览 | `wispkit.video` | 双击 `.mp4` `.m4v` `.mov` `.webm` `.ogv` `.mkv` `.avi` `.wmv` `.flv` `.mpg` `.mpeg` `.m2ts` `.3gp` `.3g2` `.rm` `.rmvb` | `default`（接管） |
@@ -533,12 +537,15 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 
 ## DSH 插件交互（`wispkit-dsh`）
 
-DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCode']`）注册，使用我们的 fork（`feat/extension-api`）。所有注册都包在 `ctx.effect` 里，插件卸载时由 Cordis 清理。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`，Client 把同样的页面嵌进 iframe（HTML 页面放进不带 `allow-same-origin` 的沙箱）。缺少 fork 新增能力（`registerEditableDocument` 的 `auto`、`openDocument(path, { providerId })`、`openTextDocument(path, { line?, column? })`）时，能力探测会跳过可编辑 provider / 命令 / 菜单，因此原版 `dsh-ide-code` 仍可得到 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单。
+DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCode']`）注册，使用我们的 fork（`feat/extension-api`）。所有注册都包在 `ctx.effect` 里，插件卸载时由 Cordis 清理。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`，Client 把同样的页面嵌进 iframe（HTML 页面放进不带 `allow-same-origin` 的沙箱）。缺少 fork 新增能力（`registerEditableDocument` 的 `auto`、`openDocument(path, { providerId })`、`openTextDocument(path, { line?, column? })`）时，能力探测会跳过可编辑 provider / 命令 / 菜单，因此原版 `dsh-ide-code` 仍可得到 4 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单。
 
 ### 默认接管的文档
 
 | Provider ID | 匹配 | 交互 |
 |---|---|---|
+| `wispkit.treemd` | `.tree.md` | 直接编辑选中的树文档，校验并保存；外部修改触发冲突检查。 |
+| `wispkit.drawcode` | `.dll` `.so` `.out` `.a` `.o` | 查看元数据和模块交联，导出 Drawio、Mermaid、Markdown 或 JSON。 |
+| `wispkit.flowscope` | `.csv` `.tsv` `.parquet` `.mat` `.mf4` | 选择字段绘图、筛选表格、查看统计并导出选区。 |
 | `wispkit.markdown` | `.md` / `.markdown` | `/wispkit/view?view=markdown` 共享 Markdown 页：目录、缩放、查找、主题、媒体右键菜单、内置 Mermaid 围栏渲染，以及可用的段落就地编辑；脏状态 / 保存经 `window.__wispkitBridge` 同步。边界与独立端相同：没有第三方预览脚本 / 样式、drawio、数学公式或代码高亮主题 |
 | `wispkit.mermaid` | `.mmd` / `.mermaid` | 共享 `.mmd` 页面 + 内联 `mermaid-lib.js`；渲染 / 源码 / 打开 3D 按钮 |
 | `wispkit.image` | 图片扩展名 | 经 `/wispkit/file` 的共享图片页；缩放 / 平移；右键菜单只支持复制路径 / 外部打开（无另存为） |
@@ -554,6 +561,7 @@ DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCo
 
 | 工具 ID | 交互 |
 |---|---|
+| `wispkit.convert` | 右键单个文件或目录。转换读取磁盘版本，请先保存编辑；相对输出路径从工作区根目录解析。 |
 | `wispkit.graph3d` | 复用共享 3D 页的 iframe 工具页：左右图选择、合并、布局、相机手势、节点图片；从「3D 可视化浏览」菜单、`wispkit.openGraph3d` / `wispkit.graph3d.open`，或 `openWith: wispkit.graph3d` 的文件夹 `.WispkitView` 入口打开 |
 | `wispkit.subtree` | 复用独立端子树页的 iframe 工具页（跟随宿主主题/语言，明暗主题可读、中文界面、铺满高度）；从资源管理器文件夹菜单「浏览子树」或资源管理面板点击文件夹打开。固定列、禁用自定义工具（独立宿主禁用）、无图标主题 / 拖出 |
 | `wispkit.compare` | 复用独立端双栏对比页 + `/wispkit/api/diff` 的 iframe 工具页；从资源管理面板的「对比浏览」或文件夹菜单打开 |

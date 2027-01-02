@@ -12,6 +12,7 @@ Thanks for taking the time to improve Wispkit! This guide covers the development
 | `src/composition/` | The only place that wires concrete implementations: `container.ts`, `profiles/`, `config.ts`. |
 | `src/ui/` | Browser-safe page builders, theme/CSP/i18n helpers shared by all hosts. |
 | `media/` | Hand-written browser runtime entries, CSS, icons. Only source lives here; bundles go to `out/web/`. |
+| `submodules/`, `integrations/`, `tests/integrations/` | Pinned upstream checkouts, Wispkit adapters/builders and Node integration tests. Keep host-specific changes out of the submodules. |
 | `packages/wispkit-dsh/` | Release shell for the DSH plugin (manifest, `cordis.patch.yml`, build script, README). Source is in `src/adapters/inbound/dsh/` (Host `host/main.ts` bundles the shared standalone router; Client registers editable documents, tools, panel and menus via the `dsh-ide-code` API v2 fork additions). |
 | `packages/wispkit-cli/` | Release shell for the standalone CLI tarball (manifest, build script, README). |
 | `tests/unit/`, `tests/contract/` | vitest suites (pure logic, adapters with fakes, shared contract suites). |
@@ -34,12 +35,14 @@ See [docs/architecture.md](docs/architecture.md) for the full layered design and
 
 ## Development setup
 
-Requirements: Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm 11+, Windows for the full verification lane (CI runs on Windows).
+For a full build use Git, Node.js 24.24.0 (CI), npm 11+, pnpm 12.4.1 and the .NET 10 SDK. Use Windows for the complete verification lane. Rerun `setup:integrations` after updating submodule pointers. The FlowScope native library must match the target OS and CPU.
 
 ```bash
 npm ci
-npm run compile        # tsc + esbuild + package staging (out/node, out/web, out/*.cjs, out/dsh-plugin, out/wispkit-cli)
-npm test               # compile + vitest (146 files / 1,680 cases)
+npm run setup:integrations
+npm run compile        # tsc + esbuild + out/integrations + package staging
+npm run test:integrations
+npx --no-install vitest run
 ```
 
 Common commands:
@@ -52,8 +55,9 @@ Common commands:
 | `npm run check:layout` | repository layout + stale-path guard |
 | `npm run docs:check` | trilingual documentation completeness/link/anchor check |
 | `npm run test:e2e` | standalone local Web + system Edge (headless), 11 stages |
-| `npm run test:dsh` | DSH plugin self-test (24 checks) |
-| `npm run verify` | full automated gate suite (same order as CI), logs in `tests/artifacts/acceptance/after/` |
+| `npm run test:dsh` | DSH plugin self-test |
+| `npm run test:integrations` | Node tests for the built integrations; see [browser switches](docs/build-and-verify.md#commands) |
+| `npm run verify` | Local gate suite, logs in `tests/artifacts/acceptance/after/`; see the [CI sequence](docs/build-and-verify.md#ci) |
 | `npm run package:all` | compile and build all three release artifacts into `dist/` |
 
 ### Real-host acceptance (Windows, optional)
@@ -79,7 +83,7 @@ Details, evidence paths and current limitations are in [docs/build-and-verify.md
 ## Release checklist (maintainers)
 
 1. Update the version in `package.json`, `packages/wispkit-cli/package.json` and (if changed) `packages/wispkit-dsh/package.json`; add a `CHANGELOG.md` entry.
-2. Run `npm ci && npm run verify` (all 14 gates) and `npm run package:all`.
+2. Run `npm ci`, `npm run setup:integrations`, `npm run verify`, `npm run test:integrations` and `npm run package:all`.
 3. Confirm `dist/` contains exactly `wispkit-<version>.vsix`, `wispkit-cli-<version>.tgz` and `wispkit-dsh-0.1.0.tgz`, and that `node tools/acceptance/check-package.mjs` and `node tools/acceptance/check-cli-install.mjs` pass.
 4. Commit, tag `v<version>` and push the tag. `.github/workflows/release.yml` builds the three artifacts on Windows and attaches them to a GitHub Release.
 5. Publish the VSIX to the Visual Studio Marketplace and (if distributing through npm) publish the CLI tarball — these publishing steps are manual and not automated by this repository.

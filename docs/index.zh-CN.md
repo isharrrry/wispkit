@@ -21,7 +21,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | 测试与质量约束 | [English](test-and-quality.md) · [中文](test-and-quality.zh-CN.md) · [Español](test-and-quality.es.md) | 不可让渡的质量目标、每级测试能看见与看不见什么、采信哪类证据、门禁的准入与准出、实测记录、缺陷分级与残余风险 |
 | 安装与部署 | [English](installation.md) · [中文](installation.zh-CN.md) · [Español](installation.es.md) | 三类发布产物（VSIX、独立 CLI tarball、DSH 插件 tarball）的构建、各宿主安装与验证、升级/卸载与常见问题排查 |
 | 架构 | [English](architecture.md) · [中文](architecture.zh-CN.md) · [Español](architecture.es.md) | 分层核心（`application` / `adapters` / `composition` / `ui`）、两个 CJS bundle、三个宿主（VS Code 扩展、独立本地 Web/CLI、DSH 插件 `wispkit-dsh`）、一次完整数据流、3D 的宿主/前端分工、本地化层、设计理由与宿主能力矩阵 |
-| 视图与交互 | [English](views-and-interaction.md) · [中文](views-and-interaction.zh-CN.md) · [Español](views-and-interaction.es.md) | 9 个自定义编辑器、自定义资源管理、子树面板与 3D 可视化面板：viewType、界面组成、手势与快捷键、消息契约；另含独立本地 Web/CLI 页面与 DSH 插件交互（默认接管 provider、工具、资源管理面板、菜单、命令与限制） |
+| 视图与交互 | [English](views-and-interaction.md) · [中文](views-and-interaction.zh-CN.md) · [Español](views-and-interaction.es.md) | 12 个自定义编辑器、自定义资源管理、子树面板与 3D 可视化面板：viewType、界面组成、手势与快捷键、消息契约；另含独立本地 Web/CLI 页面与 DSH 插件交互（默认接管 provider、工具、资源管理面板、菜单、命令与限制） |
 | 3D 可视化浏览 | [English](views-and-interaction.md#3d-graph-browsing-wispkitgraph3d) · [中文](views-and-interaction.zh-CN.md#3d-可视化浏览wispkitgraph3d) · [Español](views-and-interaction.es.md#navegación-3d-de-gráficos-wispkitgraph3d) | 右键 Markdown 打开 3D 面板：左右对比、同名节点合并、视角手势、图元素命名规则 |
 | 自定义资源管理 | [English](views-and-interaction.md#custom-resource-management-wispkitresourcetree) · [中文](views-and-interaction.zh-CN.md#自定义资源管理wispkitresourcetree) · [Español](views-and-interaction.es.md#gestión-de-recursos-personalizada-wispkitresourcetree) | 活动栏视图：虚拟组 vs 文件夹、任意层级、视图标题 / 条目右键命令、内部与外部拖拽、单击文件夹打开子树、JSON 存储与刷新 |
 | 快捷方式与可执行文件属性页 | [English](views-and-interaction.md#shell-shortcut-view-wispkitshelllink) · [中文](views-and-interaction.zh-CN.md#快捷方式属性页wispkitshelllink) · [Español](views-and-interaction.es.md#vista-de-acceso-directo-wispkitshelllink) | `.lnk` 与 `.exe` 的属性页：快捷方式记录了哪些字段、PE 结构、四个打开 / 编辑设置、六个右键命令 |
@@ -37,7 +37,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-06T15:50:00+08:00 }
 | 确认扩展到底承诺了什么、按什么判定 | [需求与验收判据](requirements.zh-CN.md) |
 | 判断一次改动是否够好、必须过哪道门 | [测试与质量约束](test-and-quality.zh-CN.md) |
 | 装上试试主要功能 | [安装与部署](installation.zh-CN.md)；[README → 快速开始](../README.zh-CN.md#快速开始) |
-| 搞清为什么有 9 个自定义编辑器 | [架构 → 分层](architecture.zh-CN.md#分层) |
+| 搞清为什么有 12 个自定义编辑器 | [架构 → 分层](architecture.zh-CN.md#分层) |
 | 新增一个视图或改一个手势 | [视图与交互](views-and-interaction.zh-CN.md) |
 | 把 Markdown 里的 Mermaid / ASCII 树左右对比或合并着看 | [视图与交互 → 3D 可视化浏览](views-and-interaction.zh-CN.md#3d-可视化浏览wispkitgraph3d) |
 | 把常用文件夹组织成一个自己的资源树 | [视图与交互 → 自定义资源管理](views-and-interaction.zh-CN.md#自定义资源管理wispkitresourcetree) |

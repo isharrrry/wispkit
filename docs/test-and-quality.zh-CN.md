@@ -183,7 +183,7 @@ generated: { by: dsh/deepseek-flash, at: 2026-11-09T10:20:00+08:00 }
 | 用例 | `npm test` / `npx vitest run --reporter=json` | **1,680 passing**，0 失败，**146 个测试文件全部通过（146/146）**；JSON 断言 1,680 通过 / 0 失败 |
 | 测试文件 | 在 `tests/**/*.test.ts` 中计数 | **146 个测试文件**（unit 140 + contract 6） |
 | 测试构成 | 同一份 JSON 按目录汇总 | application 30 / 192；adapters 29 / 180；ui 7 / 32；composition 2 / 10；regression 72 / 1,202；contract 6 / 64 |
-| 平台 | — | Windows，本地开发机（CI runner 是 Node 22.22.2；本轮跑在 Node 24.24.0 上） |
+| 平台 | — | Windows，本地开发机（CI runner 是 Node 24.24.0；本轮跑在 Node 24.24.0 上） |
 | VSIX 内容 | `npm run package` → `dist/wispkit-0.2.20.vsix` | **77 个归档文件、2.99 MB**（`DONE Packaged: … (77 files, 2.99 MB)`）；`out/` 共 27 个文件：`extension.cjs`、`wispkit.cjs` 与 `out/web/` 下 25 个浏览器/静态文件；`docs/` 33、`tools/` 5、`resources/` 1；`packages/`、`media/`、`tests/`、`src/` 与 `tsconfig.tests.json` 均排除 |
 | CLI / DSH 发行包 | `node tools/acceptance/check-package.mjs` | `wispkit-cli-0.2.20.tgz` **28 个文件 / 约 1.5 MB**（`wispkit.cjs` + `web/` 25 个 + 清单 + README）；`wispkit-dsh-0.1.0.tgz` **38 个文件 / 约 1.6 MB**（`host/core.js`、`host/pure.js`、`client.js`、`media/` 全部资源、`demo/`、`xaml-render/`、清单、README）；`dist/` 恰为三个发布物；`check-cli-install.mjs` 验证临时前缀全局安装、`--version`/`--help` 与 `wispkit web` 首页/鉴权 |
 | 界面消息键 | 在编译产物 `out/node/application/shared/i18n/messages/index.js` 上计数 | **EN 958 个键、ES 958 个键**，键集合完全一致；清单包各 92 个键 |
