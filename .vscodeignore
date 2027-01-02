@@ -1,6 +1,7 @@
 .vscode/**
 .github/**
 .agent/**
+.agents-anywhere/**
 .gitignore
 eslint.config.mjs
 esbuild.mjs

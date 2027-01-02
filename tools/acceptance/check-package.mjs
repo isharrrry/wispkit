@@ -70,7 +70,7 @@ if (existsSync(join(root, vsix))) {
 	]) {
 		check(entries.includes(required), `VSIX 缺少 ${required}`);
 	}
-	const forbidden = entries.filter(entry => /^extension\/(src|tests|packages|media|archive|submodules|integrations|ws|\.tmp|docs\/nodejs-spec-refactor|out\/node|out\/dsh-plugin|out\/wispkit-cli|tools\/acceptance)\//.test(entry)
+	const forbidden = entries.filter(entry => /^extension\/(src|tests|packages|media|archive|submodules|integrations|ws|\.tmp|\.agents-anywhere|docs\/nodejs-spec-refactor|out\/node|out\/dsh-plugin|out\/wispkit-cli|tools\/acceptance)\//.test(entry)
 		|| /^extension\/tools\/.*\.mjs$/.test(entry) || /^extension\/dist\//.test(entry) || /\.vsix$/.test(entry) || /\.tgz$/.test(entry)
 		|| /^extension\/(CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)/.test(entry));
 	check(forbidden.length === 0, `VSIX 混入不应分发的内容：${forbidden.slice(0, 8).join(', ')}`);
