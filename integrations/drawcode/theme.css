@@ -1,0 +1,38 @@
+:root {
+	color-scheme: light dark;
+	--vscode-font-family: system-ui, sans-serif;
+	--vscode-editor-font-family: Consolas, monospace;
+	--vscode-font-size: 13px;
+	--vscode-foreground: light-dark(#243244, #dee5ee);
+	--vscode-editor-background: light-dark(#fff, #191d25);
+	--vscode-panel-border: light-dark(#d6dfe9, #394351);
+	--vscode-sideBar-background: light-dark(#f3f6fa, #222934);
+	--vscode-descriptionForeground: light-dark(#5f6c7c, #a6b4c6);
+	--vscode-textLink-foreground: light-dark(#1263b1, #81c3ff);
+	--vscode-focusBorder: var(--vscode-textLink-foreground);
+	--vscode-input-background: var(--vscode-editor-background);
+	--vscode-input-foreground: var(--vscode-foreground);
+	--vscode-input-border: var(--vscode-panel-border);
+	--vscode-dropdown-background: var(--vscode-editor-background);
+	--vscode-dropdown-foreground: var(--vscode-foreground);
+	--vscode-dropdown-border: var(--vscode-panel-border);
+	--vscode-button-background: #116ac0;
+	--vscode-button-foreground: white;
+	--vscode-list-activeSelectionBackground: var(--vscode-button-background);
+	--vscode-list-activeSelectionForeground: white;
+	--vscode-list-hoverBackground: light-dark(#eaf2fc, #2c3849);
+	--vscode-badge-background: var(--vscode-list-hoverBackground);
+	--vscode-badge-foreground: var(--vscode-textLink-foreground);
+	--vscode-tree-indentGuidesStroke: var(--vscode-panel-border);
+	--vscode-editorWidget-background: var(--vscode-sideBar-background);
+	--vscode-textCodeBlock-background: var(--vscode-sideBar-background);
+	--vscode-errorForeground: light-dark(#b52235, #ff94a3);
+	--vscode-editorWarning-foreground: light-dark(#97550e, #ffbe6e);
+}
+@media (max-width: 800px) {
+	.topbar { flex-wrap: wrap; gap: 6px; }
+	.tabs { order: 3; flex-basis: 100%; }
+	.title-group { min-width: 0; flex: 1; }
+	#pane-flow { overflow-x: auto; }
+	.flow-top, .flow-bottom, .hsplitter { min-width: 860px; }
+}
