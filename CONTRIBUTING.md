@@ -12,7 +12,7 @@ Thanks for taking the time to improve Wispkit! This guide covers the development
 | `src/composition/` | The only place that wires concrete implementations: `container.ts`, `profiles/`, `config.ts`. |
 | `src/ui/` | Browser-safe page builders, theme/CSP/i18n helpers shared by all hosts. |
 | `media/` | Hand-written browser runtime entries, CSS, icons. Only source lives here; bundles go to `out/web/`. |
-| `packages/wispkit-dsh/` | Release shell for the DSH plugin (manifest, `cordis.patch.yml`, build script, README). Source is in `src/adapters/inbound/dsh/`. |
+| `packages/wispkit-dsh/` | Release shell for the DSH plugin (manifest, `cordis.patch.yml`, build script, README). Source is in `src/adapters/inbound/dsh/` (Host `host/main.ts` bundles the shared standalone router; Client registers editable documents, tools, panel and menus via the `dsh-ide-code` API v2 fork additions). |
 | `packages/wispkit-cli/` | Release shell for the standalone CLI tarball (manifest, build script, README). |
 | `tests/unit/`, `tests/contract/` | vitest suites (pure logic, adapters with fakes, shared contract suites). |
 | `tests/dsh/`, `tests/e2e/` | DSH plugin self-test/probes/fixtures and the standalone headless Edge E2E. |
@@ -39,7 +39,7 @@ Requirements: Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm 11+, Windows for t
 ```bash
 npm ci
 npm run compile        # tsc + esbuild + package staging (out/node, out/web, out/*.cjs, out/dsh-plugin, out/wispkit-cli)
-npm test               # compile + vitest (144 files / 1,647 cases)
+npm test               # compile + vitest (146 files / 1,680 cases)
 ```
 
 Common commands:
@@ -52,7 +52,7 @@ Common commands:
 | `npm run check:layout` | repository layout + stale-path guard |
 | `npm run docs:check` | trilingual documentation completeness/link/anchor check |
 | `npm run test:e2e` | standalone local Web + system Edge (headless), 11 stages |
-| `npm run test:dsh` | DSH plugin self-test (23 checks) |
+| `npm run test:dsh` | DSH plugin self-test (24 checks) |
 | `npm run verify` | full automated gate suite (same order as CI), logs in `tests/artifacts/acceptance/after/` |
 | `npm run package:all` | compile and build all three release artifacts into `dist/` |
 
@@ -63,7 +63,7 @@ These lanes complement the unit/contract suites and write evidence under `tests/
 ```bash
 node tools/acceptance/vscode-gui.mjs --edition all     # real VS Code GUI + CDP screenshots + UIA
 node tools/acceptance/standalone-visible.mjs           # visible Edge acceptance (22 checks)
-node tools/acceptance/dsh-visible.mjs                  # isolated DSH_HOME + visible Edge + UIA (25 checks)
+node tools/acceptance/dsh-visible.mjs                  # isolated DSH_HOME + visible Edge + UIA (40 checks)
 ```
 
 Details, evidence paths and current limitations are in [docs/build-and-verify.md](docs/build-and-verify.md#real-host-acceptance-toolsacceptance-fourth-round).

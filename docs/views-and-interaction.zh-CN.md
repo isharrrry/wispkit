@@ -509,33 +509,74 @@ Windows 的 `.lnk` 是一个记录「指向什么」的小二进制文件。这�
 
 ## 独立本地 Web / CLI 页面（`out/wispkit.cjs`）
 
-独立宿主从回环 HTTP 服务提供共享前端 bundle。那里没有 `vscode` 对象：`handlers/view.ts` 注入一个 `acquireVsCodeApi` 桩，它的 `postMessage` 变成 `POST /api/message`（自动补上页面的 `path`），`getState` / `setState` 为空实现。`/` 的外壳（由 `wispkit open`、`wispkit serve` 或 `wispkit web --open` 打开）有侧栏能力切换、`localStorage` 最近打开、`/api/tree` 文件树与会跟随系统的明暗主题；它是浏览器页面，不是 VS Code 活动栏。视图路由：`--view <kind>` 优先；否则目录进 `subtree`，文件按扩展名路由。完整安全模型与路由表见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs)；本表只记录交互面。
+独立宿主从回环 HTTP 服务提供共享前端 bundle。那里没有 `vscode` 对象：`handlers/view.ts` 注入一个 `acquireVsCodeApi` 桩，它的 `postMessage` 变成 `POST ${basePath}/api/message`（自动补上页面的 `path` 与 `root`），`getState` / `setState` 为空实现；在 iframe 里还暴露 `window.__wispkitBridge` 用于脏状态与强制保存。`/` 的外壳（由 `wispkit web --open` 打开；`wispkit open` / `wispkit serve` 仍直接打开目标视图）是 **Wispkit 工作台**：顶栏 + 宽屏常驻侧栏（窄屏折叠为抽屉）、多标签（Wispkit 资源管理器 / 文件 / 对比 / 设置，以及动态的文件、子树与能力视图标签）、能力视图切换、`localStorage` 会话状态与跟随系统的明暗主题；它是浏览器页面，不是 VS Code 活动栏。**Wispkit 资源管理器**与 Android WebView 多标签壳（`/app`）的「Wispkit 资源管理器」标签共用 `media/shared/resource-manager.js` + `media/resource-manager.css`，以 VS Code 的 `wispkit.resourceTree` + `wispkit.storage` 视图为基准：`自定义资源管理`（虚拟分组 / 文件夹资源树、`${workspaceFolder}` 占位符、CRUD、拖放、移动、导入导出、打开 JSON、在子树 / 对比 / 系统资源管理器 / 系统终端中打开、复制路径等）与 `存储器`（设备 / 挂载点列表与允许根门控）。工作区文件浏览移到单独的 `文件` 标签（面包屑、筛选、行菜单）；Android 壳同样有 `文件` 标签并保留原工作区浏览 / 原路径 / 压缩包 / 终端 / 工作区切换流程。视图路由：`--view <kind>` 优先；否则目录进 `subtree`，文件按扩展名路由。完整安全模型与路由表见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs)；本表只记录交互面。
 
 | 独立端页面 | 打开方式 | 在本宿主里的交互与边界 |
 |---|---|---|
-| 外壳 | `/`、`wispkit open`、`wispkit web --open` | 侧栏能力切换、最近打开、来自 `/api/tree` 的单层文件树；点文件跳到 `/view?path=…`；主题切换写 `data-theme`；token 取自打印出的 URL 并保存为 HttpOnly cookie |
-| Markdown | `.md` / `.markdown`，或 `--view markdown` | 正文由 `markdown-it` 生成（`html: false`，相对图片改写到 `/file`），再加共享 `media/markdown.js` 前端：目录、缩放、查找、主题、媒体右键菜单。编辑模式发 `wispkit.save`，由服务端在根内写盘（`saveText`）。**不可用**：第三方预览脚本 / 样式、`markdown.api.render`、drawio 编辑、Markdown 正文内 Mermaid。E2E 检查标题、正文、工具栏，并用直接 POST 验证 API 级保存（不是 UI 点击） |
-| Mermaid 2D | `.mmd` / `.mermaid`，或 `--view mermaid` | 专门页面加载 `/assets/mermaid-lib.js` 并调用 `window.mermaid.render`；按钮为「渲染 / 源码 / 3D 可视化浏览」（跳到 `graph3d`）。E2E 只断言 `#stage` 存在且 `window.mermaid` 已定义 |
+| 工作台外壳 | `/`、`wispkit web --open` | 顶栏（品牌、工作区、当前标题、主题 / 重载）+ 宽屏常驻侧栏 / 窄屏抽屉；标签：Wispkit 资源管理器、文件、对比、设置，以及动态文件 / 子树 / 能力视图标签；能力视图 chips、工作区与关于面板、设置页（语言、主题、工作区与允许根、能力与限制）；主题切换写 `data-theme`；token 取自打印出的 URL 并保存为 HttpOnly cookie。`wispkit open` / `wispkit serve` 仍直接打开目标 `/view` |
+| Wispkit 资源管理器 | 工作台或 Android 壳的「Wispkit 资源管理器」标签 | 子标签 `自定义资源管理` / `存储器`；对齐 VS Code 的 `wispkit.resourceTree` + `wispkit.storage`，详见下方说明 |
+| 文件 | 工作台或 Android 壳的「文件」标签 | 工作区文件浏览：面包屑、筛选、行菜单（打开 / 在子树中打开 / 对比此目录 / 复制路径 / 系统资源管理器 / 系统终端）。原文件树能力的新位置，不再是 Wispkit 资源管理器 |
+| Markdown | `.md` / `.markdown`，或 `--view markdown` | 正文由 `markdown-it` 生成（`html: false`，相对图片改写到 `/file`，注入 `data-line` 源映射属性），再加共享 `media/markdown.js` 前端：目录、缩放、查找、主题、媒体右键菜单，以及可用的段落就地编辑（`wispkit.requestSource` 取源码，`wispkit.save` 写回）。**不可用**：第三方预览脚本 / 样式、`markdown.api.render`、drawio 编辑、数学公式或代码高亮主题；Mermaid 围栏由随包库渲染，页面跟随 `?theme` / `?lang`（回退 Accept-Language）。E2E 检查标题、正文、工具栏，并用直接 POST 验证 API 级保存（不是 UI 点击）；可见 Edge 验收覆盖真实页面 |
+| Mermaid 2D | `.mmd` / `.mermaid`，或 `--view mermaid` | 专门页面加载 `/assets/mermaid-lib.js` 并调用 `window.mermaid.render`；按钮为「渲染 / 源码 / 3D 可视化浏览」（跳到 `graph3d`）。E2E 只断言 `#wispkit-mmd-stage` 存在且 `window.mermaid` 已定义 |
 | 图片 | 已知图片扩展名，或 `--view image` | 共享图片页经 `/file?path=…` 加载：滚轮缩放、拖动平移、双击 fit；工具栏 / 右键菜单只支持复制路径或外部打开，「另存为」未接通。E2E 检查图片解码成功（`naturalWidth > 0`） |
 | 视频 | 已知视频扩展名，或 `--view video` | 共享 `<video>` 页经 `/file` 加载，服务端支持单区间 `Range`（206 + `Content-Range`，非法区间 416）；系统播放器兜底走外部打开。播放 UI 本身不在 E2E 内 |
 | HTML | `.html` / `.htm`，或 `--view html` | `buildHtmlFromSource` 用宽松 CSP，`<base>` 指向 `/dir/?p=<dir>&r=`，让相对 CSS / JS / 图片经回环服务解析；没有 `vscode://` 链接路由，也没有 iframe 沙箱。**只打开可信 HTML，绝不把会话 token 暴露给不可信内容**：页面里的脚本与服务同源，但它能请求的文件动作仍被限制在根白名单内，自定义工具在独立端已禁用 |
-| XAML | `.xaml` / `.xaml.cs`，或 `--view xaml` | Windows 上相对 cwd 找到 `tools/xaml-render/bin/Release/net10.0-windows/XamlRender.exe` 时，同一 `.NET` 渲染器产出 PNG 与高亮源码并排显示；否则页面只显示源码与失败原因（不渲染）。预览临时文件落在 `<root>/.wispkit/xaml-render` |
+| XAML | `.xaml` / `.xaml.cs`，或 `--view xaml` | Windows 上找到 `.NET` 渲染器（先查 `WISPKIT_XAML_RENDERER`，再查相对 cwd 的 `tools/xaml-render/bin/Release/net10.0-windows/XamlRender.exe`）时，同一渲染器产出 PNG 与高亮源码并排显示；用当前编辑器文本重渲染走 `wispkit.renderXaml`，返回 `{ type: 'wispkit.xamlRendered', … }`；否则页面只显示源码与失败原因（不渲染）。预览临时文件落在 `<root>/.wispkit/xaml-render` |
 | 只读文本 | 其它扩展名，或 `--view readonly` | 共享只读页面，带行号 / 高亮；适配器先读整份文件，再把预览截到 64 KB / 800 行；没有「解锁回原生编辑器」按钮，也没有全局只读模式 |
 | `.lnk` / `.exe` 属性页 | `.lnk` / `.exe`，或 `--view binary` | 解析并展示属性分区；「用系统打开」发 `wispkit.binary.openSystem`。Windows 的 `.lnk` 页面会渲染编辑表单（`allowEdit: true`）且保存可用：提交发 `wispkit.binary.save`，服务端先按根 `realpath` 白名单校验 `.lnk`，再只对改动字段（目标路径 / 参数 / 工作目录 / 备注）做 diff 并经 `PowerShellShortcutWriter` 写回，成功回 `已保存，属性已刷新。`（无改动 → `没有需要保存的改动。`）。非 Windows 不渲染表单，保存请求被明确拒绝为 `只有 Windows 能改写快捷方式。`。Windows 真机 smoke 通过（临时 `.lnk` 目标 `notepad` → `calc` 并读回）；单测覆盖非 Windows 报错、越界、坏字节、成功与无改动；浏览器 E2E 未点击该表单 |
-| 子树 | 一个目录，或 `--view subtree` | 固定列：名称 / 大小 / 类型 / 修改时间；排序、读取、新建文件/文件夹、重命名、剪切/复制/粘贴、删除、移动、经系统打开。这些动作的所有源/目标路径都经 `realpath` + 根校验，rename/new 名称拒绝分隔符、`..`、绝对路径与 NUL。写入拒绝符号链接目标（`拒绝写入符号链接`），`newFile`/`newFolder` 拒绝已存在目标，用户文件动作命中服务保留目录 `.wispkit` 内目标时被拒（`不能写入 .wispkit 保留目录`）。**独立端已禁用自定义工具执行**：`wispkit.subtree.tool` 一律返回 `{ type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' }`；不读取任何 tools 配置、不展开 `${path}`/`${folder}` 模板、不启动进程（自定义工具仍是 VS Code 专属能力）。系统终端消息存在并校验 folder 在根内；E2E 断言子树真实行（`rows > 0`），但不点击文件操作或终端。没有工具配置 UI、没有图标主题、没有拖出。消息名见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs) |
-| 对比 | `--view compare` 加一个目录路径 | 双栏目录视图：左 = 传入目录，右 = 允许根 `realRoot`（第四轮修正；原用户主目录在白名单外会被拒）；共享排序与文件操作经消息、源/目标经根校验；`navigate/up/refresh` 已实现；`/api/diff?left=&right=` 对根内两个文本文件返回 unified diff（3 行上下文）。可见 Edge 验收已覆盖双栏渲染与输入路径跳转（22/22），headless E2E 未覆盖 |
-| 存储器 / 资源树 | `--view storage` | 只读列出本机设备与挂载点；下面是独立端资源树编辑器（加组 / 文件夹、改名、上移 / 下移、加子节点、删除、导出 JSON、导入替换 / 合并），持久化在 `<root>/.wispkit/resource-tree.json`。强化后的 E2E 断言完整 `addGroup → rename → export → import（replace）→ remove` 往返；不提供挂载/卸载 |
+| 子树 | 一个目录，或 `--view subtree` | 固定列：名称 / 大小 / 类型 / 修改时间；排序、读取、新建文件/文件夹、重命名、剪切/复制/粘贴、删除、移动、经系统打开。这些动作的所有源/目标路径都经 `realpath` + 根校验，rename/new 名称拒绝分隔符、`..`、绝对路径与 NUL。写入拒绝符号链接目标（`拒绝写入符号链接`），`newFile`/`newFolder` 拒绝已存在目标，用户文件动作命中服务保留目录 `.wispkit` 与 `.WispkitView` 内目标时被拒（`不能写入 .wispkit 保留目录`）。**独立端已禁用自定义工具执行**：`wispkit.subtree.tool` 一律返回 `{ type: 'wispkit.subtree.status', message: '独立 Web 不支持执行自定义工具；请在 VS Code 中配置子树工具。', kind: 'error' }`；不读取任何 tools 配置、不展开 `${path}`/`${folder}` 模板、不启动进程（自定义工具仍是 VS Code 专属能力）。系统终端消息存在并校验 folder 在根内；E2E 断言子树真实行（`rows > 0`），但不点击文件操作或终端。没有工具配置 UI、没有图标主题、没有拖出。消息名见[架构](architecture.zh-CN.md#独立本地-web-cli-宿主outwispkitcjs) |
+| 对比 | `--view compare` 加一个目录路径 | 双栏目录视图：左 = 传入目录，右 = 允许根 `realRoot`（第四轮修正；原用户主目录在白名单外会被拒）；共享排序与文件操作经消息、源/目标经根校验；`navigate/up/refresh` 已实现；`/api/diff?left=&right=` 对根内两个文本文件返回 unified diff（3 行上下文）。可见 Edge 验收已覆盖双栏渲染与输入路径跳转（23/23），headless E2E 未覆盖 |
+| 存储器 / 资源树 | `--view storage` | 只读列出本机设备与挂载点；挂载行带「浏览 / 复制路径 / 资源管理器」按钮，文件夹行也提供同样动作；工具栏带「刷新 / 对比浏览 / 打开资源树 JSON / 导出 JSON」，导入支持替换 / 合并。下面是独立端资源树编辑器（加组 / 文件夹、改名、上移 / 下移、加子节点、删除、导出、导入），持久化在 `<root>/.WispkitView/resource-tree.json`，与 VS Code 和 DSH 共享；`GET /api/resource-tree` 返回 `file`，`ensure` 把当前树写盘并按需创建文件。强化后的 E2E 断言完整 `addGroup → rename → export → import（replace）→ remove` 往返；不提供 OS 挂载 / 卸载 |
 | 3D 图 | `.md` / `.mmd` 加 `--view graph3d`，或 Mermaid 页的 3D 按钮 | 共享 graph3d 页面加载 three.js bundle `/assets/graph3d.js`；左右选择、合并、布局与相机手势同 VS Code 面板；需要 WebGL；E2E 只检查 canvas 已创建 |
+
+**独立端 / Android 资源管理器（Wispkit 资源管理器标签）。** 桌面工作台与 Android WebView 多标签壳（`/app`）的该标签共用同一份 `media/shared/resource-manager.js`（样式 `media/resource-manager.css`），DOM 钩子与交互一致。`自定义资源管理` 读取/写回 `<root>/.WispkitView/resource-tree.json`（与 VS Code、DSH 共享；路径占位符 `${workspaceFolder}` / `${workspaceFolder:name}` 按当前工作区 root 解析）：新建虚拟组、添加文件夹（名称 + 路径 + `/api/tree` 目录选择器）、重命名、上移 / 下移、移动到…、删除（只删资源树条目，不动磁盘）、拖放、导入（替换 / 合并）、导出、打开 JSON、对比浏览；文件夹/分组右键与 `⋯` 菜单还提供浏览（子树）、复制路径、系统资源管理器、系统终端（Windows：cmd / PowerShell / 管理员变体；其他平台：系统终端）、Android 内置终端。`存储器` 列出 `/api/storage` 的设备与挂载点（设备类型图标、大小/描述、挂载路径、刷新），挂载点可按允许根门控执行浏览 / 复制路径 / 系统资源管理器 / 系统终端；Android 壳不显示桌面专属的系统动作。工作台的 `文件` 标签与 Android 壳的 `文件` 标签使用 `/api/tree` 做工作区浏览（Android 侧保留原路径、压缩包工作区与导入流程），与资源管理器分开。没有：文件夹状态警告、外部编辑监听、OS 挂载/卸载。旧 `--view storage` 页面仍保留给 `--view storage`；UI 入口以「Wispkit 资源管理器」标签为准。资源管理器浏览器验收见 `tests/e2e/resource-manager.e2e.mjs`（桌面 + `/app` 共 18 步），可见 Edge 验收 23/23 也覆盖了存储设备、挂载子行、新建组与删除。
 
 ## DSH 插件交互（`wispkit-dsh`）
 
-DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCode']`）注册入口。四个注册都包在 `ctx.effect` 里，插件卸载时由 Cordis 清理。页面本身是同一张 graph3d 页面，由 Host 在 `/wispkit/page?file=<路径>&theme=<dark|light>` 渲染并嵌进工具标签的 iframe。
+DSH 插件通过 `dsh-ide-code` 的 `ideCode` 服务（API v2，`inject: ['ideCode']`）注册，使用我们的 fork（`feat/extension-api`）。所有注册都包在 `ctx.effect` 里，插件卸载时由 Cordis 清理。Host 把共享独立端 HTTP 路由挂载到 `/wispkit`，Client 把同样的页面嵌进 iframe（HTML 页面放进不带 `allow-same-origin` 的沙箱）。缺少 fork 新增能力（`registerEditableDocument` 的 `auto`、`openDocument(path, { providerId })`、`openTextDocument(path, { line?, column? })`）时，能力探测会跳过可编辑 provider / 命令 / 菜单，因此原版 `dsh-ide-code` 仍可得到 3 个工具、资源管理面板与 3D/`.lnk`/`.exe` 菜单。
 
-| 入口 | ID | 交互 |
+### 默认接管的文档
+
+| Provider ID | 匹配 | 交互 |
 |---|---|---|
-| 工具 | `wispkit.graph3d` | 只读 3D 图工具标签：手动路径输入、深色 / 浅色主题切换、graph3d 左右图选择、合并与相机手势、来自相对路径文件的节点图片。不提供文件编辑或保存 |
-| 侧栏面板 | `wispkit.panel` | 活动栏里的 Wispkit 入口；展开后列出 `/wispkit/api/list` 返回的允许 `.md` / `.mmd` 文件；点文件调用 `api.openTool('wispkit.graph3d', { file })`。已由记录的真机 DSH 探针验证（文件列表 `["demo.md","demo.mmd"]`，点击打开 3D 标签） |
-| 命令 | `wispkit.openGraph3d` | 打开工具，可带入当前活动文件。第四轮 `tools/acceptance/dsh-visible.mjs` 已在真实命令面板用 `Ctrl+Shift+P` 输入并执行该命令（25/25）；程序化 `executeCommand` 同样可用 |
-| 文件树菜单 | `wispkit.openGraph3d.menu`（`location: 'explorerEntry'`） | 文件树条目右键「用 Wispkit 打开 3D 图」；相对路径由 Client 拼到工作区根上，Host 再按 `WISPKIT_ROOTS` 校验（根外 → 403）。第四轮已用 Explorer 真实右键菜单点击打开工具（25/25）；Electron 原生快捷键仍未实测 |
+| `wispkit.markdown` | `.md` / `.markdown` | `/wispkit/view?view=markdown` 共享 Markdown 页：目录、缩放、查找、主题、媒体右键菜单、内置 Mermaid 围栏渲染，以及可用的段落就地编辑；脏状态 / 保存经 `window.__wispkitBridge` 同步。边界与独立端相同：没有第三方预览脚本 / 样式、drawio、数学公式或代码高亮主题 |
+| `wispkit.mermaid` | `.mmd` / `.mermaid` | 共享 `.mmd` 页面 + 内联 `mermaid-lib.js`；渲染 / 源码 / 打开 3D 按钮 |
+| `wispkit.image` | 图片扩展名 | 经 `/wispkit/file` 的共享图片页；缩放 / 平移；右键菜单只支持复制路径 / 外部打开（无另存为） |
+| `wispkit.video` | 视频扩展名 | 经 `/wispkit/file` 的共享 `<video>` 页，支持 Range |
+| `wispkit.html` | `.html` / `.htm` | 共享宽松 CSP 页放进**不带 `allow-same-origin` 的沙箱 iframe**；相对样式表 / 脚本原地改写为 `data:` URL（保留 `media`、`type=module`、`defer` 等属性；递归内联 CSS `@import`/`url()`、模块 import 与 `srcset`；内联 `style` 属性不改写），`img`/`source` 的 `src`/`srcset` 变成 data URL，CSP 放行 `data:`，且不注入 DSH 会话桥；外部 http(s) 资源保持外链；没有 `vscode://` 路由。`<head>` 注入的链接脚本把点击通过 postMessage 交给 DSH Client：相对链接与 `vscode://file/...` 默认在 IDE 内打开（带行号），外部链接走系统打开器，关闭「在 IDE 内打开链接」后回落系统打开器；页面按设计无法使用同源 API / cookie / localStorage——只打开可信 HTML |
+| `wispkit.xaml` | `.xaml` | 共享「源码 + 渲染」页；`wispkit.renderXaml` 用当前文本重渲染；Windows 上先查 `WISPKIT_XAML_RENDERER`，再查随包 `xaml-render/XamlRender.exe`，最后查仓库 / cwd 路径；临时文件在 `<root>/.wispkit/xaml-render`（临时源码在 `finally` 中删除、失败 PNG 删除、超过 6 小时的预览清理；`safe-dir.ts` 拒绝符号链接 / junction 逃逸）；否则只显示源码与原因 |
+| `wispkit.shellLink` | `.lnk` | 共享二进制属性页；资源管理器 / 标签菜单新增 openDefault / openSystem / openTarget / openViewer |
+| `wispkit.executable` | `.exe` | 共享二进制属性页；资源管理器 / 标签菜单新增 openDefault / openSystem / openViewer |
+| `wispkit.readonlyAuto` | 全局只读开启时的非格式文件（`auto: true`、优先级 50） | 兜底 provider：仅在 `wispkit.toggleReadOnly` 切换会话级全局只读开关后匹配未被格式 provider 接管的文件（默认关闭）；共享截断只读页 |
+| `wispkit.text` | 仅显式（`auto: false`） | 只通过「用 Wispkit 只读打开」/ `wispkit.openReadonly` 或显式 provider id 打开；默认不会被 Wispkit 自动接管 `note.txt`；共享截断只读页，无关联 / 解锁 |
 
-主题切换在工具内翻转为深色或浅色页面渲染。插件不持久化工具 / 面板状态，重载 DSH 后需要重新打开工具。只注册了 3D 工具：DSH 里没有 Markdown 预览、Mermaid 2D、图片、视频、HTML、XAML、只读、二进制、子树、对比、资源树或存储器视图。Electron 原生快捷键（`shortcuts` 能力）仍未实测（Web 形态没有 Electron 宿主）；第四轮可见 DSH 验收 25/25 已覆盖真实命令面板与 Explorer 右键菜单，证据在 `tests/artifacts/acceptance/real-host/dsh-visible/`。本轮证据：`selftest.mjs` **23/23**（新增 `/wispkit/api/list?root` 的根外 `root` 拒绝与符号链接 / junction 逃逸拒绝），`tests/artifacts/acceptance/dsh/legacy-verify-v2/summary.json` **16/16**，上游可编辑文档探针 `tests/artifacts/acceptance/dsh/legacy-verify-v2/editable-summary.json` **16/16**（revision r1→r2、dirty 变 true、等待 1200 ms 无自动保存、关闭确认、磁盘哨兵未写）；可编辑文档流程属于 `dsh-ide-code` API v2 的探针插件，不属于 Wispkit。`tests/artifacts/acceptance/dsh/legacy-verify/` 与 `tests/artifacts/acceptance/dsh/legacy-verify-v2/` 已加入 `.gitignore`，但仍在磁盘上保留为本地产物。构建、隔离 profile 安装与证据细节见[构建与验证](build-and-verify.zh-CN.md#dsh-插件packageswispkit-dshwispkit-dsh)与[插件 README](../packages/wispkit-dsh/README.md)。
+### 工具
+
+| 工具 ID | 交互 |
+|---|---|
+| `wispkit.graph3d` | 复用共享 3D 页的 iframe 工具页：左右图选择、合并、布局、相机手势、节点图片；从「3D 可视化浏览」菜单、`wispkit.openGraph3d` / `wispkit.graph3d.open`，或 `openWith: wispkit.graph3d` 的文件夹 `.WispkitView` 入口打开 |
+| `wispkit.subtree` | 复用独立端子树页的 iframe 工具页（跟随宿主主题/语言，明暗主题可读、中文界面、铺满高度）；从资源管理器文件夹菜单「浏览子树」或资源管理面板点击文件夹打开。固定列、禁用自定义工具（独立宿主禁用）、无图标主题 / 拖出 |
+| `wispkit.compare` | 复用独立端双栏对比页 + `/wispkit/api/diff` 的 iframe 工具页；从资源管理面板的「对比浏览」或文件夹菜单打开 |
+
+### 侧栏面板 `wispkit.panel`（`Wispkit 资源管理`）
+
+| 标签页 | 交互 |
+|---|---|
+| `自定义资源管理` | 纯图标工具栏：新建虚拟组 / 添加文件夹 / 刷新 / 对比浏览 / 导出 / 导入 / 打开 JSON（悬浮显示 tooltip）；树行完整显示名称并以全路径作为 tooltip，支持重命名、上移 / 下移、加子节点、删除、内部拖拽到组/文件夹或空白处（移到根），右键动作含浏览文件夹 / 复制路径 / 在系统资源管理器中打开 / 对比浏览 / 系统终端 / 新建虚拟组 / 添加文件夹 / 重命名 / 移动到… / 上移 / 下移 / 删除。资源管理器文件夹菜单「添加到自定义资源管理」把文件夹加到根。存储为 `<workspace>/.WispkitView/resource-tree.json`，与 VS Code 和独立端共享；「打开 JSON」先 `ensure` 再 `openTextDocument`（被拒时回退外部打开）。不可用：工作区占位符、文件夹状态警告、外部编辑监听、从 DSH 资源管理器拖入、在 VS Code 中打开 / 集成终端 |
+| `存储器` | 经 `/wispkit/api/storage` 枚举宿主存储设备（两列卡片）；挂载行带「浏览 / 复制路径 / 资源管理器 / 终端」按钮，根外挂载点的路径动作禁用并给出提示（不再跳进错误页），动作结果以面板内联通知显示。不提供 OS 挂载 / 卸载 / 弹出 |
+
+### 资源管理面板内的设置模态框（`Wispkit 设置`）
+
+独立的 `wispkit.settings` 活动栏面板已移除。资源管理头部提供设置图标按钮（命令 `wispkit.settings.open` 也会打开资源管理并弹出同一模态框）：链接打开方式（`openLinksInIde`，默认开启，localStorage 持久化）、Mermaid 图表主题（`mermaidTheme`，对新打开 Markdown 生效）、删除节点前确认（`confirmDelete`，默认开启）、全局只读模式（`wispkit.readonlyAuto`）、默认接管格式、允许根目录、插件/API 信息与「恢复默认设置」。模态框通过 body portal 应用面板配色变量，避免被 DSH 右侧停靠会话遮挡。
+### 菜单与命令
+
+| 面 | 条目 |
+|---|---|
+| `explorerEntry` | `3D 可视化浏览`（`.md`/`.markdown`/`.mmd`/`.mermaid`）、`用 Wispkit 打开`、`用 DSH 文本编辑器打开`、`用 Wispkit 只读打开`；`.lnk`：`按默认方式打开`、`用系统方式打开`、`在 Wispkit 里打开目标`、`查看快捷方式属性`；`.exe`：`按默认方式打开`、`用系统方式运行`、`查看 PE 结构`；文件夹：`展示（.WispkitView）`、`浏览子树`、`添加到自定义资源管理` |
+| `explorerBlank` | `刷新 Wispkit 资源管理` |
+| `tab` | `3D 可视化浏览`、`用 Wispkit 打开`、`用 DSH 文本编辑器打开`、`按默认方式打开`（`.lnk`/`.exe`）、`.lnk` `在 Wispkit 里打开目标`、`.exe` `用系统方式运行` |
+| 命令 | 与 VS Code id 对齐（`wispkit.openWith`、`wispkit.openDefault`、`wispkit.shellLink.*`、`wispkit.executable.*`、`wispkit.subtree.open`、`wispkit.wispkitView.open`、`wispkit.resourceTree.*`、`wispkit.storage.refresh`），另有 `wispkit.openGraph3d` 别名、`wispkit.reopenAsText`、`wispkit.openReadonly`、`wispkit.toggleReadOnly`（为后续打开切换 `wispkit.readonlyAuto` 兜底）、`wispkit.settings.open`。节点级资源树命令经面板命令总线处理：有选中 / 匹配节点时打开对应弹窗或执行动作，否则打开面板并给出提示。`用 DSH 文本编辑器打开` 调用 `openTextDocument`：把干净的可编辑标签转为 DSH 文本编辑器，可编辑标签有未保存修改时返回 `false`（不静默丢改动）。`用 Wispkit 打开` 调用 `openDocument(path, { providerId })` 显式重新接管标签 |
+
+DSH 中的限制：HTML 沙箱使页面无法使用同源 API；没有第三方 Markdown 预览脚本 / 样式、drawio、数学公式或代码高亮主题（Mermaid 围栏使用随包库）；可编辑文档没有自动保存、草稿/会话恢复、LSP/AI 集成或外部变更重载；`openTextDocument` 拒绝有未保存修改的可编辑标签；行号定位仅在目标以 DSH 文本编辑器打开时生效（Wispkit 可编辑页不滚动到指定行）；资源树没有占位符、文件夹状态警告或外部监听；不支持从 DSH 资源管理器拖入与 OS 挂载 / 卸载；自定义工具仍禁用；没有 VS Code 集成终端、编辑器标题 / 行内图标、在 VS Code 中打开或完整 VS Code 设置 UI（仅基础 Wispkit 设置面板）；Electron 原生快捷键仍未实测（Web 形态没有 Electron 宿主）。插件不持久化打开的标签 / 工具状态，重载 DSH 后需重新打开页面。
+
+证据：`tests/dsh/selftest.mjs` **24/24**；`tools/acceptance/dsh-visible.mjs` 在隔离 `DSH_HOME` + 临时 `USERPROFILE` + 可见 Edge + UIA 下 **56/56 步**——覆盖 10 个 provider、默认打开格式（全高主题中文页 + Mermaid SVG）、设置面板默认开启 IDE 内链接、`note.txt` 不被劫持、资源 CRUD / 资源管理器添加 / 存储器卡片与根外禁用、缺失清单提示、3D / 子树 / 对比工具、菜单、先切文本再重新用 Wispkit 打开、Markdown 编辑经宿主桥保存、Markdown/HTML 相对与 `vscode://file/` 链接 IDE 内打开、命令面板、刷新与 UIA；证据在 `tests/artifacts/acceptance/real-host/dsh-visible/`（运行日志仅记录到已知上游 `open.ensure` 500；浏览器控制台错误为 0，56 步全部通过）。旧 `tests/artifacts/acceptance/dsh/legacy-verify-v2/`（16/16、上游可编辑文档探针 16/16）作为历史证据保留。构建、隔离安装与证据细节见[构建与验证](build-and-verify.zh-CN.md#dsh-插件packageswispkit-dshwispkit-dsh)与[插件 README](../packages/wispkit-dsh/README.md)。

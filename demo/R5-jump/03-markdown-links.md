@@ -8,7 +8,7 @@
 
 - [相对链接到 targets/target-simple.md](targets/target-simple.md)
 - [带行号的相对链接（第 7 行）](targets/target-simple.md#L7)
-- [中文 + 空格文件名](targets/目标 中文空格.md)
+- [中文 + 空格文件名](targets/目标%20中文空格.md)
 - [深目录](targets/deep/nested/target-deep.md)
 
 **期望**：都在**当前窗口**打开目标 Markdown（由默认编辑器接管，通常是 Wispkit Markdown），
