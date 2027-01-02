@@ -76,7 +76,7 @@ describe('application/executable：PE 解析', () => {
 	it('最小 PE32 解析出格式、机器、子系统与节表', () => {
 		const result = parseExecutable(buildPe({ sections: [TEXT_SECTION] }));
 		expect(result.ok).toBe(true);
-		if (!result.ok) return;
+		if (!result.ok) {return;}
 		expect(result.value.format).toBe('PE32');
 		expect(result.value.machine).toBe('x86');
 		expect(result.value.subsystem).toBe('Windows GUI');
@@ -90,7 +90,7 @@ describe('application/executable：PE 解析', () => {
 	it('PE32+ 的镜像基址按 64 位输出', () => {
 		const result = parseExecutable(buildPe({ plus: true, subsystem: 3, sections: [TEXT_SECTION] }));
 		expect(result.ok).toBe(true);
-		if (!result.ok) return;
+		if (!result.ok) {return;}
 		expect(result.value.format).toBe('PE32+');
 		expect(result.value.machine).toBe('x64');
 		expect(result.value.imageBase).toBe('0x140000000');
@@ -100,7 +100,7 @@ describe('application/executable：PE 解析', () => {
 	it('DLL 标记与 DllCharacteristics 被翻译', () => {
 		const result = parseExecutable(buildPe({ sections: [TEXT_SECTION], characteristics: 0x2102, dllCharacteristics: 0x40 | 0x100 | 0x4000 }));
 		expect(result.ok).toBe(true);
-		if (!result.ok) return;
+		if (!result.ok) {return;}
 		expect(result.value.isDll).toBe(true);
 		expect(result.value.characteristics).toContain('DLL');
 		expect(result.value.dllCharacteristics).toEqual(['ASLR', 'DEP', 'CFG']);
@@ -109,7 +109,7 @@ describe('application/executable：PE 解析', () => {
 	it('COR20 数据目录非零时判定为托管程序集', () => {
 		const result = parseExecutable(buildPe({ sections: [TEXT_SECTION], dataDirectories: { 14: { rva: 0x2000, size: 0x48 } } }));
 		expect(result.ok).toBe(true);
-		if (!result.ok) return;
+		if (!result.ok) {return;}
 		expect(result.value.isManaged).toBe(true);
 	});
 
@@ -118,7 +118,7 @@ describe('application/executable：PE 解析', () => {
 		expect(() => parseExecutable(notMz)).not.toThrow();
 		const notMzResult = parseExecutable(notMz);
 		expect(notMzResult.ok).toBe(false);
-		if (!notMzResult.ok) expect(notMzResult.error).toMatch(/MZ/);
+		if (!notMzResult.ok) {expect(notMzResult.error).toMatch(/MZ/);}
 
 		const empty = new Uint8Array(0);
 		expect(parseExecutable(empty).ok).toBe(false);

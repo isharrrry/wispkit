@@ -461,8 +461,8 @@ async function renderHtml(ctx: HttpContext, filePath: string): Promise<HttpRespo
 		const messageQuery = new URLSearchParams();
 		const lang = ctx.query.get('lang');
 		const theme = ctx.query.get('theme');
-		if (lang) messageQuery.set('lang', lang);
-		if (theme === 'light' || theme === 'dark') messageQuery.set('theme', theme);
+		if (lang) {messageQuery.set('lang', lang);}
+		if (theme === 'light' || theme === 'dark') {messageQuery.set('theme', theme);}
 		const messageQueryString = messageQuery.toString();
 		const page = buildHtmlFromSource(inlined, {
 			cspSource: "'self'",
@@ -924,12 +924,12 @@ async function renderCompare(ctx: HttpContext, filePath: string): Promise<HttpRe
 		try {
 			const allowedRight = await resolveAllowedPath(ctx.runtime, ctx.roots, requestedRight);
 			const stat = await ctx.runtime.fileSystem.stat(allowedRight);
-			if (stat.isDirectory) rightPath = allowedRight;
+			if (stat.isDirectory) {rightPath = allowedRight;}
 		} catch { /* fall back to the default root */ }
 	}
 	const locations: { label: string; path: string; description: string; kind: 'workspace' | 'common' }[] = [];
 	const addLocation = (label: string, raw: string | undefined | null) => {
-		if (!raw) return;
+		if (!raw) {return;}
 		const normalized = ctx.runtime.pathOps.normalize(raw);
 		if (!locations.some(item => item.path === normalized)) {
 			locations.push({ label, path: normalized, description: normalized, kind: 'workspace' });

@@ -30,7 +30,7 @@ function request(urlPath: string): Promise<{ status: number; body: string; heade
 function readConfig(body: string, metaId: string): any {
 	const pattern = new RegExp(`id="${metaId}"[^>]*data-wispkit="([^"]*)"`);
 	const match = pattern.exec(body);
-	if (!match) throw new Error(`missing ${metaId}`);
+	if (!match) {throw new Error(`missing ${metaId}`);}
 	const decoded = (match[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
 	return JSON.parse(decoded);
 }
@@ -63,8 +63,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await new Promise<void>(resolve => server.close(() => resolve()));
-	if (previousExtraRoots === undefined) delete process.env.WISPKIT_EXTRA_ROOTS;
-	else process.env.WISPKIT_EXTRA_ROOTS = previousExtraRoots;
+	if (previousExtraRoots === undefined) {delete process.env.WISPKIT_EXTRA_ROOTS;}
+	else {process.env.WISPKIT_EXTRA_ROOTS = previousExtraRoots;}
 });
 
 describe('Android v2 多标签壳 (/app)', () => {

@@ -423,12 +423,12 @@ export async function handleMessage(ctx: HttpContext, body: Record<string, unkno
 						const query = new URLSearchParams({ path: allowed });
 						const lang = ctx.query.get('lang');
 						const theme = ctx.query.get('theme');
-						if (lang) query.set('lang', lang);
-						if (theme === 'light' || theme === 'dark') query.set('theme', theme);
+						if (lang) {query.set('lang', lang);}
+						if (theme === 'light' || theme === 'dark') {query.set('theme', theme);}
 						// Keep the Android shell viewport/command policy after links
 						// (also used by the opaque HTML sandbox wrapper, which
 						// navigates straight to this server-provided URL).
-						if (ctx.query.get('android') === '1') query.set('android', '1');
+						if (ctx.query.get('android') === '1') {query.set('android', '1');}
 						return jsonResponse(200, {
 							ok: true,
 							navigate: `${basePathOf(ctx)}/view?${query.toString()}`,

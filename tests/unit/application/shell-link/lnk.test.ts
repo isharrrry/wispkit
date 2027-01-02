@@ -158,7 +158,7 @@ describe('application/shell-link：ParseShellLink 用例类', () => {
 			buildAnsiLinkInfo(0x11223344, 'VOL', 'D:\\data\\', 'x.bin'),
 		]));
 		expect(ok.ok).toBe(true);
-		if (ok.ok) expect(ok.value.targetPath).toBe('D:\\data\\x.bin');
+		if (ok.ok) {expect(ok.value.targetPath).toBe('D:\\data\\x.bin');}
 		expect(useCase.execute(new Uint8Array(0)).ok).toBe(false);
 	});
 });
