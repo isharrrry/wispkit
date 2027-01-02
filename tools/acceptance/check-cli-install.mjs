@@ -75,6 +75,20 @@ try {
 			check(shell.status === 200 && /Wispkit/i.test(body), `授权首页异常：HTTP ${shell.status}，body 长度 ${body.length}`);
 			const unauth = await fetch(url.replace(/\?.*$/, ''));
 			check(unauth.status === 401 || unauth.status === 403, `无 token 请求应被拒，实际 HTTP ${unauth.status}`);
+			const headers = { 'x-wispkit-token': token, 'Content-Type': 'application/json' };
+			const generated = await fetch(new URL('/api/integrations/convert', url), {
+				method: 'POST', headers, body: JSON.stringify({ path: join(appDir, 'hello.md'), action: 'md2html' }),
+			});
+			check(generated.ok && readFileSync(join(appDir, 'hello.html'), 'utf8').includes('CLI 安装验收'), `安装后文档转换失败：${await generated.text()}`);
+			const sample = join(appDir, 'speed.csv');
+			writeFileSync(sample, 'time,rpm\n0,1200\n1,1400\n');
+			const view = await fetch(new URL(`/view?path=${encodeURIComponent(sample)}`, url), { headers });
+			check(view.ok && view.redirected, `安装后 FlowScope 页面失败：${view.status}`);
+			if (view.redirected) {
+				const data = await fetch(new URL('api/datasets', view.url), { headers });
+				check(data.ok && (await data.text()).includes('rpm'), '安装后数据集未正确识别');
+				await fetch(new URL('_release', view.url), { method: 'POST', headers });
+			}
 			console.log(JSON.stringify({ installedBin: bin, shellStatus: shell.status, unauthStatus: unauth.status, shellBytes: body.length }));
 		}
 	}
