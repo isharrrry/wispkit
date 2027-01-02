@@ -46,12 +46,8 @@ await build({
   logLevel: 'warning',
 })
 
-// ② Host 源码：core.js 从 out/node 打包（复用 standalone HTTP 路由/页面/消息桥），index.js 为入口
-const hostEntry = join(wispkitRoot, 'out', 'node', 'adapters', 'inbound', 'dsh', 'host', 'main.js')
-if (!existsSync(hostEntry)) {
-  console.error(`build: 缺少编译产物 ${hostEntry}，请先在 Wispkit 根运行 npm run compile`)
-  process.exit(1)
-}
+// ② Direct source entry prevents incremental builds from reusing a stale HTTP router.
+const hostEntry = join(sourceRoot, 'host', 'main.ts')
 await build({
   entryPoints: [hostEntry],
   bundle: true,

@@ -444,6 +444,9 @@ try {
 			file: 'signal.csv', doc: 'wispkit.flowscope', view: 'flowscope',
 			check: async f => {
 				await f.getByTestId('plot-canvas').first().waitFor({ timeout: 15000 })
+				const theme = new URL(f.url()).searchParams.get('theme')
+				if (!['light', 'dark'].includes(theme)) return false
+				await f.locator(`html[data-theme="${theme}"]`).waitFor({ timeout: 5000 })
 				return (await f.getByTestId('dataset-item').first().innerText()).includes('signal.csv')
 			},
 		},

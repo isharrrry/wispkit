@@ -282,7 +282,8 @@ function themeNameOf(theme) {
 function viewSrc(root, view, path, themeName, lang) {
   const target = `${BASE}/view?view=${enc(view)}&path=${enc(path)}&root=${enc(root || '')}`
   // 分析和转换由重定向生成独立会话。设置变化不能重开会话、丢失选区或中断转换。
-  if (['treemd', 'drawcode', 'flowscope', 'convert'].includes(view)) return target
+  if (view === 'flowscope') return `${target}&theme=${themeName === 'dark' ? 'dark' : 'light'}`
+  if (['treemd', 'drawcode', 'convert'].includes(view)) return target
   return `${target}&theme=${enc(themeName || 'light')}&lang=${enc(lang || dshLocale)}`
 }
 
@@ -395,19 +396,19 @@ function WispkitDocFrame(props) {
     setFrameLocale(locale)
     setFrameTheme(themeName)
   }, [root, path])
-  // Markdown 接受主题广播，语言使用打开时的值；切换偏好不重建正在编辑的文档。
+  // Markdown 与 FlowScope 接受主题广播。保持初始 URL 不变，保留编辑、图表和选区。
   const initial = useRef({ themeName, locale })
-  const src = kind === 'markdown'
+  const src = kind === 'markdown' || kind === 'flowscope'
     ? viewSrc(root, kind, abs, initial.current.themeName, initial.current.locale)
     : viewSrc(root, kind, abs, frameTheme, frameLocale)
   useEffect(() => {
-    if (kind !== 'markdown') return undefined
+    if (kind !== 'markdown' && kind !== 'flowscope') return undefined
     const frame = frameRef.current
     if (!frame) return undefined
     const mermaidTheme = wispkitSettings.mermaidTheme || 'vscode'
     const send = () => {
       frame.contentWindow?.postMessage({ type: 'wispkit.theme', mode: themeName }, location.origin)
-      frame.contentWindow?.postMessage({ type: 'wispkit.mermaidTheme', theme: mermaidTheme }, location.origin)
+      if (kind === 'markdown') frame.contentWindow?.postMessage({ type: 'wispkit.mermaidTheme', theme: mermaidTheme }, location.origin)
     }
     send()
     frame.addEventListener('load', send)

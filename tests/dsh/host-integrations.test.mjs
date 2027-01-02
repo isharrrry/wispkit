@@ -29,14 +29,17 @@ async function fixture(t) {
 	})
 	const write = (file, data) => writeFile(join(root, file), data)
 	const open = async (view, file) => {
-		const query = new URLSearchParams({ view, root, path: join(root, file) })
+		const query = new URLSearchParams({ view, root, path: join(root, file), theme: 'light' })
 		const res = await fetch(`${origin}/wispkit/view?${query}`, { signal: AbortSignal.timeout(30000) })
 		const html = await res.text()
 		assert.equal(res.status, 200, html.slice(-1000))
 		assert.match(new URL(res.url).pathname, /^\/wispkit\/integrations\/[a-f0-9]+\/$/)
-		sessions.push(res.url)
+		const session = new URL(res.url)
+		assert.equal(session.search, view === 'flowscope' ? '?theme=light' : '')
+		session.search = ''
+		sessions.push(session.href)
 		const json = async (path, body, method = 'POST') => {
-			const response = await fetch(res.url + path, {
+			const response = await fetch(new URL(path, session), {
 				method: body ? method : 'GET', signal: AbortSignal.timeout(30000),
 				headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
 			})

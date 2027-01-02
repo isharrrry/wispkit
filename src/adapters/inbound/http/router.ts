@@ -343,7 +343,9 @@ export function createRouter(deps: RouterDeps) {
 				if (kind === 'treemd' || kind === 'drawcode' || kind === 'flowscope' || kind === 'convert') {
 					try {
 						const root = rootContaining(deps.runtime, roots, allowedPath)!;
-						const route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: root === deps.fallbackRoot, baseDir });
+						let route = await sessions.open({ view: kind, root, filePath: allowedPath, readOnly: root === deps.fallbackRoot, baseDir });
+						const theme = query.get('theme');
+						if (kind === 'flowscope' && (theme === 'light' || theme === 'dark')) { route += `?theme=${theme}`; }
 						const headers: Record<string, string> = { Location: prefixed(ctx, route), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 						if (queryToken === deps.config.token && queryToken && !deps.authorize) {
 							headers['Set-Cookie'] = `wispkit_token=${deps.config.token}; Path=/; HttpOnly; SameSite=Strict`;
