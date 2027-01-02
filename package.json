@@ -43,6 +43,11 @@
 		"wispkit": "./out/wispkit.cjs"
 	},
 	"activationEvents": [
+		"onCustomEditor:wispkit.treemd",
+		"onCustomEditor:wispkit.drawcode",
+		"onCustomEditor:wispkit.flowscope",
+		"onCommand:wispkit.convert",
+		"onCommand:wispkit.resourceTree.convert",
 		"onCustomEditor:wispkit.markdown",
 		"onCustomEditor:wispkit.mermaid",
 		"onCustomEditor:wispkit.image",
@@ -97,6 +102,24 @@
 			}
 		],
 		"customEditors": [
+			{
+				"viewType": "wispkit.treemd",
+				"displayName": "Wispkit TreeMD",
+				"selector": [{ "filenamePattern": "*.tree.md" }],
+				"priority": "option"
+			},
+			{
+				"viewType": "wispkit.drawcode",
+				"displayName": "Wispkit Drawcode",
+				"selector": [{ "filenamePattern": "*.{dll,so,out,a,o}" }],
+				"priority": "default"
+			},
+			{
+				"viewType": "wispkit.flowscope",
+				"displayName": "Wispkit FlowScope",
+				"selector": [{ "filenamePattern": "*.{csv,tsv,parquet,mat,mf4}" }],
+				"priority": "default"
+			},
 			{
 				"viewType": "wispkit.markdown",
 				"displayName": "Wispkit Markdown",
@@ -198,6 +221,17 @@
 			}
 		],
 		"commands": [
+			{
+				"command": "wispkit.convert",
+				"title": "%command.convert.title%",
+				"category": "Wispkit",
+				"icon": "$(export)"
+			},
+			{
+				"command": "wispkit.resourceTree.convert",
+				"title": "%command.convert.title%",
+				"category": "Wispkit"
+			},
 			{
 				"command": "wispkit.openWith",
 				"title": "%command.openWith.title%",
@@ -424,6 +458,11 @@
 		"menus": {
 			"editor/title": [
 				{
+					"command": "wispkit.convert",
+					"when": "resourceScheme == file && resourceFilename =~ /\\.(md|markdown|docx?|cs|c|h|cpp|hpp|cc|hh)$|^book\\.ya?ml$/i",
+					"group": "navigation@2"
+				},
+				{
 					"command": "wispkit.openWith",
 					"when": "resourceLangId == markdown && activeCustomEditorId == ''",
 					"group": "navigation@1"
@@ -445,6 +484,16 @@
 				}
 			],
 			"explorer/context": [
+				{
+					"command": "wispkit.convert",
+					"when": "resourceScheme == file && (explorerResourceIsFolder || resourceFilename =~ /\\.(md|markdown|docx?|cs|c|h|cpp|hpp|cc|hh)$|^book\\.ya?ml$/i)",
+					"group": "navigation@5"
+				},
+				{
+					"command": "wispkit.openWith",
+					"when": "resourceScheme == file && !explorerResourceIsFolder && resourceFilename =~ /\\.(tree\\.md|dll|so|out|a|o|csv|tsv|parquet|mat|mf4)$/i",
+					"group": "navigation@2"
+				},
 				{
 					"command": "wispkit.wispkitView.open",
 					"when": "explorerResourceIsFolder",
@@ -539,6 +588,11 @@
 				}
 			],
 			"view/item/context": [
+				{
+					"command": "wispkit.resourceTree.convert",
+					"when": "view == wispkit.resourceTree && viewItem == wispkitResourceFolder",
+					"group": "4_open@5"
+				},
 				{
 					"command": "wispkit.resourceTree.openFolder",
 					"when": "view == wispkit.resourceTree && viewItem == wispkitResourceFolder",
@@ -683,6 +737,10 @@
 				}
 			],
 			"commandPalette": [
+				{
+					"command": "wispkit.resourceTree.convert",
+					"when": "false"
+				},
 				{
 					"command": "wispkit.subtree.open",
 					"when": "false"
@@ -1004,6 +1062,9 @@
 			}
 		},
 		"configurationDefaults": {
+			"workbench.editorAssociations": {
+				"*.tree.md": "wispkit.treemd"
+			},
 			"markdown-mermaid.mouseNavigation.enabled": "always"
 		}
 	},

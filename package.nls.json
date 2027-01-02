@@ -1,4 +1,5 @@
 {
+	"command.convert.title": "Convert Documents or Generate Diagram…",
 	"view.resourceTree.name": "Custom Resource Tree",
 	"view.resourceTree.contextualTitle": "Wispkit Custom Resource Tree",
 	"view.storage.name": "Storage",

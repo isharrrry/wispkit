@@ -1,4 +1,5 @@
 {
+	"command.convert.title": "Convertir documentos o generar un diagrama…",
 	"view.resourceTree.name": "Árbol de recursos personalizado",
 	"view.resourceTree.contextualTitle": "Árbol de recursos personalizado de Wispkit",
 	"view.storage.name": "Almacenamiento",

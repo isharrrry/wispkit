@@ -1,4 +1,5 @@
 {
+	"command.convert.title": "文档转换或生成图表…",
 	"view.resourceTree.name": "自定义资源管理",
 	"view.resourceTree.contextualTitle": "Wispkit 自定义资源管理",
 	"view.storage.name": "存储器",
