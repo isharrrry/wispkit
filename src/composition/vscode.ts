@@ -19,6 +19,8 @@ import { registerOpenWithCommand } from '../adapters/inbound/vscode/commands/ope
 import { SHELL_LINK_VIEW_TYPE, EXECUTABLE_VIEW_TYPE } from '../adapters/inbound/vscode/binary-view/view-types.js';
 import { buildContainer } from './container.js';
 import { readRuntimeConfig } from './config.js';
+import { registerIntegrations } from '../adapters/inbound/vscode/integrations.js';
+import { openIntegration } from './integrations.js';
 
 /**
  * VS Code 宿主的唯一组合根：按原 `src/extension.ts` 的顺序装配并注册全部能力。
@@ -42,6 +44,7 @@ export function activateVscode(context: vscode.ExtensionContext): void {
 	const readOnlyMode = createReadOnlyMode(context);
 
 	context.subscriptions.push(
+		registerIntegrations(context, readOnlyMode, openIntegration),
 		createMarkdownDomain(context).register(),
 		new MermaidEditorProvider(context).register(),
 		createXamlEditorProvider(context).register(),

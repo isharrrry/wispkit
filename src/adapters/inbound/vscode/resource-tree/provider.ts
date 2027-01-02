@@ -1243,6 +1243,13 @@ export function registerResourceTree(context: vscode.ExtensionContext, deps: Res
 		vscode.commands.registerCommand('wispkit.resourceTree.moveUp', run((arg?: unknown) => moveUpCommand(commandDeps, arg))),
 		vscode.commands.registerCommand('wispkit.resourceTree.moveDown', run((arg?: unknown) => moveDownCommand(commandDeps, arg))),
 		vscode.commands.registerCommand('wispkit.resourceTree.openFolder', run((arg?: unknown) => openFolderCommand(commandDeps, arg))),
+		vscode.commands.registerCommand('wispkit.resourceTree.convert', run(async (arg?: unknown) => {
+			const node = selectedNode(commandDeps, arg);
+			const uri = node && await folderTarget(node, provider.folderLikes(), t('浏览'));
+			if (uri) {
+				await vscode.commands.executeCommand('wispkit.convert', uri);
+			}
+		})),
 		vscode.commands.registerCommand('wispkit.resourceTree.openTerminal', run((arg?: unknown) => openTerminalCommand(commandDeps, arg))),
 		vscode.commands.registerCommand('wispkit.resourceTree.copyPath', run((arg?: unknown) => copyPathCommand(commandDeps, arg))),
 		vscode.commands.registerCommand('wispkit.resourceTree.openInVSCode', run((arg?: unknown) => openInVSCodeCommand(commandDeps, arg))),

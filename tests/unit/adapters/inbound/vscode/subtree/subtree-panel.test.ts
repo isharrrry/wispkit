@@ -116,6 +116,16 @@ describe('subtree 入站：read / sort / command / tool / fileAction', () => {
 		expect(opened[0]?.[0]).toBe('vscode.open');
 	});
 
+	it('convert：文件与文件夹都走转换工作台，不允许跨出子树', async () => {
+		const executeCommand = vi.fn(async () => undefined);
+		const { host } = makeHost({ executeCommand });
+		const service = new SubtreePanelService(host);
+		for (const path of ['/demo/doc.md', '/demo/sub', '/outside/book.yaml', '/demo/../outside/docx']) {
+			await service.handleMessage({ type: 'wispkit.subtree.open', path, view: 'convert' });
+		}
+		expect(executeCommand.mock.calls).toEqual([['wispkit.convert', '/demo/doc.md'], ['wispkit.convert', '/demo/sub']]);
+	});
+
 	it('tool silent：以 command/args/cwd 调用 runToolSilent 并回传首行完成状态', async () => {
 		const silent = vi.fn(async () => ({ ok: true, stdout: 'done\nsecond', stderr: '' }));
 		const { host, messages } = makeHost({ runToolSilent: silent });

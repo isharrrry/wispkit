@@ -29,6 +29,23 @@ describe('package.json 自定义编辑器优先级', () => {
 		assert.strictEqual(customEditor('wispkit.text').priority, 'option');
 	});
 
+	it('TreeMD 定向关联复合后缀，产物与数据集独立注册，资源管理器支持转换', () => {
+		const data = manifest();
+		assert.strictEqual(data.contributes.configurationDefaults['workbench.editorAssociations']['*.tree.md'], 'wispkit.treemd');
+		for (const [id, pattern, priority] of [
+			['wispkit.treemd', '*.tree.md', 'option'],
+			['wispkit.drawcode', '*.{dll,so,out,a,o}', 'default'],
+			['wispkit.flowscope', '*.{csv,tsv,parquet,mat,mf4}', 'default'],
+		] as const) {
+			assert.strictEqual(customEditor(id).priority, priority);
+			assert.deepStrictEqual(customEditor(id).selector, [{ filenamePattern: pattern }]);
+			assert.ok(data.activationEvents.includes(`onCustomEditor:${id}`));
+		}
+		const menu = data.contributes.menus['explorer/context'].find((item: any) => item.command === 'wispkit.convert');
+		assert.match(menu.when, /explorerResourceIsFolder/);
+		assert.ok(data.contributes.menus['view/item/context'].some((item: any) => item.command === 'wispkit.resourceTree.convert'));
+	});
+
 	it('HTML 视图覆盖 .html 与 .htm', () => {
 		const patterns = customEditor('wispkit.html').selector.map((selector: any) => selector.filenamePattern);
 		assert.deepStrictEqual(patterns, ['*.html', '*.htm']);

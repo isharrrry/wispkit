@@ -90,7 +90,8 @@ describe('resource-tree 入站 provider', () => {
 		registered.commands = [];
 		const disposable = registerResourceTree({} as never, fakeDeps());
 		expect(disposable).toBeDefined();
-		expect(registered.commands).toHaveLength(24);
+		expect(registered.commands).toHaveLength(25);
+		expect(registered.commands).toContain('wispkit.resourceTree.convert');
 		expect(registered.commands).toContain('wispkit.resourceTree.openTerminal');
 		expect(registered.commands).toContain('wispkit.resourceTree.copyPath');
 		expect(registered.commands).toContain('wispkit.resourceTree.compareBrowse');

@@ -146,7 +146,7 @@ export class SubtreePanelService {
 				await this.runTool(Number(message.index), this.readPaths(message));
 				return;
 			case 'wispkit.subtree.open':
-				await this.openEntry(String(message.path ?? ''));
+				await this.openEntry(String(message.path ?? ''), message.view === 'convert');
 				return;
 			case 'wispkit.subtree.drop':
 				await this.handleDrop(message);
@@ -693,8 +693,14 @@ export class SubtreePanelService {
 		}
 	}
 
-	private async openEntry(targetPath: string): Promise<void> {
+	private async openEntry(targetPath: string, convert: boolean): Promise<void> {
 		try {
+			if (convert) {
+				if (targetPath && isInsideSubtree(this.host.rootPath, targetPath, this.host.pathOps)) {
+					await this.host.executeCommand('wispkit.convert', targetPath);
+				}
+				return;
+			}
 			await this.host.executeCommand('vscode.open', targetPath);
 		} catch (error) {
 			await this.status(t('打开失败：{detail}', { detail: error instanceof Error ? error.message : String(error) }), 'error');
