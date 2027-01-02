@@ -133,7 +133,7 @@ describe('Android v2 多标签壳 (/app)', () => {
 		const app = await request(`/app?token=${token}&lang=en`);
 		expect(app.status).toBe(200);
 		const config = readConfig(app.body, 'wk-config');
-		expect(config.allowedRoots).toContain(extraRoot);
+		expect(config.allowedRoots).toContain(await fs.realpath(extraRoot));
 		expect(config.allowedRoots).toContain(await fs.realpath(root));
 		const view = await request(`/view?path=${encodeURIComponent(path.join(extraRoot, 'direct.md'))}&android=1&lang=zh-CN&token=${token}`);
 		expect(view.status).toBe(200);

@@ -236,7 +236,7 @@ export function createWispkitHandler(ctx: unknown, options: WispkitHostOptions =
 	const mediaRoot = options.mediaRoot ?? MEDIA_ROOT;
 	const demoRoot = options.demoRoot ?? DEMO_ROOT;
 	const canonicalDemoRoot = (() => {
-		try { return realpathSync(demoRoot); } catch { return demoRoot; }
+		try { return realpathSync.native(demoRoot); } catch { return demoRoot; }
 	})();
 	const runtime = buildStandaloneRuntime(process.platform);
 	const config: StandaloneHttpConfig = {

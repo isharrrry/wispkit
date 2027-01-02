@@ -1,3 +1,4 @@
+import { realpathSync, statSync } from 'node:fs';
 import type { StandaloneHttpConfig } from '../application/standalone/index.js';
 
 export interface RuntimeConfig {
@@ -43,6 +44,13 @@ export function readStandaloneHttpConfig(input: {
 		extraRoots: (process.env.WISPKIT_EXTRA_ROOTS ?? '')
 			.split(';')
 			.map(part => part.trim())
-			.filter(part => part.length > 0),
+			.flatMap(part => {
+				if (!part) { return []; }
+				try {
+					// Match fs.promises.realpath, including Windows 8.3 aliases.
+					const canonical = realpathSync.native(part);
+					return statSync(canonical).isDirectory() ? [canonical] : [];
+				} catch { return []; }
+			}),
 	});
 }

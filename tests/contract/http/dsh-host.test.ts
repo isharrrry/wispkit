@@ -281,7 +281,7 @@ describe('DSH Host：消息桥、写操作与安全', () => {
 		const fileB = path.join(rootB, '.WispkitView', 'resource-tree.json');
 		expect(JSON.parse(await fs.readFile(fileB, 'utf8')).roots[0].name).toBe('B组');
 		const get = await request(`/wispkit/api/resource-tree?root=${encodeURIComponent(rootA)}`);
-		expect(JSON.parse(get.body).file).toBe(path.join(rootA, '.WispkitView', 'resource-tree.json'));
+		expect(JSON.parse(get.body).file).toBe(path.join(await fs.realpath(rootA), '.WispkitView', 'resource-tree.json'));
 		expect(JSON.parse(get.body).store.roots.some((n: { name: string }) => n.name === 'B组')).toBe(false);
 	});
 
