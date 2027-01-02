@@ -1,3 +1,5 @@
+import { conversionLabel } from './integration-menu.js';
+
 /**
  * Wispkit 资源管理器（共享网页版模块）
  *
@@ -1928,6 +1930,12 @@
 			var items = [];
 			if (node.type === 'folder') {
 				items.push({ action: 'browse', label: lt('menuBrowse'), icon: 'folder-open', run: function () { browseFolderNode(node); } });
+				if (typeof state.callbacks.openConvert === 'function') {
+					items.push({ action: 'convert', label: conversionLabel(node.path, true, state.lang), icon: 'export', run: function () {
+						var target = resolvedFolderTarget(node);
+						if (target) callCallback('openConvert', [target], 'openFailed');
+					} });
+				}
 				items.push({ action: 'copy-path', label: lt('menuCopy'), icon: 'copy', run: function () { copyNodePath(node); } });
 				if (canSystemExplorer()) {
 					items.push({ action: 'open-explorer', label: lt('menuExplorer'), icon: 'monitor', run: function () { openNodeExplorer(node); } });

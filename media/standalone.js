@@ -1,3 +1,5 @@
+import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, viewerName } from './shared/integration-menu.js';
+
 /*
  * Wispkit 独立本地 Web 工作台（桌面端 `/`）。
  *
@@ -346,6 +348,7 @@
 		chevron: '<path d="m9 5 7 7-7 7"/>',
 		up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
 		refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8.2A7 7 0 0 1 19.2 10M17.9 15.8A7 7 0 0 1 4.8 14"/>',
+		convert: '<path d="M3 7h17l-4-4M21 17H4l4 4"/>',
 		copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>',
 		external: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
 		more: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
@@ -410,6 +413,8 @@
 		applyTheme();
 		// Existing frames carry the old theme query; rebuild them for the new theme.
 		for (const tab of state.tabs) {
+			// Embedded workbenches own their theme; rebuilding them would discard edits or running tasks.
+			if (tab.view === 'convert' || (tab.kind === 'file' && !tab.view && viewerName(tab.path))) continue;
 			if (tab.kind === 'file' || tab.kind === 'subtree' || tab.kind === 'compare') destroyFrame(tab.id);
 		}
 		if (activeTab() && activeTab().kind === 'settings') renderSettings();
@@ -479,7 +484,10 @@
 			if (item.kind === 'subtree') {
 				tab.title = `${tr('tabSubtree')} · ${basename(path)}`;
 			} else {
-				if (typeof item.view === 'string' && VIEW_KINDS.indexOf(item.view) !== -1) {
+				if (item.view === 'convert') {
+					tab.view = item.view;
+					tab.title = typeof item.title === 'string' && item.title ? item.title : basename(path);
+				} else if (typeof item.view === 'string' && VIEW_KINDS.indexOf(item.view) !== -1) {
 					tab.view = item.view;
 					tab.capability = item.view;
 					tab.title = typeof item.title === 'string' && item.title ? item.title : viewKindLabel(item.view);
@@ -936,7 +944,7 @@
 
 	function closeTab(id) {
 		const tab = tabById(id);
-		if (!tab || tab.pinned) return;
+		if (!tab || tab.pinned || !canDiscard(frames.get(id), LANG)) return;
 		const index = state.tabs.findIndex(item => item.id === id);
 		state.tabs.splice(index, 1);
 		destroyFrame(id);
@@ -948,9 +956,9 @@
 		renderAll();
 	}
 
-	function findFileTab(path) {
+	function findFileTab(path, view) {
 		const key = compareKey(path);
-		return state.tabs.find(tab => tab.kind === 'file' && !tab.view && compareKey(tab.path) === key) || null;
+		return state.tabs.find(tab => tab.kind === 'file' && tab.view === view && compareKey(tab.path) === key) || null;
 	}
 
 	function findSubtreeTab(path) {
@@ -962,12 +970,13 @@
 		return state.tabs.find(tab => tab.kind === 'file' && tab.capability === view) || null;
 	}
 
-	function openFileTab(path) {
+	function openFileTab(path, view) {
 		const cleanPath = normalizePath(path);
 		if (!cleanPath || !isAllowedPath(cleanPath)) return;
-		const existing = findFileTab(cleanPath);
+		if (view !== 'convert') view = undefined;
+		const existing = findFileTab(cleanPath, view);
 		if (existing) { selectTab(existing.id); return; }
-		const tab = { id: uid('f-'), kind: 'file', pinned: false, path: cleanPath, title: basename(cleanPath) || tr('tabFile') };
+		const tab = { id: uid('f-'), kind: 'file', pinned: false, path: cleanPath, view, title: basename(cleanPath) || tr('tabFile') };
 		state.tabs.push(tab);
 		state.activeTabId = tab.id;
 		saveState();
@@ -1032,7 +1041,7 @@
 
 	function reloadActive() {
 		const active = activeTab();
-		if (!active) return;
+		if (!active || !canDiscard(frames.get(active.id), LANG)) return;
 		if (active.kind === 'explorer') {
 			if (rm) rm.refresh();
 			return;
@@ -1109,7 +1118,9 @@
 			if (tab.kind === 'file') {
 				if (!tab.capability) {
 					const title = doc && typeof doc.title === 'string' ? doc.title.trim() : '';
-					tab.title = title || basename(tab.path);
+					tab.title = url.pathname.startsWith('/integrations/')
+						? `${tab.view === 'convert' ? title : viewerName(tab.path)} · ${basename(tab.path)}`
+						: title || basename(tab.path);
 				}
 			} else if (tab.kind === 'subtree') {
 				tab.title = `${tr('tabSubtree')} · ${basename(tab.path)}`;
@@ -1138,10 +1149,17 @@
 		if (!event || !isFromTrackedFrame(event.source)) return;
 		const data = event.data || {};
 		if (data.source !== 'wispkit-dsh') return;
+		if (data.type === 'dirty') return trackDocumentChange(event, frameList());
+		if (data.type === 'filesChanged' && event.origin === location.origin) {
+			if (activeTab()?.kind === 'files') void loadFiles(filesDir());
+			else files.dir = null;
+			return;
+		}
 		if (data.type === 'openPath') {
 			const path = normalizePath(data.path);
 			if (!path || !isAllowedPath(path)) return;
-			if (data.isDirectory === true) openSubtreeTab(path);
+			if (data.view === 'convert') openFileTab(path, 'convert');
+			else if (data.isDirectory === true) openSubtreeTab(path);
 			else openFileTab(path);
 			return;
 		}
@@ -1296,6 +1314,13 @@
 		compareBtn.querySelector('span').textContent = tr('filesCompare');
 		compareBtn.addEventListener('click', () => openCompareFor(filesDir()));
 		tools.appendChild(compareBtn);
+		const convertBtn = document.createElement('button');
+		convertBtn.type = 'button';
+		convertBtn.className = 'wk-chip-btn';
+		convertBtn.innerHTML = icon('convert') + '<span></span>';
+		convertBtn.querySelector('span').textContent = conversionLabel(filesDir(), true, LANG);
+		convertBtn.addEventListener('click', () => openFileTab(filesDir(), 'convert'));
+		tools.appendChild(convertBtn);
 		wrap.appendChild(tools);
 
 		const note = document.createElement('div');
@@ -1427,10 +1452,11 @@
 			items.push({ icon: 'external', label: tr('openRowSystem'), onClick: () => { void openSystemExplorer(path); } });
 			for (const item of terminalMenuItems(path)) items.push(item);
 		} else {
-			items.push({ icon: 'file', label: tr('openRowTitle'), onClick: () => openFileTab(path) });
+			items.push({ icon: 'file', label: tr('openRowTitle'), badge: viewerName(path), onClick: () => openFileTab(path) });
 			items.push({ icon: 'copy', label: tr('openRowCopy'), onClick: () => { void copyPath(path); } });
 			items.push({ icon: 'external', label: tr('openRowSystem'), onClick: () => { void openSystemExplorer(dirname(path)); } });
 		}
+		addConversionItem(items, entry, LANG, openFileTab);
 		openSheetItems(entry.name || basename(path), toNativePath(path), items);
 	}
 
@@ -1635,6 +1661,7 @@
 			capabilities: { systemExplorer: true, systemTerminal: true, builtinTerminal: false },
 			callbacks: {
 				openFolder: path => openSubtreeTab(path),
+				openConvert: path => openFileTab(path, 'convert'),
 				openCompare: path => openCompareFor(path),
 				openFile: path => openFileTab(path),
 				copyPath: path => copyPath(path),

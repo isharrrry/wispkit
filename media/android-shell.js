@@ -1,3 +1,5 @@
+import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, viewerName } from './shared/integration-menu.js';
+
 /*
  * Android v2 多标签 Web 壳。
  *
@@ -490,6 +492,7 @@
 		chevron: '<path d="m9 5 7 7-7 7"/>',
 		up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
 		refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8.2A7 7 0 0 1 19.2 10M17.9 15.8A7 7 0 0 1 4.8 14"/>',
+		convert: '<path d="M3 7h17l-4-4M21 17H4l4 4"/>',
 		copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>',
 		external: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
 		share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/>',
@@ -644,6 +647,7 @@
 				if (seenIds[id]) id = uid('tab-');
 				seenIds[id] = true;
 				const tab = { id, kind: item.kind, pinned: false, path };
+				if (item.kind === 'file' && item.view === 'convert') tab.view = item.view;
 				if (item.kind === 'subtree') tab.title = `${tr('tabSubtree')} · ${basename(path)}`;
 				else tab.title = typeof item.title === 'string' && item.title ? item.title : basename(path);
 				tabs.push(tab);
@@ -683,6 +687,7 @@
 					const out = { id: tab.id, kind: tab.kind, pinned: tab.pinned === true };
 					if (tab.path) out.path = tab.path;
 					if (tab.title) out.title = tab.title;
+					if (tab.view) out.view = tab.view;
 					return out;
 				}),
 				activeTabId: state.activeTabId,
@@ -1017,10 +1022,11 @@
 			items.push({ icon: 'compare', label: tr('openRowCompare'), onClick: () => openCompareFor(path) });
 			items.push({ icon: 'folder', label: tr('openRowTitle'), onClick: () => navigateExplorer(path) });
 		} else {
-			items.push({ icon: 'file', label: tr('openRowTitle'), onClick: () => openFileTab(path) });
+			items.push({ icon: 'file', label: tr('openRowTitle'), badge: viewerName(path), onClick: () => openFileTab(path) });
 			items.push({ icon: 'external', label: tr('openRowSystem'), disabled: !hasNative(), desc: hasNative() ? '' : tr('availableOnlyAndroid'), onClick: () => openWithSystem(path, false) });
 			items.push({ icon: 'share', label: tr('openRowShare'), disabled: !hasNative(), desc: hasNative() ? '' : tr('availableOnlyAndroid'), onClick: () => openWithSystem(path, true) });
 		}
+		addConversionItem(items, entry, LANG, openFileTab);
 		items.push({ icon: 'copy', label: tr('openRowCopy'), onClick: () => copyText(path, tr('pathCopied')) });
 		openSheetItems((entry.name || basename(path)).replace(/^\d{13}-/, ''), path, items);
 	}
@@ -1243,7 +1249,7 @@
 
 	function closeTab(id) {
 		const tab = tabById(id);
-		if (!tab || tab.pinned) return;
+		if (!tab || tab.pinned || !canDiscard(frames.get(id), LANG)) return;
 		const index = state.tabs.findIndex(item => item.id === id);
 		state.tabs.splice(index, 1);
 		destroyFrame(id);
@@ -1351,24 +1357,25 @@
 
 	/* ------------------------------------------------------------ 标签动作 */
 
-	function findFileTab(path) {
-		return state.tabs.find(tab => tab.kind === 'file' && tab.path === path) || null;
+	function findFileTab(path, view) {
+		return state.tabs.find(tab => tab.kind === 'file' && tab.path === path && tab.view === view) || null;
 	}
 
 	function findSubtreeTab(path) {
 		return state.tabs.find(tab => tab.kind === 'subtree' && tab.path === path) || null;
 	}
 
-	function openFileTab(path) {
+	function openFileTab(path, view) {
 		const cleanPath = normalizePath(path);
 		if (!cleanPath || !isAllowedPath(cleanPath)) return;
-		const existing = findFileTab(cleanPath);
+		if (view !== 'convert') view = undefined;
+		const existing = findFileTab(cleanPath, view);
 		if (existing) { selectTab(existing.id); return; }
 		// Host imports are stored as `<epoch-ms>-<original name>` in incoming/
 		// to avoid collisions; the timestamp is an implementation detail and
 		// should not be the tab title.
 		const displayTitle = basename(cleanPath).replace(/^\d{13}-/, '') || tr('tabFile');
-		const tab = { id: uid('f-'), kind: 'file', pinned: false, path: cleanPath, title: displayTitle };
+		const tab = { id: uid('f-'), kind: 'file', pinned: false, path: cleanPath, view, title: displayTitle };
 		state.tabs.push(tab);
 		state.activeTabId = tab.id;
 		saveState();
@@ -1443,6 +1450,8 @@
 			url.searchParams.set('ws', activeWorkspace().path);
 		} else if (tab.kind === 'subtree') {
 			url.searchParams.set('view', 'subtree');
+		} else if (tab.kind === 'file' && tab.view) {
+			url.searchParams.set('view', tab.view);
 		}
 		return url.pathname + url.search;
 	}
@@ -1487,8 +1496,10 @@
 			const doc = win.document;
 			if (tab.kind === 'file') {
 				const title = doc && typeof doc.title === 'string' ? doc.title.trim().replace(/^\d{13}-/, '') : '';
-				if (title) tab.title = title;
-				else tab.title = basename(tab.path).replace(/^\d{13}-/, '');
+				const name = basename(tab.path).replace(/^\d{13}-/, '');
+				tab.title = url.pathname.startsWith('/integrations/')
+					? `${tab.view === 'convert' ? title : viewerName(tab.path)} · ${name}`
+					: title || name;
 			} else if (tab.kind === 'subtree') {
 				tab.title = `${tr('tabSubtree')} · ${basename(tab.path)}`;
 			}
@@ -1516,10 +1527,17 @@
 		if (!event || !isFromTrackedFrame(event.source)) return;
 		const data = event.data || {};
 		if (data.source !== 'wispkit-dsh') return;
+		if (data.type === 'dirty') return trackDocumentChange(event, frameList());
+		if (data.type === 'filesChanged' && event.origin === location.origin) {
+			if (activeTab()?.kind === 'files') void loadExplorer(explorerDir());
+			else explorer.dir = null;
+			return;
+		}
 		if (data.type === 'openPath') {
 			const path = normalizePath(data.path);
 			if (!path) return;
-			if (data.isDirectory === true) openSubtreeTab(path);
+			if (data.view === 'convert') openFileTab(path, 'convert');
+			else if (data.isDirectory === true) openSubtreeTab(path);
 			else openFileTab(path);
 			return;
 		}
@@ -1610,6 +1628,7 @@
 		parts.push('<div class="wk-explorer-tools">');
 		parts.push(`<button type="button" class="wk-chip-btn" data-eaction="subtree">${icon('subtree')}<span>${esc(tr('explorerSubtree'))}</span></button>`);
 		parts.push(`<button type="button" class="wk-chip-btn" data-eaction="compare">${icon('compare')}<span>${esc(tr('explorerCompare'))}</span></button>`);
+		parts.push(`<button type="button" class="wk-chip-btn" data-eaction="convert">${icon('convert')}<span>${esc(conversionLabel(explorerDir(), true, LANG))}</span></button>`);
 		parts.push(`<button type="button" class="wk-chip-btn" data-eaction="switch-ws">${icon('workspace')}<span>${esc(tr('explorerSwitch'))}</span></button>`);
 		parts.push('</div>');
 		if (workspaceNote) {
@@ -1665,6 +1684,8 @@
 				openSubtreeTab(explorerDir());
 			} else if (action === 'compare') {
 				openCompareFor(explorerDir());
+			} else if (action === 'convert') {
+				openFileTab(explorerDir(), 'convert');
 			} else if (action === 'switch-ws') {
 				openWorkspaceSheet();
 			} else if (action === 'retry') {
@@ -2154,6 +2175,7 @@
 				capabilities: { systemExplorer: false, systemTerminal: false, builtinTerminal: hasNative() },
 				callbacks: {
 					openFolder: path => openSubtreeTab(path),
+					openConvert: path => openFileTab(path, 'convert'),
 					openCompare: path => openCompareFor(path),
 					openFile: path => openFileTab(path),
 					copyPath: path => copyPathForManager(path),

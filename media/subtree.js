@@ -8,7 +8,8 @@
  */
 
 import { createContextMenu } from './shared/contextmenu.js';
-import { t } from './shared/i18n.js';
+import { currentLocale, t } from './shared/i18n.js';
+import { conversionLabel } from './shared/integration-menu.js';
 import { MAX_DROP_STRING_CHARS, readDroppedFiles, snapshotDrop } from './shared/filedrop.js';
 import { showNotice } from './shared/notice.js';
 
@@ -160,21 +161,22 @@ function post(message, transfer) {
 }
 
 /** 打开条目：DSH 工具 iframe 交给父级 IDE 打开（保持内部标签）；独立 Web 直接导航到对应视图。 */
-function openPath(path, isDirectory) {
+function openPath(path, isDirectory, view) {
 	if (!path) {
 		return;
 	}
 	if (!isHttpHost) {
-		post({ type: 'wispkit.subtree.open', path });
+		post({ type: 'wispkit.subtree.open', path, ...(view ? { view } : {}) });
 		return;
 	}
 	if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
-		try { window.parent.postMessage({ source: 'wispkit-dsh', type: 'openPath', path, isDirectory: isDirectory === true }, '*'); } catch { /* ignore */ }
+		try { window.parent.postMessage({ source: 'wispkit-dsh', type: 'openPath', path, isDirectory: isDirectory === true, view }, '*'); } catch { /* ignore */ }
 		return;
 	}
 	const current = new URLSearchParams(location.search);
 	const next = new URLSearchParams();
 	next.set('path', path);
+	if (view) next.set('view', view);
 	// android=1 也要带过去：它决定 Android 视口锁定 / 命令过滤 / 滚动自动隐藏头部。
 	for (const key of ['root', 'theme', 'lang', 'android']) {
 		const value = current.get(key);
@@ -1656,13 +1658,17 @@ function buildContextMenuItems(row) {
 				run: () => openPath(row.path, false),
 			});
 		}
-		items.push({ separator: true });
 	} else {
 		items.push({ label: t('刷新'), icon: 'refresh', run: refreshTree });
 		items.push({ label: t('展开一层'), icon: 'expand-all', title: t('展开根目录的直接子文件夹'), run: () => expandOneLevel(config.rootPath) });
 		items.push({ label: t('全部折叠'), icon: 'collapse-all', run: collapseAllTree });
-		items.push({ separator: true });
 	}
+	const target = row || { path: config.rootPath, isDirectory: true };
+	const label = conversionLabel(target.path, target.isDirectory, currentLocale());
+	if (label && target.path) {
+		items.push({ label, icon: 'file-code', title: target.path, run: () => openPath(target.path, target.isDirectory, 'convert') });
+	}
+	items.push({ separator: true });
 
 	let firstGroup = true;
 	for (const group of groupCommandBuckets(config.commands)) {
