@@ -38,6 +38,8 @@ jobs:
 
       - name: Verify and build all artifacts
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content package.json -Raw | ConvertFrom-Json).version)) { throw 'Tag and extension version must match' }
           npm run lint
           npm run typecheck
           npm run check:arch
@@ -63,3 +65,37 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+  github-packages:
+    needs: build-release
+    if: github.ref_type == 'tag' && github.repository == 'isharrrry/wispkit'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wispkit-release-artifacts
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@isharrrry'
+      - name: Publish scoped copies of the tested Windows packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in wispkit-cli wispkit-dsh; do
+            mkdir "$name"
+            tar -xzf dist/"$name"-*.tgz --strip-components=1 -C "$name"
+            (
+              cd "$name"
+              test "$(node -p 'require("./package.json").name')" = "$name"
+              npm pkg set "name=@isharrrry/$name" "version=${GITHUB_REF_NAME#v}"
+              npm publish --ignore-scripts --registry=https://npm.pkg.github.com
+              npm view "@isharrrry/$name@${GITHUB_REF_NAME#v}" version --registry=https://npm.pkg.github.com
+            )
+          done

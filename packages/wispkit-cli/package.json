@@ -1,7 +1,7 @@
 {
   "name": "wispkit-cli",
   "version": "0.2.20",
-  "description": "Wispkit standalone local Web/CLI: browse Markdown, Mermaid, images, video, HTML, XAML, .lnk/.exe properties, subtrees and 3D graphs in a loopback-only local Web UI.",
+  "description": "Wispkit local Web/CLI workbench: folder workspaces, mdbook conversion, TreeMD, Drawcode, FlowScope, Markdown, Mermaid, media and 3D graphs.",
   "license": "MIT",
   "author": "Wispkit contributors",
   "homepage": "https://github.com/isharrrry/wispkit#readme",
