@@ -1,0 +1,12 @@
+[submodule "submodules/mdbook"]
+	path = submodules/mdbook
+	url = https://gitee.com/the50w/mdbook.git
+[submodule "submodules/drawcode"]
+	path = submodules/drawcode
+	url = https://gitee.com/the50w/drawcode.git
+[submodule "submodules/flow-scope"]
+	path = submodules/flow-scope
+	url = https://gitee.com/the50w/flow-scope.git
+[submodule "submodules/tree.md"]
+	path = submodules/tree.md
+	url = https://gitee.com/the50w/tree.md.git
