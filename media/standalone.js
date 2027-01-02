@@ -1,4 +1,5 @@
 import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, viewerName } from './shared/integration-menu.js';
+import { openWorkspacePicker } from './shared/workspace-picker.js';
 
 /*
  * Wispkit 独立本地 Web 工作台（桌面端 `/`）。
@@ -39,7 +40,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: '固定', closeTab: '关闭标签',
 			drawerOpenGroup: '快捷操作', drawerToolsGroup: '工具', drawerViewsGroup: '能力视图',
 			openFilesAction: '浏览工作区文件', openFilesDesc: '在文件标签中浏览当前工作区并打开文件',
-			openWorkspace: '打开文件夹为工作区…', useWorkspace: '设为当前工作区', parentFolder: '上一级',
+			openWorkspace: '打开文件夹为工作区…', useWorkspace: '设为当前工作区',
+			folderPath: '文件夹路径', locate: '定位', folderHint: '输入绝对路径或相对当前工作区的路径，按 Enter 定位。', invalidFolder: '无法打开此文件夹，请检查路径和访问权限。',
 			workspaceBusy: '转换任务正在运行，请在完成或取消后再切换工作区。',
 			refreshActive: '刷新当前标签', refreshActiveDesc: '重新加载文件、对比或资源管理器',
 			workspaceInfo: '工作区信息', workspaceInfoDesc: '查看当前根目录与允许访问的根目录',
@@ -103,7 +105,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: 'Pinned', closeTab: 'Close tab',
 			drawerOpenGroup: 'Quick actions', drawerToolsGroup: 'Tools', drawerViewsGroup: 'Views',
 			openFilesAction: 'Browse workspace files', openFilesDesc: 'Browse the current workspace and open files in a Files tab',
-			openWorkspace: 'Open Folder as Workspace…', useWorkspace: 'Set as Current Workspace', parentFolder: 'Parent folder',
+			openWorkspace: 'Open Folder as Workspace…', useWorkspace: 'Set as Current Workspace',
+			folderPath: 'Folder path', locate: 'Go', folderHint: 'Enter an absolute path or a path relative to this workspace, then press Enter.', invalidFolder: 'Cannot open this folder. Check the path and permissions.',
 			workspaceBusy: 'Finish or cancel the conversion before switching workspaces.',
 			refreshActive: 'Reload current tab', refreshActiveDesc: 'Reload files, Compare or the resource manager',
 			workspaceInfo: 'Workspace info', workspaceInfoDesc: 'Current root and the allowed root directories',
@@ -167,7 +170,8 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 			pinnedLabel: 'Fija', closeTab: 'Cerrar pestaña',
 			drawerOpenGroup: 'Acciones rápidas', drawerToolsGroup: 'Herramientas', drawerViewsGroup: 'Vistas',
 			openFilesAction: 'Explorar archivos del espacio', openFilesDesc: 'Explora el espacio actual y abre archivos en una pestaña Archivos',
-			openWorkspace: 'Abrir carpeta como espacio de trabajo…', useWorkspace: 'Usar como espacio actual', parentFolder: 'Carpeta superior',
+			openWorkspace: 'Abrir carpeta como espacio de trabajo…', useWorkspace: 'Usar como espacio actual',
+			folderPath: 'Ruta de carpeta', locate: 'Ir', folderHint: 'Introduce una ruta absoluta o relativa al espacio actual y pulsa Intro.', invalidFolder: 'No se puede abrir esta carpeta. Comprueba la ruta y los permisos.',
 			workspaceBusy: 'Finaliza o cancela la conversión antes de cambiar de espacio.',
 			refreshActive: 'Recargar pestaña actual', refreshActiveDesc: 'Recargar Archivos, Comparar o el gestor de recursos',
 			workspaceInfo: 'Información del espacio', workspaceInfoDesc: 'Raíz actual y directorios raíz permitidos',
@@ -1624,17 +1628,17 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		panel.appendChild(wrap);
 	}
 
-	async function workspaceDirectory(path) {
+	async function workspaceDirectory(path, signal) {
 		const query = new URLSearchParams({ path, root: ROOT });
-		const response = await fetch('/api/tree?' + query, { cache: 'no-store' });
+		const response = await fetch('/api/tree?' + query, { cache: 'no-store', signal });
 		const data = await response.json();
 		if (!response.ok || !data.path || !isAllowedPath(data.path)) throw new Error(data.error || tr('allowedRootsNote'));
 		return data;
 	}
 
-	async function switchWorkspace(path) {
+	async function switchWorkspace(path, verified = false) {
 		try {
-			const next = normalizePath((await workspaceDirectory(path)).path);
+			const next = verified ? path : normalizePath((await workspaceDirectory(path)).path);
 			if (compareKey(next) === compareKey(ROOT)) { selectTab('files'); navigateFiles(ROOT); return; }
 			for (const frame of frames.values()) {
 				if (frame.contentWindow?.__wispkitBusy) { showToast(tr('workspaceBusy'), 'error'); return; }
@@ -1649,26 +1653,9 @@ import { addConversionItem, canDiscard, conversionLabel, trackDocumentChange, vi
 		} catch (error) { showToast(error.message, 'error'); }
 	}
 
-	async function chooseWorkspace(path) {
-		const list = document.createElement('div');
-		list.className = 'wk-sheet-list';
-		list.textContent = tr('loading');
-		openSheetNode(tr('openWorkspace'), list, { description: toNativePath(path) });
-		try {
-			const data = await workspaceDirectory(path);
-			if (!list.isConnected) return;
-			const dir = normalizePath(data.path);
-			const parent = dirname(dir);
-			list.replaceChildren();
-			list.appendChild(sheetItem({ icon: 'check', label: tr('useWorkspace'), desc: toNativePath(dir), onClick: () => switchWorkspace(dir) }));
-			if (isAllowedPath(parent) && compareKey(parent) !== compareKey(dir)) {
-				list.appendChild(sheetItem({ icon: 'up', label: tr('parentFolder'), onClick: () => chooseWorkspace(parent) }));
-			}
-			for (const item of data.entries) {
-				if (!item.isDirectory || ['.wispkit', '.WispkitView', '.git'].includes(item.name)) continue;
-				list.appendChild(sheetItem({ icon: 'folder', label: item.name, onClick: () => chooseWorkspace(item.path) }));
-			}
-		} catch (error) { list.textContent = error.message; }
+	function chooseWorkspace(path) {
+		openWorkspacePicker({ path, root: ROOT, roots: ALLOWED_ROOTS, tr, icon, normalizePath, compareKey, isInside,
+			dirname, basename, toNativePath, read: workspaceDirectory, select: dir => switchWorkspace(dir, true) });
 	}
 
 	function openWorkspaceSheet() {
