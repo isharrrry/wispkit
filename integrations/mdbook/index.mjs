@@ -53,6 +53,25 @@ function identicalAsset(from, to) {
   return st.isFile() && statSync(from).size === st.size && readFileSync(from).equals(readFileSync(to));
 }
 
+function createStage(root) {
+  // Embedded Android Node can report /tmp even when JNI set TMPDIR. Prefer the
+  // app cache, then try the OS default, then the already-authorized workspace.
+  // The leading dot excludes scratch data from mdbook's recursive enumerators.
+  const android = process.platform === 'android' ||
+    (process.platform === 'linux' && process.env.ANDROID_ROOT && process.env.ANDROID_DATA);
+  const prefix = '.wispkit-mdbook-';
+  if (!android) return mkdtempSync(join(realpathSync(tmpdir()), prefix));
+  for (const path of new Set([process.env.TMPDIR, process.env.TMP, tmpdir()])) {
+    if (!path || !isAbsolute(path)) continue;
+    try {
+      return mkdtempSync(join(realpathSync(path), prefix));
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'].includes(error.code)) throw error;
+    }
+  }
+  return mkdtempSync(join(root, prefix));
+}
+
 export async function convert({ root, filePath, action, output, profile, signal }) {
   signal?.throwIfAborted();
   const base = canonicalRoot(root);
@@ -62,7 +81,7 @@ export async function convert({ root, filePath, action, output, profile, signal 
     output: output == null ? undefined : normalize(output),
     profile: profile == null ? undefined : normalize(profile),
   };
-  const stage = mkdtempSync(join(realpathSync(tmpdir()), 'wispkit-mdbook-'));
+  const stage = createStage(base);
   try {
     const result = await run({ ...job, stage }, signal);
     signal?.throwIfAborted();

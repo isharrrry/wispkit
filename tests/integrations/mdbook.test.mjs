@@ -99,3 +99,36 @@ test('reject out-of-root and linked references, unsafe profiles, cancellation an
   await assert.rejects(job, { name: 'AbortError' });
   assert.deepEqual(readdirSync(root).sort(), ['a.md', 'book.yaml', 'link', 'profile.yaml']);
 });
+
+test('embedded Android falls back to a hidden workspace stage only when cache is unavailable', async t => {
+  const { root, put, run } = await fixture(t);
+  put('chapter.md', '# Android\n\nDocument content');
+  const cache = join(root, '..', 'cache');
+  mkdirSync(cache);
+  const missing = join(root, '..', 'no-tmp');
+  const stages = dir => readdirSync(dir).filter(name => name.startsWith('.wispkit-mdbook-'));
+  async function androidJob(expected, action, file) {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const env = process.env;
+    let job;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'android' });
+      process.env = { ...env, TMPDIR: expected === cache ? cache : missing, TMP: missing, TEMP: missing };
+      job = run(action, file);
+    } finally {
+      process.env = env;
+      Object.defineProperty(process, 'platform', platform);
+    }
+    assert.equal(stages(expected).length, 1);
+    try {
+      return await job;
+    } finally {
+      assert.deepEqual(stages(expected), []);
+    }
+  }
+  await androidJob(cache, 'verify', 'chapter.md');
+  const { outputs } = await androidJob(root, 'md2docx', '.');
+  assert.equal(outputs.length, 1);
+  assert.equal(readFileSync(outputs[0]).subarray(0, 2).toString(), 'PK');
+  await assert.rejects(androidJob(root, 'md2docx', 'missing.md'), /ENOENT/);
+});
