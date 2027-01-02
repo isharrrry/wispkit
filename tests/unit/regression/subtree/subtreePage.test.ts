@@ -99,6 +99,8 @@ function installStorage(dom: JSDOM): Map<string, string> {
 
 function setupPage(config: SubtreeViewConfig = CONFIG) {
 	const dom = installDom(pageHtml(config));
+	(dom.window as unknown as { prompt: () => string }).prompt = () => 'renamed.txt';
+	(dom.window as unknown as { __wispkitBridge: object }).__wispkitBridge = {};
 	const store = installStorage(dom);
 	loadMediaModule('media/subtree.js');
 	const api = (dom.window as unknown as { __wispkitSelftest: any }).__wispkitSelftest;
@@ -378,6 +380,7 @@ describe('media/subtree.js', () => {
 			type: 'wispkit.subtree.fileAction',
 			action: 'wispkit.subtree.rename',
 			paths: [A_TXT],
+			name: 'renamed.txt',
 		});
 
 		api.selectAll();

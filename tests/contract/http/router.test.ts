@@ -153,10 +153,18 @@ describe('资源树', () => {
 		});
 	}
 
-	it('GET 初始为空 roots', async () => {
+	it('GET 初始为空 roots 并返回共享存储路径 .WispkitView/resource-tree.json', async () => {
 		const res = await request(`/api/resource-tree?token=${token}`);
 		expect(res.status).toBe(200);
 		expect(res.body).toContain('roots');
+		expect(JSON.parse(res.body).file.replace(/\\/g, '/')).toContain('/.WispkitView/resource-tree.json');
+	});
+
+	it('/api/health 返回允许根', async () => {
+		const res = await request(`/api/health?token=${token}`);
+		expect(res.status).toBe(200);
+		expect(JSON.parse(res.body)).toMatchObject({ ok: true });
+		expect(Array.isArray(JSON.parse(res.body).roots)).toBe(true);
 	});
 
 	it('完整 CRUD：addGroup → rename → remove', async () => {
@@ -184,6 +192,33 @@ describe('资源树', () => {
 	it('非法 JSON 导入被拒绝', async () => {
 		const imported = await post({ action: 'import', text: 'not-json', mode: 'replace' });
 		expect(imported.status).toBe(400);
+	});
+
+	it('root 可以指向允许根内的子目录：资源树按工作区子目录持久化（Android 工作区副本 / 原路径工作区）', async () => {
+		const sub = path.join(root, 'workspace-copy');
+		await fs.mkdir(sub, { recursive: true });
+		const realSub = await fs.realpath(sub);
+		const q = encodeURIComponent(sub);
+		const postRes = await fetch(`http://127.0.0.1:${base}/api/resource-tree?token=${token}&root=${q}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ action: 'addGroup', name: '子目录组' }),
+		});
+		expect(postRes.status).toBe(200);
+		const getRes = await fetch(`http://127.0.0.1:${base}/api/resource-tree?token=${token}&root=${q}`);
+		expect(getRes.status).toBe(200);
+		const data = await getRes.json() as { store: { roots: Array<{ name: string }> }; file: string };
+		expect(data.store.roots.some(node => node.name === '子目录组')).toBe(true);
+		expect(path.resolve(data.file)).toBe(path.join(realSub, '.WispkitView', 'resource-tree.json'));
+		expect(JSON.parse(await fs.readFile(path.join(realSub, '.WispkitView', 'resource-tree.json'), 'utf8')).roots[0].name).toBe('子目录组');
+
+		// 根级资源树不受子目录工作区影响
+		const rootData = await (await fetch(`http://127.0.0.1:${base}/api/resource-tree?token=${token}`)).json() as { store: { roots: Array<{ name: string }> } };
+		expect(rootData.store.roots.some(node => node.name === '子目录组')).toBe(false);
+
+		// 允许根外的 root 提示被忽略，回退到默认根
+		const outsideData = await (await fetch(`http://127.0.0.1:${base}/api/resource-tree?token=${token}&root=${encodeURIComponent(outsideFile)}`)).json() as { file: string };
+		expect(path.resolve(outsideData.file)).not.toContain('workspace-copy');
 	});
 });
 

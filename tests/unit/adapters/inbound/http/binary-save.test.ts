@@ -58,6 +58,7 @@ function makeCtx(runtime: StandaloneRuntime, platform: NodeJS.Platform, root: st
 		runtime,
 		config: { platform, host: '127.0.0.1', port: 0, root, token: 't', open: false, mediaRoot: '/media' },
 		realRoot: root,
+		roots: [root],
 	};
 }
 

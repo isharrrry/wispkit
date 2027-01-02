@@ -89,6 +89,7 @@ function installStorage(dom: JSDOM): void {
 
 function setupSubtree(): { dom: JSDOM; api: any; messages: any[] } {
 	const dom = installDom(subtreePage());
+	(dom.window as unknown as { prompt: () => string }).prompt = () => 'prompt-value.txt';
 	installStorage(dom);
 	const messages: any[] = [];
 	(globalThis as unknown as { acquireVsCodeApi?: unknown }).acquireVsCodeApi = () => ({
@@ -102,6 +103,7 @@ function setupSubtree(): { dom: JSDOM; api: any; messages: any[] } {
 
 function setupCompare(): { dom: JSDOM; api: any; messages: any[] } {
 	const dom = installDom(comparePage());
+	(dom.window as unknown as { prompt: () => string }).prompt = () => 'prompt-value.txt';
 	const messages: any[] = [];
 	(globalThis as unknown as { acquireVsCodeApi?: unknown }).acquireVsCodeApi = () => ({
 		postMessage: (message: any) => messages.push(message),

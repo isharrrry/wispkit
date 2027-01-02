@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Release-package content checks for the final layout (three artifacts in dist/):
+ * Release-package content checks for the final layout (three artifacts in dist/, plus optional
+ * offline DSH bundle `dsh-offline/` + `wispkit-dsh-offline-<version>.zip`):
  *   - dist/wispkit-<version>.vsix  → VS Code extension (entries + out/web assets; no sources/tests/dev files);
- *   - dist/wispkit-dsh-0.1.0.tgz   → DSH plugin (exactly the 11 staged files);
+ *   - dist/wispkit-dsh-0.1.0.tgz   → DSH plugin (all files in out/dsh-plugin);
  *   - dist/wispkit-cli-<version>.tgz → standalone CLI (wispkit.cjs + web/ + manifest + README).
  *
  * Uses `unzip -Z1` (Git Bash / Info-ZIP) or Windows bsdtar to list zip members, and `tar -tzf` for npm tarballs.
@@ -40,6 +41,16 @@ function listTar(file) {
 	return result.status === 0 ? result.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [];
 }
 
+function walkFiles(dir, prefix = '') {
+	const out = [];
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) out.push(...walkFiles(join(dir, entry.name), rel));
+		else out.push(rel);
+	}
+	return out;
+}
+
 if (existsSync(join(root, vsix))) {
 	const entries = listZip(vsix);
 	check(entries.length > 0, '无法列出 VSIX 内容');
@@ -63,14 +74,23 @@ if (existsSync(join(root, vsix))) {
 
 if (existsSync(join(root, dshTgz))) {
 	const entries = listTar(dshTgz);
-	check(entries.length === 11, `DSH tarball 应为 11 个文件，实际 ${entries.length}`);
+	const stagedDir = join(root, 'out', 'dsh-plugin');
+	const expected = existsSync(stagedDir)
+		? walkFiles(stagedDir).map(rel => `package/${rel.replaceAll('\\', '/')}`).sort()
+		: [];
+	check(entries.length > 0, '无法列出 DSH tarball 内容');
+	if (expected.length > 0) {
+		check(JSON.stringify([...entries].sort()) === JSON.stringify(expected), `DSH tarball 成员与 out/dsh-plugin 清单不一致（tarball ${entries.length}，staged ${expected.length}）`);
+	}
 	for (const required of [
 		'package/package.json', 'package/index.js', 'package/client.js', 'package/cordis.patch.yml',
-		'package/host/graph3d.js', 'package/host/pure.js', 'package/media/graph3d.js', 'package/media/graph3d.css',
+		'package/host/core.js', 'package/host/pure.js', 'package/media/graph3d.js', 'package/media/graph3d.css',
+		'package/media/markdown.js', 'package/media/markdown.css', 'package/media/mermaid-lib.js',
 		'package/demo/demo.md', 'package/demo/demo.mmd', 'package/README.md',
 	]) {
 		check(entries.includes(required), `DSH tarball 缺少 ${required}`);
 	}
+	check(!entries.includes('package/host/graph3d.js'), 'DSH tarball 不应包含旧 host/graph3d.js');
 	console.log(JSON.stringify({ dsh: { file: dshTgz, entries: entries.length } }));
 }
 
@@ -93,9 +113,12 @@ if (existsSync(join(root, cliTgz))) {
 	console.log(JSON.stringify({ cli: { file: cliTgz, entries: entries.length } }));
 }
 
-// Nothing may be written to the repository root as a *.vsix; dist/ holds exactly the three release artifacts.
-const distFiles = existsSync(join(root, 'dist')) ? readdirSync(join(root, 'dist')).sort() : [];
-check(distFiles.length === 3, `dist/ 应只有三个发布物，实际：${distFiles.join(', ')}`);
+// Nothing may be written to the repository root as a *.vsix; dist/ holds the three release
+// artifacts plus the optional offline DSH bundle (directory + zip).
+const distFiles = existsSync(join(root, 'dist'))
+	? readdirSync(join(root, 'dist')).filter(name => name !== 'dsh-offline' && !/^wispkit-dsh-offline-.*\.zip$/.test(name)).sort()
+	: [];
+check(distFiles.length === 3, `dist/ 应只有三个发布物（可另带 dsh-offline 离线包），实际：${distFiles.join(', ')}`);
 
 if (problems.length > 0) {
 	console.error(`package-check: 发现 ${problems.length} 个问题`);

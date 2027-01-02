@@ -87,6 +87,14 @@ describe('media/shared/lightbox', () => {
 		assert.strictEqual(clone.getAttribute('style'), null, 'mermaid 的 max-width 行内样式必须清掉');
 		assert.strictEqual(clone.getAttribute('width'), '100%');
 		assert.strictEqual(clone.getAttribute('height'), '100%');
+
+		const styled = makeSvg(doc, 330, 412);
+		styled.setAttribute('style', 'max-width: 330px; --_mb: #f0f1fe; --_sw: 2px');
+		assert.ok(lightbox.openSvg(styled));
+		const styledClone = stage.querySelector('svg')!;
+		assert.ok(styledClone.getAttribute('style')?.includes('--_mb: #f0f1fe'), 'Mermaid v13 的行内配色变量必须保留');
+		assert.ok(styledClone.getAttribute('style')?.includes('--_sw: 2px'));
+		assert.ok(!styledClone.getAttribute('style')?.includes('max-width'), '只移除 max-width');
 	});
 
 	it('拿不到尺寸就不打开（避免出现空白模态框）', () => {

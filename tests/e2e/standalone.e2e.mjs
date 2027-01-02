@@ -107,18 +107,25 @@ async function run() {
 	const viewUrl = (file, view) => `${baseUrl}/view?path=${encodeURIComponent(file)}${view ? `&view=${view}` : ''}&token=${TOKEN}`;
 
 	try {
-		// 1. shell 加载
+		// 1. 新工作台外壳加载：多标签 + 默认 Wispkit 资源管理器（自定义资源管理 / 存储器）
 		await page.goto(url, { waitUntil: 'networkidle' });
-		await page.waitForSelector('.sidebar', { timeout: 8000 });
+		await page.waitForSelector('#wk-app', { timeout: 8000 });
+		await page.waitForSelector('#wk-panel-explorer.is-active .rm-toolbar', { timeout: 8000 });
 		const title = await page.title();
 		assert(title.includes('Wispkit'), 'shell 标题');
+		const tabLabels = await page.locator('.wk-drawer-tab-label').allInnerTexts();
+		assert(tabLabels.includes('Wispkit 资源管理器') && tabLabels.includes('文件') && tabLabels.includes('对比') && tabLabels.includes('设置'), `外壳标签：${tabLabels.join(' / ')}`);
+		const rmTabs = (await page.locator('.rm-tab').allInnerTexts()).join('|');
+		assert(rmTabs.includes('自定义资源管理') && rmTabs.includes('存储器'), `资源管理器子标签：${rmTabs}`);
 		await page.screenshot({ path: path.join(ARTIFACTS, '1-shell.png') });
 
-		// 2. 文件树加载
-		await page.waitForSelector('.tree-node', { timeout: 8000 });
-		const treeText = await page.textContent('#tree');
-		assert(treeText.includes('hello.md'), '文件树含 hello.md');
-		assert(treeText.includes('pic.png'), '文件树含 pic.png');
+		// 2. 「文件」标签加载工作区列表（原文件树交互迁到独立标签，不再是资源管理器）
+		await page.locator('.wk-drawer-tab-main[data-tab-id="files"]').click();
+		await page.waitForSelector('#wk-panel-files.is-active .wk-file-row', { timeout: 8000 });
+		const treeText = await page.textContent('#wk-files-list');
+		assert(treeText.includes('hello.md'), '文件标签含 hello.md');
+		assert(treeText.includes('pic.png'), '文件标签含 pic.png');
+		await page.screenshot({ path: path.join(ARTIFACTS, '2-files.png') });
 
 		// 3. Markdown 视图渲染正文 + TOC
 		await page.goto(viewUrl(path.join(demoDir, 'hello.md')), { waitUntil: 'networkidle' });
@@ -128,6 +135,8 @@ async function run() {
 		assert(mdBody.includes('正文'), 'Markdown 渲染正文');
 		const hasToolbar = await page.$('.wispkit-toolbar');
 		assert(Boolean(hasToolbar), 'Markdown 工具栏存在');
+		const sourceMapCount = await page.evaluate(() => document.querySelectorAll('.wispkit-content [data-line]').length);
+		assert(sourceMapCount > 0, `Markdown 块应带 data-line 源映射，实际 ${sourceMapCount}`);
 		await page.screenshot({ path: path.join(ARTIFACTS, '2-markdown.png') });
 
 		// 4. 保存 Markdown：经 /api/message 保存，验证文件内容确实被修改
@@ -165,7 +174,7 @@ async function run() {
 
 		// 8. Mermaid 视图
 		await page.goto(viewUrl(path.join(demoDir, 'graph.mmd')), { waitUntil: 'networkidle' });
-		await page.waitForSelector('#stage', { timeout: 8000 });
+		await page.waitForSelector('#wispkit-mmd-stage', { timeout: 8000 });
 		const mermaidLoaded = await page.evaluate(() => typeof window.mermaid !== 'undefined');
 		assert(mermaidLoaded, 'mermaid 库已加载');
 
@@ -206,6 +215,27 @@ async function run() {
 		});
 		assert(rtOk, '资源树 addGroup/rename/export/import/remove 生效');
 		await page.screenshot({ path: path.join(ARTIFACTS, '6-storage.png') });
+
+		// 10b. 新路由与消息桥：health / requestSource / renderXaml / wispkit-view / ensure
+		await fs.mkdir(path.join(demoDir, '.WispkitView'), { recursive: true });
+		await fs.writeFile(path.join(demoDir, '.WispkitView', 'Wispkit.json'), JSON.stringify({ title: 'E2E 展示', entry: '.WispkitView/index.html', openWith: 'wispkit.html' }), 'utf8');
+		await fs.writeFile(path.join(demoDir, '.WispkitView', 'index.html'), '<!doctype html><p>E2E WispkitView</p>', 'utf8');
+		const extra = await page.evaluate(async demo => {
+			const postMessage = body => fetch('/api/message', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+			const health = await fetch('/api/health').then(r => r.json());
+			const source = await postMessage({ type: 'wispkit.requestSource', path: `${demo}/hello.md`.replaceAll('\\', '/') });
+			const xaml = await postMessage({ type: 'wispkit.renderXaml', path: `${demo}/hello.md`.replaceAll('\\', '/'), text: '<Grid/>', requestId: 'e2e-xaml' });
+			const ensure = await fetch('/api/resource-tree', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ensure' }) }).then(r => r.json());
+			const wv = await fetch('/api/wispkit-view?path=' + encodeURIComponent(demo)).then(r => r.json());
+			return { health, source, xaml, ensure, wv };
+		}, demoDir);
+		assert(extra.health.ok === true && Array.isArray(extra.health.roots) && extra.health.roots.length === 1, 'health 返回允许根');
+		assert(extra.source.type === 'wispkit.source' && extra.source.text.includes('已保存的正文'), 'requestSource 返回 Markdown 源码');
+		assert(extra.xaml.type === 'wispkit.xamlRendered' && extra.xaml.requestId === 'e2e-xaml' && typeof extra.xaml.ok === 'boolean', 'renderXaml 返回 xamlRendered 结果');
+		assert(String(extra.ensure.file).replaceAll('\\', '/').endsWith('/.WispkitView/resource-tree.json'), `ensure 返回共享资源树路径：${extra.ensure.file}`);
+		assert(extra.wv.ok === true && extra.wv.openWith === 'wispkit.html' && extra.wv.entryPath.replaceAll('\\', '/').endsWith('/.WispkitView/index.html'), 'wispkit-view 解析 Wispkit.json');
+		const treeOnDisk = JSON.parse(await fs.readFile(path.join(demoDir, '.WispkitView', 'resource-tree.json'), 'utf8'));
+		assert(Array.isArray(treeOnDisk.roots), '资源树写入 .WispkitView/resource-tree.json');
 
 		// 11. 主题切换（真实 prefers-color-scheme 响应）
 		await page.goto(url, { waitUntil: 'networkidle' });

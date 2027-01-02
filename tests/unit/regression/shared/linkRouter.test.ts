@@ -7,13 +7,14 @@ type RouterModule = {
 	isRoutableHref: (href: unknown) => boolean;
 };
 
-function setup(html: string, options: { canHandle?: (href: string) => boolean } = {}) {
+function setup(html: string, options: { canHandle?: (href: string) => boolean; routeAll?: boolean } = {}) {
 	const dom = installDom(`<!DOCTYPE html><html><body>${html}</body></html>`);
 	const links = loadMediaModule('media/shared/links.js') as RouterModule;
 	const opened: Array<{ href: string; anchor: unknown }> = [];
 	const uninstall = links.installLinkRouter({
 		document: dom.window.document,
 		canHandle: options.canHandle,
+		routeAll: options.routeAll === true,
 		onOpenLink: (href: string, anchor: unknown) => opened.push({ href, anchor }),
 	});
 	let windowClicks = 0;
@@ -68,6 +69,27 @@ describe('media/shared/links.js 链接路由', () => {
 		const event = page.click('#vf');
 		assert.strictEqual(event.defaultPrevented, true);
 		assert.deepStrictEqual(page.opened.map(item => item.href), ['vscode://file/d:/a/b.md:7']);
+	});
+
+	it('routeAll（独立端/DSH）：http(s)/vscode://settings/command: 也由宿主统一路由', () => {
+		const page = setup([
+			'<a id="http" href="https://example.com/a">e</a>',
+			'<a id="setting" href="vscode://settings/wispkit.toc.depth">s</a>',
+			'<a id="cmd" href="command:vscode.open?%5B%22file%3A%2F%2F%2Froot%2Fb.md%22%5D">c</a>',
+			'<a id="hash" href="#top">h</a>',
+		].join(''), { routeAll: true });
+		for (const selector of ['#http', '#setting', '#cmd']) {
+			const event = page.click(selector);
+			assert.strictEqual(event.defaultPrevented, true, `${selector} 应被拦截`);
+		}
+		assert.deepStrictEqual(page.opened.map(item => item.href), [
+			'https://example.com/a',
+			'vscode://settings/wispkit.toc.depth',
+			'command:vscode.open?%5B%22file%3A%2F%2F%2Froot%2Fb.md%22%5D',
+		]);
+		const hashEvent = page.click('#hash');
+		assert.strictEqual(hashEvent.defaultPrevented, false, '页内锚点仍不拦');
+		assert.strictEqual(page.opened.length, 3);
 	});
 
 	it('页内锚点不拦（交给浏览器 / 目录定位）', () => {

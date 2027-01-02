@@ -69,7 +69,8 @@ async function makeFixtures() {
 	await fs.writeFile(path.join(dir, 'left.txt'), 'line one\nleft only\ncommon\n', 'utf8');
 	await fs.writeFile(path.join(dir, 'right.txt'), 'line one\nright only\ncommon\n', 'utf8');
 	await fs.writeFile(path.join(dir, 'subdir', 'inside.md'), '# inside\n', 'utf8');
-	await fs.writeFile(path.join(dir, 'sample.html'), '<!DOCTYPE html><html><head><meta charset="utf-8"><title>HTML 源标题</title></head><body><h1 id="html-title">HTML 验收标题</h1><div id="script-effect">未执行</div><script>document.getElementById(\'script-effect\').textContent = \'内联脚本已执行\';</script></body></html>\n', 'utf8');
+	await fs.writeFile(path.join(dir, 'sample.html'), '<!DOCTYPE html><html><head><meta charset="utf-8"><title>HTML 源标题</title><link rel="stylesheet" href="sample.css"></head><body><h1 id="html-title">HTML 验收标题</h1><img id="rel-img" src="pic.png" alt="rel"><div id="script-effect">未执行</div><script>document.getElementById(\'script-effect\').textContent = \'内联脚本已执行\';</script></body></html>\n', 'utf8');
+	await fs.writeFile(path.join(dir, 'sample.css'), '#html-title { color: rgb(4, 5, 6); }\n', 'utf8');
 	const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 	await fs.writeFile(path.join(dir, 'pic.png'), png);
 
@@ -169,8 +170,8 @@ async function viewFrame(page, ready, timeout = 25000) {
 	const started = Date.now();
 	let lastError;
 	while (Date.now() - started < timeout) {
-		const frame = page.frames().find(candidate => candidate !== page.mainFrame() && /\/view\?/.test(candidate.url()));
-		if (frame) {
+		const candidates = page.frames().filter(candidate => candidate !== page.mainFrame() && /\/view\?/.test(candidate.url()));
+		for (const frame of candidates) {
 			try {
 				if (await ready(frame)) {
 					return frame;
@@ -194,7 +195,11 @@ async function viewFrameFor(page, filePart, ready, timeout = 25000) {
 }
 
 async function clickTreeNode(page, name) {
-	const nodes = page.locator('#tree .tree-node');
+	if ((await page.locator('#wk-panel-files.is-active').count()) === 0) {
+		await page.locator('.wk-drawer-tab-main[data-tab-id="files"]').click();
+		await page.waitForSelector('#wk-panel-files.is-active .wk-file-row', { timeout: 10000 });
+	}
+	const nodes = page.locator('#wk-panel-files .wk-file-name');
 	const count = await nodes.count();
 	for (let i = 0; i < count; i++) {
 		const text = ((await nodes.nth(i).textContent()) || '').trim();
@@ -207,7 +212,7 @@ async function clickTreeNode(page, name) {
 }
 
 async function clickCapability(page, label) {
-	const buttons = page.locator('#sidebar-capabilities .sidebar-item');
+	const buttons = page.locator('.wk-view-chip');
 	const count = await buttons.count();
 	for (let i = 0; i < count; i++) {
 		const text = ((await buttons.nth(i).textContent()) || '').trim();
@@ -261,7 +266,7 @@ async function run() {
 		headless: false,
 		args: edgeUserAgentArgs(),
 	});
-	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
 	const page = await context.newPage();
 	await page.route('**/favicon.ico', route => route.fulfill({ status: 204, body: '' }));
 
@@ -279,21 +284,27 @@ async function run() {
 
 	try {
 		await page.goto(url, { waitUntil: 'networkidle' });
-		await page.waitForSelector('.sidebar', { timeout: 10000 });
-		await page.waitForSelector('#tree .tree-node', { timeout: 10000 });
+		await page.waitForSelector('#wk-app', { timeout: 10000 });
+		await page.waitForSelector('#wk-panel-explorer.is-active .rm-toolbar', { timeout: 10000 });
 
-		// 1. shell + real UI tree
-		await step('shell 加载 + 文件树真实渲染', async () => {
+		// 1. 新工作台外壳 + Wispkit 资源管理器（自定义资源树 / 存储器）+ 文件标签真实渲染
+		await step('shell 加载 + Wispkit 资源管理器（自定义资源树/存储器）+ 文件标签', async () => {
 			const title = await page.title();
-			const treeText = await page.textContent('#tree');
 			assert(title.includes('Wispkit'), `标题不含 Wispkit: ${title}`);
+			const tabLabels = await page.locator('.wk-drawer-tab-label').allInnerTexts();
+			assert(tabLabels.includes('Wispkit 资源管理器') && tabLabels.includes('文件') && tabLabels.includes('对比') && tabLabels.includes('设置'), `外壳标签：${tabLabels.join(' / ')}`);
+			const rmTabs = (await page.locator('.rm-tab').allInnerTexts()).join('|');
+			assert(rmTabs.includes('自定义资源管理') && rmTabs.includes('存储器'), `资源管理器子标签：${rmTabs}`);
+			const caps = await page.locator('.wk-view-chip').allTextContents();
+			assert(caps.length >= 12, `能力视图按钮数量=${caps.length}`);
+			const screenshot = await shot(page, '01-shell.png');
+			await page.locator('.wk-drawer-tab-main[data-tab-id="files"]').click();
+			await page.waitForSelector('#wk-panel-files.is-active .wk-file-row', { timeout: 10000 });
+			const treeText = await page.textContent('#wk-files-list');
 			assert(treeText.includes('sample.mp4'), '文件树缺少 sample.mp4');
 			assert(treeText.includes('sample.lnk'), '文件树缺少 sample.lnk');
 			assert(treeText.includes('subdir'), '文件树缺少 subdir');
-			const caps = await page.locator('#sidebar-capabilities .sidebar-item').allTextContents();
-			assert(caps.length >= 10, `能力切换按钮数量=${caps.length}`);
-			const screenshot = await shot(page, '01-shell.png');
-			return { ok: true, detail: `title=${title}; tree nodes=${await page.locator('#tree .tree-node').count()}; capabilities=${caps.length}`, screenshot };
+			return { ok: true, detail: `title=${title}; tabs=${tabLabels.join(' / ')}; rmTabs=${rmTabs}; tree rows=${await page.locator('#wk-files-list .wk-file-row').count()}; capabilities=${caps.length}`, screenshot };
 		});
 
 		// 2. UIA window evidence (visible Edge window must be enumerable by Windows UI Automation)
@@ -332,6 +343,32 @@ if ($matched) {
 			fsSync.writeFileSync(path.join(OUT, 'uia-window.json'), JSON.stringify(parsed, null, 2), 'utf8');
 			assert(parsed.matchedTitle, 'UIA 未找到 Wispkit/Edge 窗口');
 			return { ok: true, detail: `matchedTitle=${parsed.matchedTitle}; topWindows=${parsed.windows.length}; descendantsSampled=${parsed.descendants.length}`, screenshot: null };
+		});
+
+		// 2b. Markdown view: full height, Chinese UI, built-in Mermaid rendering
+		await step('markdown 视图：高度铺满、中文界面、Mermaid 渲染为 SVG', async () => {
+			await clickTreeNode(page, 'hello.md');
+			const frame = await viewFrameFor(page, 'hello.md', async f => (await f.locator('#wispkit-content').count()) > 0);
+			await frame.waitForFunction(() => document.querySelectorAll('#wispkit-content .mermaid svg').length >= 1, null, { timeout: 10000 }).catch(() => {});
+			const data = await frame.evaluate(() => {
+				let locale = '';
+				try { locale = JSON.parse(document.getElementById('wispkit-i18n')?.dataset?.wispkit || '{}').locale || ''; } catch { locale = ''; }
+				const shell = document.querySelector('.wispkit-shell');
+				const r = shell ? shell.getBoundingClientRect() : null;
+				return {
+					lang: document.documentElement.lang,
+					locale,
+					mermaid: document.querySelectorAll('#wispkit-content .mermaid svg').length,
+					height: r ? Math.round(r.height) : 0,
+					toolbar: (document.querySelector('.wispkit-toolbar')?.innerText || '').replace(/\s+/g, ' ').slice(0, 120),
+				};
+			});
+			assert(data.lang === 'zh-cn' && data.locale === 'zh-cn', `语言异常 lang=${data.lang} locale=${data.locale}`);
+			assert(data.toolbar.includes('编辑'), `工具栏未本地化: ${data.toolbar}`);
+			assert(data.height > 500, `markdown 高度=${data.height}`);
+			assert(data.mermaid >= 1, 'Mermaid 围栏未渲染为 SVG');
+			const screenshot = await shot(page, '02c-markdown.png');
+			return { ok: true, detail: `lang=${data.lang}; locale=${data.locale}; height=${data.height}; mermaidSvg=${data.mermaid}; toolbar=${data.toolbar}`, screenshot };
 		});
 
 		// 3. Video view: real metadata + Range 206
@@ -387,18 +424,28 @@ if ($matched) {
 			return { ok: true, detail: `currentTime=${Number(play.currentTime).toFixed(2)}s paused=${play.paused} ended=${play.ended}`, screenshot };
 		});
 
-		// 4. HTML normal path (inline script must run inside the same-origin wrapper)
-		await step('html 视图：正文 + 内联脚本真实执行', async () => {
+		// 4. HTML normal path (inline script + relative CSS/image must work)
+		await step('html 视图：正文 + 内联脚本 + 相对资源真实执行', async () => {
 			await clickTreeNode(page, 'sample.html');
 			const frame = await viewFrameFor(page, 'sample.html', async f => (await f.locator('#html-title').count()) > 0);
+			await frame.waitForFunction(() => {
+				const img = document.getElementById('rel-img');
+				const color = getComputedStyle(document.getElementById('html-title')).color;
+				return img && img.complete && img.naturalWidth > 0 && color === 'rgb(4, 5, 6)';
+			}, null, { timeout: 8000 }).catch(() => {});
 			const data = await frame.evaluate(() => ({
 				title: document.getElementById('html-title')?.textContent,
 				effect: document.getElementById('script-effect')?.textContent,
+				color: getComputedStyle(document.getElementById('html-title')).color,
+				relImg: Boolean(document.getElementById('rel-img')?.naturalWidth > 0),
+				base: document.querySelector('base')?.getAttribute('href') || '',
 			}));
 			assert(data.title === 'HTML 验收标题', `标题=${data.title}`);
 			assert(data.effect === '内联脚本已执行', `脚本效果=${data.effect}`);
+			assert(data.color === 'rgb(4, 5, 6)', `相对 CSS 未生效 color=${data.color} base=${data.base}`);
+			assert(data.relImg, `相对图片未加载 base=${data.base}`);
 			const screenshot = await shot(page, '03-html.png');
-			return { ok: true, detail: `title=${data.title}; script-effect=${data.effect}`, screenshot };
+			return { ok: true, detail: `title=${data.title}; script-effect=${data.effect}; color=${data.color}; relImg=${data.relImg}; base=${data.base}`, screenshot };
 		});
 
 		// 5. XAML view: rendered PNG or documented source fallback
@@ -526,7 +573,7 @@ if ($matched) {
 		});
 
 		// 8. Subtree view: real rows, selection, file action, disabled custom tools
-		await step('子树视图：真实行 + 无自定义工具入口', async () => {
+		await step('子树视图：真实行 + 中文完整文件命令 + 无自定义工具入口', async () => {
 			await clickCapability(page, '子树');
 			const frame = await viewFrame(page, async f => {
 				if ((await f.locator('.wispkit-subtree-shell').count()) === 0) return false;
@@ -538,19 +585,21 @@ if ($matched) {
 				toolsHtml: document.getElementById('wispkit-subtree-tools')?.innerHTML || '',
 				toolsChildren: document.getElementById('wispkit-subtree-tools')?.children.length ?? -1,
 				commandsChildren: document.getElementById('wispkit-subtree-commands')?.children.length ?? -1,
+				commandLabels: Array.from(document.querySelectorAll('#wispkit-subtree-commands button')).map(b => (b.textContent || '').trim()),
 				toolButtons: Array.from(document.querySelectorAll('#wispkit-subtree-tools button')).length,
 			}));
 			assert(data.rows.length > 0, '子树行数为 0');
 			assert(data.rows.some(row => row.includes('hello.md')), '子树行缺少 hello.md');
 			assert(data.toolsChildren === 0 && data.toolButtons === 0, `工具区应有 0 个工具，实际 children=${data.toolsChildren} buttons=${data.toolButtons}`);
-			assert(data.commandsChildren === 0, `文件操作区应有 0 个命令，实际=${data.commandsChildren}`);
+			assert(data.commandsChildren >= 1, `文件操作区应有文件命令，实际组=${data.commandsChildren}`);
+			assert(data.commandLabels.includes('在 Wispkit 中打开') && data.commandLabels.includes('重命名') && data.commandLabels.includes('新建文件'), `文件命令缺失: ${JSON.stringify(data.commandLabels)}`);
 			// real UI click on first row → selection highlight
 			await frame.locator('#wispkit-subtree-rows .wispkit-subtree-row').first().click();
 			await page.waitForTimeout(200);
 			const selected = await frame.locator('#wispkit-subtree-rows .wispkit-subtree-row.is-selected').count();
 			assert(selected >= 1, `点击行后无选中态 selected=${selected}`);
 			const screenshot = await shot(page, '08-subtree.png');
-			return { ok: true, detail: `rows=${data.rows.length}; selected=${selected}; tools=0; commands=0; first=${data.rows[0].slice(0, 60)}`, screenshot };
+			return { ok: true, detail: `rows=${data.rows.length}; selected=${selected}; tools=0; commandGroups=${data.commandsChildren}; commandButtons=${data.commandLabels.length}; first=${data.rows[0].slice(0, 60)}`, screenshot };
 		});
 
 		await step('子树视图：文件操作后真实 UI 刷新可见', async () => {
@@ -578,14 +627,7 @@ if ($matched) {
 			assert(fsSync.existsSync(path.join(demoDir, 'subtree-renamed.txt')) && !fsSync.existsSync(path.join(demoDir, 'subtree-created.txt')), '磁盘重命名结果不符');
 			// real UI click: toolbar refresh button
 			await frame.click('#wispkit-subtree-refresh');
-			await page.waitForFunction(() => {
-				const frameEl = document.getElementById('view');
-				try {
-					return frameEl && frameEl.contentDocument && frameEl.contentDocument.getElementById('wispkit-subtree-rows')?.textContent?.includes('subtree-renamed.txt');
-				} catch { return false; }
-			}, null, { timeout: 10000 }).catch(async () => {
-				await frame.waitForFunction(() => (document.getElementById('wispkit-subtree-rows')?.textContent || '').includes('subtree-renamed.txt'), null, { timeout: 8000 });
-			});
+			await frame.waitForFunction(() => (document.getElementById('wispkit-subtree-rows')?.textContent || '').includes('subtree-renamed.txt'), null, { timeout: 10000 });
 			const after = await frame.locator('#wispkit-subtree-rows .wispkit-subtree-row').count();
 			const text = await frame.locator('#wispkit-subtree-rows').textContent();
 			assert(after === before + 1, `刷新后行数应 ${before + 1}，实际 ${after}`);
@@ -618,50 +660,58 @@ if ($matched) {
 			return { ok: true, detail: `bridge 回复="${reply.message}"；状态栏同步显示="${statusText}"` };
 		});
 
-		// 9. Storage view + resource tree UI round-trip
-		await step('存储器视图：真实设备列表非空', async () => {
+		// 9. Wispkit 资源管理器（存储器 + 自定义资源树）真实 UI
+		await step('存储器标签：真实设备列表非空', async () => {
 			await clickCapability(page, '存储器');
-			const frame = await viewFrame(page, async f => {
-				if ((await f.locator('#devices').count()) === 0) return false;
-				return (await f.locator('#devices .device').count()) > 0;
-			}, 20000);
-			const data = await frame.evaluate(() => ({
-				devices: Array.from(document.querySelectorAll('#devices .device')).map(d => (d.querySelector('.device-name')?.textContent || '').trim()),
-				devicesText: (document.getElementById('devices')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+			await page.waitForSelector('#wk-panel-explorer.is-active .rm-tab[data-rm-tab="storage"]', { timeout: 10000 });
+			await page.waitForSelector('#wk-panel-explorer.is-active .rm-storage-device', { timeout: 20000 });
+			const data = await page.evaluate(() => ({
+				devices: Array.from(document.querySelectorAll('#wk-panel-explorer .rm-storage-device .rm-device-name')).map(d => (d.textContent || '').trim()),
+				devicesText: (document.querySelector('#wk-panel-explorer')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+				selected: document.querySelector('#wk-panel-explorer .rm-tab[aria-selected="true"]')?.getAttribute('data-rm-tab'),
 			}));
-			assert(data.devices.length > 0, '设备数为 0');
+			assert(data.selected === 'storage', `激活子标签=${data.selected}`);
+			assert(data.devices.length > 0, `设备数为 0；text=${data.devicesText}`);
 			const screenshot = await shot(page, '09-storage.png');
 			return { ok: true, detail: `devices=${data.devices.length} [${data.devices.join(' | ')}]; devicesText=${data.devicesText}`, screenshot };
 		});
 
-		await step('存储器视图：挂载点/信息子行渲染', async () => {
-			const frame = await viewFrame(page, async f => (await f.locator('#devices').count()) > 0);
-			const data = await frame.evaluate(() => ({
-				devices: document.querySelectorAll('#devices .device').length,
-				mounts: document.querySelectorAll('#devices .mount').length,
-				infos: document.querySelectorAll('#devices .info').length,
-				deviceText: (document.getElementById('devices')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+		await step('存储器标签：挂载点/信息子行与根外禁用说明', async () => {
+			const data = await page.evaluate(() => ({
+				devices: document.querySelectorAll('#wk-panel-explorer .rm-storage-device').length,
+				mounts: document.querySelectorAll('#wk-panel-explorer .rm-storage-mount').length,
+				infos: document.querySelectorAll('#wk-panel-explorer .rm-storage-info').length,
+				disabled: document.querySelectorAll('#wk-panel-explorer .rm-mount-btn:disabled').length,
 			}));
 			if (!(data.mounts + data.infos > 0)) {
-				throw new Error(`设备 ${data.devices} 个，但挂载/信息子行 mounts=${data.mounts} infos=${data.infos}（renderStorage 判定 child.type==='mount'/'info'，而存储模型子节点实际为 type:'folder'(storageMount:true) / 'storageInfo'）；页面文本="${data.deviceText}"`);
+				throw new Error(`设备 ${data.devices} 个，但挂载/信息子行 mounts=${data.mounts} infos=${data.infos}`);
 			}
-			return { ok: true, detail: `mounts=${data.mounts}; infos=${data.infos}` };
+			assert(data.disabled > 0, '允许根外挂载点按钮未禁用');
+			return { ok: true, detail: `mounts=${data.mounts}; infos=${data.infos}; disabled=${data.disabled}` };
 		});
 
-		await step('资源树 UI：添加分组再删除（真实按钮点击）', async () => {
-			const frame = await viewFrame(page, async f => (await f.locator('#resource-tree').count()) > 0);
-			await frame.fill('#new-name', '验收组');
-			await frame.click('#add-root');
-			await frame.waitForFunction(() => (document.getElementById('resource-tree')?.textContent || '').includes('验收组'), null, { timeout: 8000 });
-			const added = await frame.locator('#resource-tree .tree-node').count();
-			// real UI click: 删除 button inside the 验收组 node
-			const node = frame.locator('#resource-tree .tree-node', { hasText: '验收组' }).first();
-			await node.locator('button.danger').click();
-			await frame.waitForFunction(() => !(document.getElementById('resource-tree')?.textContent || '').includes('验收组'), null, { timeout: 8000 });
-			const after = await frame.locator('#resource-tree .tree-node').count();
+		await step('资源树 UI：新建虚拟组再删除（真实按钮点击）', async () => {
+			await page.locator('#wk-panel-explorer .rm-tab[data-rm-tab="resources"]').click();
+			await page.waitForSelector('#wk-panel-explorer [data-rm-action="new-group"]', { timeout: 8000 });
+			await page.locator('#wk-panel-explorer [data-rm-action="new-group"]').click();
+			await page.waitForSelector('.rm-modal', { timeout: 5000 });
+			await page.locator('.rm-modal input[name="name"]').fill('验收组');
+			await page.locator('.rm-modal [data-rm-modal-submit]').click();
+			await page.waitForFunction(() => !document.querySelector('.rm-modal'), null, { timeout: 8000 });
+			await page.waitForFunction(() => Array.from(document.querySelectorAll('#wk-panel-explorer .rm-node-name')).some(el => el.textContent === '验收组'), null, { timeout: 8000 });
+			const added = await page.locator('#wk-panel-explorer .rm-node-row').count();
+			const node = page.locator('#wk-panel-explorer .rm-node-row', { hasText: '验收组' }).first();
+			await node.locator('.rm-node-more').click();
+			await page.waitForSelector('.rm-menu', { timeout: 5000 });
+			await page.locator('.rm-menu-item[data-rm-menu-action="delete"]').click();
+			await page.waitForSelector('.rm-modal', { timeout: 5000 });
+			await page.locator('.rm-modal [data-rm-modal-submit]').click();
+			await page.waitForFunction(() => !document.querySelector('.rm-modal'), null, { timeout: 8000 });
+			await page.waitForFunction(() => !Array.from(document.querySelectorAll('#wk-panel-explorer .rm-node-name')).some(el => el.textContent === '验收组'), null, { timeout: 8000 });
+			const after = await page.locator('#wk-panel-explorer .rm-node-row').count();
 			const screenshot = await shot(page, '09b-storage-after-tree.png');
 			assert(after === added - 1, `删除后节点数应 ${added - 1}，实际 ${after}`);
-			return { ok: true, detail: `点击添加后 nodes=${added}，点击删除后 nodes=${after}（验收组已从 UI 移除）`, screenshot };
+			return { ok: true, detail: `点击新建后 nodes=${added}，点击删除后 nodes=${after}（验收组已从 UI 移除）`, screenshot };
 		});
 
 		// 10. Compare view: dual panes + go navigation + /api/diff

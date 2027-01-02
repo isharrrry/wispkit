@@ -152,6 +152,79 @@ describe('.wispkit 保留目录', () => {
 		const res = await post('/api/message', { type: 'wispkit.subtree.fileAction', action: 'wispkit.subtree.newFile', paths: [path.join(root, '.wispkit')], name: 'evil.txt' });
 		expect(res.text).toContain('.wispkit');
 	});
+
+	it('saveText / newFile 写入 .WispkitView 内被拒，保留目录的 delete/rename/cut/copy/moveTo/drop 源也被拒', async () => {
+		const save = await post('/api/message', { type: 'wispkit.save', path: path.join(root, '.WispkitView', 'evil.json'), text: '{}' });
+		expect(save.text).toContain('.WispkitView');
+		const create = await post('/api/message', { type: 'wispkit.subtree.fileAction', action: 'wispkit.subtree.newFile', paths: [path.join(root, '.WispkitView')], name: 'evil.txt' });
+		expect(create.text).toContain('.WispkitView');
+
+		const viewDir = path.join(root, '.WispkitView');
+		const sentinel = path.join(viewDir, 'sentinel.json');
+		await fs.mkdir(viewDir, { recursive: true });
+		await fs.writeFile(sentinel, '{"keep":true}', 'utf8');
+		const xamlDir = path.join(root, '.wispkit');
+		await fs.mkdir(xamlDir, { recursive: true });
+		const xamlSentinel = path.join(xamlDir, 'keep.txt');
+		await fs.writeFile(xamlSentinel, 'keep', 'utf8');
+
+		const refused = async (body: Record<string, unknown>): Promise<void> => {
+			const res = await post('/api/message', { type: 'wispkit.subtree.fileAction', ...body });
+			expect(res.text).toContain('不能操作');
+			expect(res.text).toContain('.wispkit');
+		};
+		for (const target of [viewDir, sentinel, xamlDir, xamlSentinel]) {
+			await refused({ action: 'wispkit.subtree.delete', paths: [target] });
+		}
+		await refused({ action: 'wispkit.subtree.rename', paths: [viewDir], name: 'hijacked' });
+		await refused({ action: 'wispkit.subtree.rename', paths: [sentinel], name: 'renamed.json' });
+		await refused({ action: 'wispkit.subtree.cut', paths: [sentinel] });
+		await refused({ action: 'wispkit.subtree.copy', paths: [sentinel] });
+		await refused({ action: 'wispkit.subtree.moveTo', paths: [sentinel], targetDir: root });
+		await refused({ action: 'wispkit.subtree.drop', paths: [sentinel], targetDir: root });
+		if (process.platform === 'win32') {
+			const lnk = await post('/api/message', { type: 'wispkit.binary.save', path: path.join(viewDir, 'evil.lnk'), fields: { targetPath: 'C:\\Windows\\System32\\calc.exe' } });
+			expect(lnk.text).toContain('.WispkitView');
+			await expect(fs.access(path.join(viewDir, 'evil.lnk'))).rejects.toThrow();
+		}
+
+		await expect(fs.readFile(sentinel, 'utf8')).resolves.toBe('{"keep":true}');
+		await expect(fs.readFile(xamlSentinel, 'utf8')).resolves.toBe('keep');
+		await expect(fs.access(path.join(root, 'hijacked'))).rejects.toThrow();
+		await expect(fs.access(path.join(root, 'renamed.json'))).rejects.toThrow();
+	});
+
+	it('服务保留目录为 junction / 符号链接时拒绝读写（资源树与 XAML 临时目录）', async () => {
+		const rtTarget = path.join(outsideDir, 'rt-target');
+		const xamlTarget = path.join(outsideDir, 'xaml-target');
+		await fs.mkdir(rtTarget, { recursive: true });
+		await fs.mkdir(xamlTarget, { recursive: true });
+		const kind = process.platform === 'win32' ? 'junction' : 'dir';
+		const rtLink = path.join(root, '.WispkitView');
+		const xamlLink = path.join(root, '.wispkit');
+		await fs.rm(rtLink, { recursive: true, force: true });
+		await fs.rm(xamlLink, { recursive: true, force: true });
+		await fs.symlink(rtTarget, rtLink, kind);
+		await fs.symlink(xamlTarget, xamlLink, kind);
+		try {
+			const rt = await post('/api/resource-tree', { action: 'addGroup', name: 'EscapedGroup' });
+			expect(rt.status).toBe(403);
+			expect(rt.text).toContain('不安全');
+			await expect(fs.access(path.join(rtTarget, 'resource-tree.json'))).rejects.toThrow();
+
+			const xaml = await post('/api/message', { type: 'wispkit.renderXaml', path: path.join(root, 'b.md'), text: '<Grid/>', requestId: 'x1' });
+			expect(xaml.text).toContain('UnsafePath');
+			await expect(fs.access(path.join(xamlTarget, 'xaml-render'))).rejects.toThrow();
+		} finally {
+			for (const link of [rtLink, xamlLink]) {
+				try {
+					await fs.unlink(link);
+				} catch {
+					await fs.rmdir(link).catch(() => {});
+				}
+			}
+		}
+	});
 });
 
 describe('newFile/newFolder 目录语义', () => {
@@ -236,6 +309,8 @@ describe('renderMermaid 注入防护', () => {
 		});
 		expect(res.status).toBe(200);
 		expect(res.text).not.toContain('</script><img');
-		expect(res.text).toContain('\\u003c/script');
+		// The standalone page keeps the Mermaid source in an escaped <pre>
+		// (no inline JSON script), so the payload is text rather than markup.
+		expect(res.text).toContain('&lt;/script&gt;&lt;img');
 	});
 });

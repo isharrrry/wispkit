@@ -1,21 +1,19 @@
 #!/usr/bin/env node
 /**
  * wispkit-dsh 发布包自检（不启动服务器；先运行 npm run build:dsh）：
- *   ① 纯逻辑解析 demo.mmd 出节点；
- *   ② 页面渲染含 meta / 脚本 / acquireVsCodeApi 桩 / 主题 class；
- *   ③ 安全边界：默认根 + 根外路径拒绝；
- *   ④ client.js 构建产物含模块注册与工具 id。
- * 用法：先 npm run build:dsh，再 npm run test:dsh
+ *   ① 纯逻辑解析 demo.mmd / demo.md 并渲染 graph3d 页面；
+ *   ② Host 核心：允许根解析、同源写校验；
+ *   ③ client.js 构建产物：10 个可编辑文档 provider、资源管理面板、工具/菜单/命令。
+ * 用法：先 npm run compile（产出 out/web 与 out/node），再 npm run build:dsh，再 npm run test:dsh。
  */
-import { strict as assert } from 'node:assert'
-import { existsSync, readFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const pluginRoot = join(root, 'out', 'dsh-plugin')
-const graph = await import(pathToFileURL(join(pluginRoot, 'host', 'graph3d.js')).href)
+const pure = await import(pathToFileURL(join(pluginRoot, 'host', 'pure.js')).href)
+const core = await import(pathToFileURL(join(pluginRoot, 'host', 'core.js')).href)
 
 let passed = 0
 let failed = 0
@@ -30,85 +28,76 @@ const check = (name, cond, detail) => {
 }
 
 // ① 纯逻辑解析
-const mmd = join(pluginRoot, 'demo', 'demo.mmd')
-const parsed = await graph.parseGraph(mmd)
-const first = parsed.elements[0]
-check('demo.mmd 解析出元素', parsed.elements.length >= 1, `elements=${parsed.elements.length}`)
-check('解析出节点', first !== undefined && first.nodes.length >= 3, first === undefined ? 'no element' : `nodes=${first.nodes.length}`)
-check('节点含 id/label', first !== undefined && first.nodes.every((n) => typeof n.id === 'string' && typeof n.label === 'string'))
-
-// ①b markdown 围栏分支
-const md = await graph.parseGraph(join(pluginRoot, 'demo', 'demo.md'))
-const mdFirst = md.elements[0]
-check('demo.md 围栏解析出流程图', md.elements.length >= 1 && mdFirst !== undefined && mdFirst.kind === 'flowchart', `elements=${md.elements.length} nodes=${mdFirst === undefined ? 0 : mdFirst.nodes.length}`)
-check('demo.md 解析出节点', mdFirst !== undefined && mdFirst.nodes.length >= 3, mdFirst === undefined ? 'no element' : `nodes=${mdFirst.nodes.length}`)
+const mmdPath = join(pluginRoot, 'demo', 'demo.mmd')
+const mdPath = join(pluginRoot, 'demo', 'demo.md')
+const mmdText = readFileSync(mmdPath, 'utf8')
+const kindMmd = pure.graphSourceKind(mmdPath)
+const mmdElements = pure.extractElementsForSource(kindMmd, mmdText, 'demo')
+check('demo.mmd 解析出节点', mmdElements.length >= 1 && mmdElements[0].nodes.length >= 3, `elements=${mmdElements.length}`)
+const mdText = readFileSync(mdPath, 'utf8')
+const kindMd = pure.graphSourceKind(mdPath)
+const mdElements = pure.extractElementsForSource(kindMd, mdText, 'demo')
+check('demo.md 围栏解析出流程图', mdElements.length >= 1 && mdElements[0].kind === 'flowchart', `elements=${mdElements.length}`)
+const first = mmdElements[0]
+check('节点含 id/label', first.nodes.every((n) => typeof n.id === 'string' && typeof n.label === 'string'))
 
 // ② 页面渲染
-const html = await graph.renderGraph3dHtml(mmd, 'dark')
+const html = pure.renderGraph3dPage({
+  title: '3D：demo.mmd',
+  csp: "default-src 'none'; script-src 'self' 'nonce-x'",
+  nonce: 'x',
+  runtimeScript: '/wispkit/assets/graph3d.js',
+  runtimeStyle: '/wispkit/assets/graph3d.css',
+  payload: { fileName: 'demo.mmd', filePath: mmdPath, elements: mmdElements },
+})
 check('页面含数据 meta', html.includes('wispkit-3d-data'))
-check('页面含运行时脚本', html.includes('/wispkit/asset/graph3d.js'))
-check('页面含样式引用', html.includes('/wispkit/asset/graph3d.css'))
-check('页面含 acquireVsCodeApi 桩', html.includes('window.acquireVsCodeApi'))
-check('页面含主题 class', html.includes('vscode-dark'))
+check('页面含运行时脚本', html.includes('/wispkit/assets/graph3d.js'))
+check('页面含样式引用', html.includes('/wispkit/assets/graph3d.css'))
+check('页面含主题/选择器结构', html.includes('wispkit-3d-toolbar') && html.includes('wispkit-3d-panes'))
 
-// ③ 安全边界
-const roots = graph.allowedRoots()
-check('默认根为打包自带 demo', roots.length === 1 && roots[0].includes('demo'))
-await assert.rejects(
-  () => graph.assertAllowedPath('C:/Windows/System32/drivers/etc/hosts', roots),
-  /outside allowed roots|not found/,
-)
-await assert.rejects(
-  () => graph.parseGraph(join(root, 'package.json'), roots),
-  /outside allowed roots|not found|only \.md/,
-)
-check('根外路径被拒绝', true)
-
-// ③b 文件枚举
-const listed = await graph.listSourceFiles(roots)
-check('listSourceFiles 枚举出 demo 文件', listed.length >= 2 && listed.some((p) => p.endsWith('demo.mmd')) && listed.some((p) => p.endsWith('demo.md')), `files=${listed.length}`)
-check('枚举文件均为源文件扩展名', listed.every((p) => /\.(md|markdown|mmd|mermaid)$/i.test(p)))
-
-// ③c 白名单旁路修复：根外 root 被拒（listSourceFiles 不枚举根外目录）
-const outsideList = await graph.listSourceFiles(['C:/Windows/System32'])
-check('根外 root 被拒（listSourceFiles 不枚举）', outsideList.length === 0, `files=${outsideList.length}`)
-
-// ③d 符号链接逃逸被拒（若系统允许创建 symlink）
-let symlinkTested = false
-let symlinkRejected = false
-try {
-  const linkPath = join(pluginRoot, 'demo', '.escape-link')
-  const outsideTarget = join(tmpdir(), 'wispkit-escape-target')
-  mkdirSync(outsideTarget, { recursive: true })
-  try {
-    symlinkSync(outsideTarget, linkPath, 'junction')
-  } catch {
-    symlinkSync(outsideTarget, linkPath, 'dir')
-  }
-  const escapeList = await graph.listSourceFiles([linkPath])
-  symlinkTested = true
-  symlinkRejected = escapeList.length === 0
-  rmSync(linkPath, { force: true })
-  rmSync(outsideTarget, { recursive: true, force: true })
-} catch {
-  // 系统不允许创建 symlink，跳过
+// ③ Host 允许根
+const demoRoots = await core.resolveAllowedRoots({}, {}, join(pluginRoot, 'demo'))
+check('无工作区时回退打包 demo 根', demoRoots.length === 1 && demoRoots[0].toLowerCase().includes('demo'), `roots=${demoRoots.join(';')}`)
+const fakeWs = join(tmpdirSafe(), 'wispkit-selftest-ws')
+const wsRoots = await core.resolveAllowedRoots({ get: (name) => (name === 'workspaceRegistry' ? { list: () => [{ id: 'w', path: fakeWs }] } : undefined) }, {}, join(pluginRoot, 'demo'))
+// 目录不存在时被忽略并回退 demo（避免依赖真实临时目录存在）
+const envRegistry = {
+  list: () => [{ id: 'w2', defaultEnvironmentId: 'env-1' }],
+  environments: { get: (id) => id === 'env-1' ? { id, resources: [{ kind: 'dir', path: pluginRoot }] } : undefined },
 }
-if (symlinkTested) {
-  check('符号链接逃逸被拒', symlinkRejected, symlinkRejected ? '' : 'escapeList 非空')
-} else {
-  check('符号链接逃逸测试跳过（无法创建 symlink）', true, 'skipped')
-}
+const envWsRoots = await core.resolveAllowedRoots({ get: (name) => (name === 'workspaceRegistry' ? envRegistry : undefined) }, {}, join(pluginRoot, 'demo'))
+const expectedPluginRoot = realpathSync(pluginRoot).toLowerCase()
+check('无效工作区被忽略并回退，DSH environments 工作区资源可用', wsRoots.length === 1 && envWsRoots.length === 1 && envWsRoots[0].toLowerCase() === expectedPluginRoot, `roots=${wsRoots.join(';')}; env=${envWsRoots.join(';')}`)
+const envRoots = await core.resolveAllowedRoots({ get: () => undefined }, { WISPKIT_ROOTS: `${pluginRoot};${pluginRoot}` }, join(pluginRoot, 'demo'))
+check('WISPKIT_ROOTS 生效且去重', envRoots.length === 1, `roots=${envRoots.join(';')}`)
 
-// ④ client.js 构建产物
+// ④ 同源写校验
+const req = (method, origin) => ({ method, headers: origin ? { host: '127.0.0.1:3080', origin } : { host: '127.0.0.1:3080' } })
+check('GET 不额外限制（依赖 DSH 鉴权）', core.dshAuthorize(req('GET'), new URL('http://127.0.0.1:3080/')) === undefined)
+check('同源 POST 通过', core.dshAuthorize(req('POST', 'http://127.0.0.1:3080'), new URL('http://127.0.0.1:3080/')) === undefined)
+check('跨源 POST 拒绝', Boolean(core.dshAuthorize(req('POST', 'http://evil.example'), new URL('http://127.0.0.1:3080/'))))
+check('Sec-Fetch-Site cross-site 拒绝', Boolean(core.dshAuthorize({ method: 'POST', headers: { host: '127.0.0.1:3080', 'sec-fetch-site': 'cross-site' } }, new URL('http://127.0.0.1:3080/'))))
+
+// ⑤ 构建产物文件
+check('host/core.js 已生成', existsSync(join(pluginRoot, 'host', 'core.js')))
+check('host/pure.js 已生成', existsSync(join(pluginRoot, 'host', 'pure.js')))
+const mediaFiles = ['graph3d.js', 'graph3d.css', 'markdown.js', 'markdown.css', 'mermaid-lib.js', 'mermaid.js', 'image.js', 'video.js', 'html.js', 'xaml.js', 'readonly.js', 'binary.js', 'subtree.js', 'compare.js']
+check('media 包含全部页面资源', mediaFiles.every((name) => existsSync(join(pluginRoot, 'media', name))), mediaFiles.filter((name) => !existsSync(join(pluginRoot, 'media', name))).join(','))
+
+// ⑥ client.js 内容
 const clientJs = join(pluginRoot, 'client.js')
-check('client.js 已生成', existsSync(clientJs))
 const clientText = existsSync(clientJs) ? readFileSync(clientJs, 'utf8') : ''
 check('client.js 含模块注册', clientText.includes('__ModuleLoader__') && clientText.includes('wispkit-dsh'))
-check('client.js 注册 wispkit.graph3d', clientText.includes('wispkit.graph3d'))
 check('client.js 声明 ideCode 注入', clientText.includes('ideCode'))
-check('client.js 含 v2 registerCommand', clientText.includes('registerCommand') && clientText.includes('wispkit.openGraph3d'))
-check('client.js 含 v2 registerSidebarPanel', clientText.includes('registerSidebarPanel') && clientText.includes('wispkit.panel'))
-check('client.js 含 v2 registerMenu', clientText.includes('registerMenu') && clientText.includes('wispkit.openGraph3d.menu'))
+check('client.js 注册 10 个可编辑文档 provider', clientText.includes('registerEditableDocument') && ['wispkit.markdown', 'wispkit.mermaid', 'wispkit.image', 'wispkit.video', 'wispkit.html', 'wispkit.xaml', 'wispkit.shellLink', 'wispkit.executable', 'wispkit.readonlyAuto', 'wispkit.text'].every((id) => clientText.includes(id)))
+check('client.js 含 3D/子树/对比工具', clientText.includes('wispkit.graph3d') && clientText.includes('wispkit.subtree') && clientText.includes('wispkit.compare'))
+check('client.js 含资源管理面板与存储器', clientText.includes('registerSidebarPanel') && clientText.includes('wispkit.panel') && clientText.includes('自定义资源管理') && clientText.includes('存储器'))
+check('client.js 含右键菜单与命令', clientText.includes('registerMenu') && clientText.includes('wispkit.openGraph3d.menu') && clientText.includes('wispkit.resourceTree.addGroup') && clientText.includes('openTextDocument'))
+check('client.js 含 DSH 自定义 API 使用', clientText.includes('openTextDocument') && clientText.includes('providerId'))
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
+
+function tmpdirSafe() {
+  return process.env.TEMP || process.env.TMP || '/tmp'
+}
